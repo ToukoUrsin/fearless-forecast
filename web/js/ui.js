@@ -1,0 +1,96 @@
+// Small DOM helpers shared by the screens: elements, champion tiles, icons, runner rows, notices.
+
+const ICONS = {
+  play: '<path d="M6 4.5v11l9-5.5z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M6.5 4.5v11M13.5 4.5v11"/>',
+  back: '<path d="M12.5 4.5 7 10l5.5 5.5"/>',
+  forward: '<path d="M7.5 4.5 13 10l-5.5 5.5"/>',
+  check: '<path d="m4 10.5 4 4 8-9"/>',
+  cross: '<path d="m5 5 10 10M15 5 5 15"/>',
+  retry: '<path d="M15.5 7.5A6 6 0 1 0 16 12"/><path d="M16 3.5v4h-4"/>',
+  out: '<path d="M8 4.5H4.5v11h11V12"/><path d="M11 4.5h4.5V9M15.5 4.5 9 11"/>',
+  flag: '<path d="M5 17V3.5M5 4h9l-2 3.5 2 3.5H5"/>',
+  search: '<circle cx="8.5" cy="8.5" r="5"/><path d="m12.5 12.5 4 4"/>',
+};
+
+export function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === false || value === null || value === undefined) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+export function icon(name) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+  return t.content.firstChild;
+}
+
+export function hue(name) {
+  let h = 7;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h % 360;
+}
+
+export function tile(name, { scratched = false, tag = "span", ...attrs } = {}) {
+  const node = el(tag, { class: scratched ? "tile is-scratched" : "tile", style: `--h:${hue(name)}`, ...attrs }, name);
+  if (scratched) node.append(el("span", { class: "visually-hidden", text: " (scratched)" }));
+  return node;
+}
+
+export function pct(p) {
+  const v = p * 100;
+  return v < 1 ? "<1%" : `${Math.round(v)}%`;
+}
+
+export function ordinal(n) {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th";
+  return `${n}${tail}`;
+}
+
+const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+export function formatDate(iso) {
+  return DATE.format(new Date(iso));
+}
+
+export function cleanName(name) {
+  return name.trim();
+}
+
+// One runner row: rank, champion, chance and a thin bar relative to the top runner. Reused across reranks.
+export function runnerRow(li, item) {
+  if (!li) {
+    li = el("li", { class: "runner" },
+      el("span", { class: "runner-rank" }),
+      el("span", { class: "runner-name" }, tile(item.champion), el("span", { class: "mark" })),
+      el("span", { class: "runner-pct" }),
+      el("span", { class: "runner-bar", "aria-hidden": "true" }, el("i")));
+  }
+  li.querySelector(".runner-rank").textContent = item.rank;
+  li.querySelector(".runner-pct").textContent = pct(item.p);
+  li.querySelector(".runner-bar i").style.width = `${Math.max(2, (item.p / item.top) * 100)}%`;
+  li.classList.toggle("is-called", item.called === true);
+  const mark = li.querySelector(".mark");
+  mark.replaceChildren(...(item.called ? [icon("check"), "Called"] : []));
+  return li;
+}
+
+export function runnerItems(top) {
+  const best = top.length ? top[0].p : 1;
+  return top.map((r, i) => ({ key: r.champion, champion: r.champion, p: r.p, top: best, rank: i + 1 }));
+}
+
+export function notice(message, retry) {
+  return el("div", { class: "notice", role: "alert" },
+    el("p", { text: message }),
+    retry && el("button", { class: "btn", type: "button", onclick: retry }, icon("retry"), "Try again"));
+}
+
+export const LOAD_FAILED = "The draft data did not load. Check your connection and try again.";

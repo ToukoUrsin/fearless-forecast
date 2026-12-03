@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fearless Forecast</title>
+  <meta name="description" content="What the opponent can still play, and what they lock next: a Fearless draft forecast for Cloud9 Kia's coaching staff.">
+  <meta name="theme-color" content="#F5F2EA">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/BarlowSemiCondensed-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="modulepreload" href="js/replay.js">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the draft</a>
+  <header class="masthead">
+    <div class="masthead-in">
+      <h1 class="brand"><a href="#replay">Fearless Forecast</a></h1>
+      <p class="strap">What the opponent can still play, and what they lock next.</p>
+      <nav class="nav" aria-label="Screens">
+        <a href="#replay" data-nav="replay" aria-current="page">Replay</a>
+        <a href="#plan" data-nav="plan">Plan</a>
+        <a href="#proof" data-nav="proof">Proof</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <section class="screen" data-screen="replay" aria-labelledby="replay-title">
+      <header class="screen-head">
+        <h2 id="replay-title" tabindex="-1">The draft, called</h2>
+        <p class="screen-meta">Loading the latest Cloud9 Kia series…</p>
+      </header>
+      <div class="replay-grid is-skeleton" aria-hidden="true">
+        <div class="board">
+          <section class="side side-blue">
+            <header class="side-head"><span class="side-name">Blue side</span><span class="side-team"></span></header>
+            <p class="col-head">Bans</p>
+            <ol class="slots"><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li></ol>
+            <p class="col-head">Picks</p>
+            <ol class="slots"><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li></ol>
+          </section>
+          <section class="side side-red">
+            <header class="side-head"><span class="side-name">Red side</span><span class="side-team"></span></header>
+            <p class="col-head">Bans</p>
+            <ol class="slots"><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li></ol>
+            <p class="col-head">Picks</p>
+            <ol class="slots"><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li><li class="slot"></li></ol>
+          </section>
+        </div>
+        <aside class="form">
+          <p class="form-head">Next</p>
+          <ol class="runners"><li class="runner"></li><li class="runner"></li><li class="runner"></li><li class="runner"></li><li class="runner"></li></ol>
+        </aside>
+      </div>
+    </section>
+    <section class="screen" data-screen="plan" aria-labelledby="plan-title" hidden></section>
+    <section class="screen" data-screen="proof" aria-labelledby="proof-title" hidden></section>
+  </main>
+
+  <footer class="footer">
+    <p>Built by Touko Ursin with AI agents (Claude). Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo.</p>
+  </footer>
+</body>
+</html>

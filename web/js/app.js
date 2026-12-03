@@ -1,0 +1,46 @@
+// Hash router: #replay (default), #plan, #proof. Each screen's module loads the first time it is shown.
+
+const SCREENS = {
+  replay: () => import("./replay.js"),
+  plan: () => import("./plan.js"),
+  proof: () => import("./proof.js"),
+};
+const TITLES = { replay: "Replay", plan: "Plan", proof: "Proof" };
+
+let current = null;
+const modules = {};
+
+function routeName() {
+  const name = location.hash.replace(/^#/, "");
+  return SCREENS[name] ? name : "replay";
+}
+
+async function show() {
+  const name = routeName();
+  if (name === current) return;
+  const moving = current !== null;
+  if (current && modules[current] && modules[current].pause) modules[current].pause();
+  current = name;
+  for (const section of document.querySelectorAll("[data-screen]")) section.hidden = section.dataset.screen !== name;
+  for (const link of document.querySelectorAll("[data-nav]")) {
+    if (link.dataset.nav === name) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  document.title = `${TITLES[name]} · Fearless Forecast`;
+  const section = document.querySelector(`[data-screen="${name}"]`);
+  modules[name] = modules[name] || (await SCREENS[name]());
+  if (current !== name) return;
+  await modules[name].mount(section);
+  if (moving && current === name) {
+    const heading = section.querySelector("h2");
+    if (heading) heading.focus({ preventScroll: true });
+  }
+}
+
+function onKey(e) {
+  if (current === "replay" && modules.replay) modules.replay.onKey(e);
+}
+
+window.addEventListener("hashchange", show);
+document.addEventListener("keydown", onKey);
+show();

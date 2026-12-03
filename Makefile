@@ -23,7 +23,7 @@ build/model.txt: build/drafts.jsonl $(PIPELINE) ff/train.py
 build/numbers.json: build/model.txt $(PIPELINE) ff/train.py ff/backtest.py
 	$(PYTHON) -m ff.backtest
 
-web/data/model.json: build/model.txt $(PIPELINE) ff/train.py ff/export.py
+web/data/model.json: build/model.txt numbers.json $(PIPELINE) ff/train.py ff/export.py
 	$(PYTHON) -m ff.export
 
 test:

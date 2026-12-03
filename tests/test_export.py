@@ -1,8 +1,9 @@
+import dataclasses
 import json
 
 import numpy as np
 
-from ff.export import burned_before, model_doc, teams_doc, write_series
+from ff.export import burned_before, draft_sides, model_doc, teams_doc, write_series
 from ff.features import FEATURES, SHORTLIST, build_rows
 
 
@@ -55,3 +56,13 @@ def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tin
     assert len(probs) == 5 and probs == sorted(probs, reverse=True) and sum(probs) <= 1.003
     assert not {c["champion"] for c in first["forecast"]["top5"]} & set(game2["burned_before"])
     assert all(1 <= a["forecast"]["rank"] <= len(mini_champs) for a in game2["actions"])
+
+
+def test_board_sides_follow_the_draft_order_not_the_roster_label(mini_games):
+    game = mini_games[0]
+    flipped = [{**r, "side": "red" if r["side"] == "blue" else "blue"} for r in game.roster]
+    swapped = dataclasses.replace(game, roster=flipped)
+    first = game.actions[0]["team"]
+    assert draft_sides(swapped, game.actions)[first] == "blue"
+    assert set(draft_sides(swapped, game.actions).values()) == {"blue", "red"}
+    assert draft_sides(swapped, []) == {tm: swapped.side(tm) for tm in swapped.teams()}

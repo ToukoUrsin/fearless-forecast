@@ -1,15 +1,22 @@
-"""Write the static app data: web/data/model.json, teams.json and series/{series_id}.json."""
+"""Write the static app data: web/data/model.json, teams.json, numbers.json, series/{series_id}.json,
+plus build/parity.json (test states scored in Python, for the js/model.js parity test)."""
 import collections
+import dataclasses
 import json
+import shutil
 
 import lightgbm as lgb
 import numpy as np
 
-from ff.data import BAN, CLOUD9, ROOT, day_to_iso, load_all, team_ids
-from ff.features import FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, build_rows, draft_sequence
+from ff.data import BAN, BUILD, CLOUD9, ROOT, day_to_iso, load_all, team_ids
+from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, action_states, build_rows,
+                         draft_sequence, feature_matrix, ranked_available)
 from ff.train import MODEL_PATH, TEST_START, predict
 
 WEB_DATA = ROOT / "web" / "data"
+ROOT_NUMBERS = ROOT / "numbers.json"
+PARITY_PATH = BUILD / "parity.json"
+PARITY_STATES = 50
 TREE_KEYS = ("split_feature", "threshold", "decision_type", "default_left", "missing_type")
 LEAGUES = ("LCS", "LEC")
 OTHER_LCS_SERIES = 10
@@ -115,17 +122,27 @@ def forecast(row, scores, champs):
             "rank": rank}
 
 
-def action_doc(game, k, action, forecasts):
+def draft_sides(game, seq):
+    """{team_id: side}. Blue always bans first, so the draft order decides; the roster's side label often
+    disagrees with it in the GRID data and is only the fallback for games without a draft."""
+    if not seq or seq[0]["team"] not in game.teams():
+        return {tm: game.side(tm) for tm in game.teams()}
+    return {tm: "blue" if tm == seq[0]["team"] else "red" for tm in game.teams()}
+
+
+def action_doc(k, action, sides, forecasts, game_id):
     return {"index": k, "type": "ban" if action["type"] == BAN else "pick",
-            "team_id": action["team"], "side": game.side(action["team"]), "champion": action["champ"],
-            "forecast": forecasts.get((game.game_id, k))}
+            "team_id": action["team"], "side": sides.get(action["team"]), "champion": action["champ"],
+            "forecast": forecasts.get((game_id, k))}
 
 
 def game_doc(game, index, burned, forecasts):
-    teams = {game.side(tm): {"id": tm, "name": game.team_name(tm)} for tm in game.teams()}
+    seq = draft_sequence(game, index)
+    sides = draft_sides(game, seq)
+    teams = {sides[tm]: {"id": tm, "name": game.team_name(tm)} for tm in game.teams()}
     return {"game_id": game.game_id, "number": game.number, "started_at": day_to_iso(game.t), "patch": game.patch,
             "blue": teams.get("blue"), "red": teams.get("red"), "burned_before": burned[game.game_id],
-            "actions": [action_doc(game, k, a, forecasts) for k, a in enumerate(draft_sequence(game, index))]}
+            "actions": [action_doc(k, a, sides, forecasts, game.game_id) for k, a in enumerate(seq)]}
 
 
 def series_doc(series_id, games, index, burned, forecasts, cloud9):
@@ -167,12 +184,59 @@ def index_entry(doc):
             "games": len(doc["games"])}
 
 
+def vectors(values):
+    return {k: v.tolist() for k, v in values.items()}
+
+
+def players_doc(players):
+    return [{"counts": p.counts.tolist(), "recent": p.recent.tolist(), "last": p.last.tolist()} for p in players]
+
+
+def state_doc(state):
+    """Everything js/model.js needs to score one action state (the similarity matrix comes from model.json)."""
+    return {"k": state.k, "is_ban": state.kind == "b", "game": state.game.number, "n_burned": state.n_burned,
+            "unavailable": np.flatnonzero(~state.available).tolist(),
+            "own": players_doc(state.own), "opp": players_doc(state.opp_players),
+            "meta": vectors({k: state.meta[k] for k in ("pick", "pres", "ban")}),
+            "team_own": vectors(state.team_own), "team_opp": vectors(state.team_opp)}
+
+
+def ranked(model, state, k=TOP):
+    """The model's top-k champion indices for a state, exactly as the app ranks them."""
+    F = feature_matrix(state)
+    shortlist = ranked_available(F, state.available)[:SHORTLIST]
+    scores = model.predict(F[shortlist].astype(np.float32))
+    return [int(c) for c in shortlist[np.argsort(-scores, kind="stable")[:k]]]
+
+
+def parity_doc(states, model, sim):
+    """States with Python's top-5, all scored with the exported (rounded) similarity matrix."""
+    states = [dataclasses.replace(s, sim=sim) for s in states]
+    return {"states": [{"state": state_doc(s), "top5": ranked(model, s)} for s in states]}
+
+
+def first_states(games, champs, start, n=PARITY_STATES):
+    """The first n action states of games starting at or after start, with history built online."""
+    _, history = build_rows(games, champs, np.inf, start)
+    states = []
+    for game in (g for g in games if g.t >= start):
+        states.extend(action_states(history, game))
+        history.update(game)
+        if len(states) >= n:
+            break
+    return states[:n]
+
+
 def main(out_dir=WEB_DATA):
     games, champs = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
     history = write_series(games, champs, model, out_dir)
-    write_json(out_dir / "model.json", model_doc(model, champs, history.similarity()))
+    doc = model_doc(model, champs, history.similarity())
+    write_json(out_dir / "model.json", doc)
     write_json(out_dir / "teams.json", teams_doc(games, history))
+    shutil.copyfile(ROOT_NUMBERS, out_dir / "numbers.json")
+    states = first_states(games, champs, TEST_START)
+    write_json(PARITY_PATH, parity_doc(states, model, np.array(doc["similarity"])))
 
 
 if __name__ == "__main__":
