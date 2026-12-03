@@ -1,0 +1,2 @@
+series_id,event,stage,scheduled_start,teams,file
+900001,LCS - Split 1 2026,Groups,2026-02-01T18:00:00Z,Cloud9 Kia vs Team B,lol/events_900001_grid.jsonl.zst

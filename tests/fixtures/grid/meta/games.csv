@@ -1,0 +1,5 @@
+title,series_id,game_id,game_number,map,patch,started_at,finished,winner_team_id,team1_id,team1_name,team1_side,team1_score,team2_id,team2_name,team2_side,team2_score,session,session_valid
+lol,900001,g2,2,Summoner's Rift,26.3,,True,T2,T1,Cloud9 Kia,red,0,T2,Team B,blue,1,1,True
+lol,900001,g1,1,Summoner's Rift,26.3,2026-02-01T18:10:00Z,True,T1,T1,Cloud9 Kia,blue,1,T2,Team B,red,0,1,True
+lol,900001,g3,3,Summoner's Rift,26.3,2026-02-01T21:00:00Z,True,T1,T1,Cloud9 Kia,blue,2,T2,Team B,red,1,1,True
+val,900001,gv,1,Ascent,,2026-02-01T18:10:00Z,True,T1,T1,Cloud9 Kia,blue,1,T2,Team B,red,0,1,True

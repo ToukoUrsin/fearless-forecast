@@ -1,0 +1,26 @@
+{
+  "start": "2026-02-01T18:00:00Z",
+  "event": "LCS - Split 1 2026",
+  "teams": {
+    "T1": {"name": "Cloud9 Kia", "players": ["a1", "a2", "a3", "a4", "a5"]},
+    "T2": {"name": "Team B", "players": ["b1", "b2", "b3", "b4", "b5"]},
+    "T3": {"name": "Team C", "players": ["c1", "c2", "c3", "c4", "c5"]}
+  },
+  "games": [
+    {"series": "s1", "number": 1, "day": 0, "patch": "26.1", "blue": "T1", "red": "T2",
+     "picks": {"T1": ["Ahri", "Braum", "Corki", "Darius", "Ezreal"], "T2": ["Fiora", "Garen", "Hecarim", "Irelia", "Jinx"]},
+     "bans": {"T1": ["Karma", "Lux", "Maokai", "Nami", "Orianna"], "T2": ["Poppy", "Quinn", "Rell", "Sion", "Teemo"]}},
+    {"series": "s1", "number": 2, "day": 0.05, "patch": "26.1", "blue": "T2", "red": "T1",
+     "picks": {"T1": ["Udyr", "Vi", "Wukong", "Xayah", "Yasuo"], "T2": ["Zed", "Annie", "Brand", "Caitlyn", "Diana"]},
+     "bans": {"T1": ["Karma", "Lux", "Maokai", "Nami", "Orianna"], "T2": ["Poppy", "Quinn", "Rell", "Sion", "Teemo"]}},
+    {"series": "s2", "number": 1, "day": 3, "patch": "26.1", "blue": "T1", "red": "T2",
+     "picks": {"T1": ["Ahri", "Braum", "Corki", "Darius", "Ezreal"], "T2": ["Fiora", "Garen", "Hecarim", "Irelia", "Jinx"]},
+     "bans": {"T1": ["Udyr", "Vi", "Wukong", "Xayah", "Yasuo"], "T2": ["Zed", "Annie", "Brand", "Caitlyn", "Diana"]}},
+    {"series": "s3", "number": 1, "day": 10, "patch": "26.2", "blue": "T2", "red": "T1",
+     "picks": {"T1": ["Fiora", "Garen", "Hecarim", "Irelia", "Jinx"], "T2": ["Ahri", "Braum", "Corki", "Darius", "Ezreal"]},
+     "bans": {"T1": ["Karma", "Lux", "Maokai", "Nami", "Orianna"], "T2": ["Poppy", "Quinn", "Rell", "Sion", "Teemo"]}},
+    {"series": "s4", "number": 1, "day": 12, "patch": "26.2", "blue": "T2", "red": "T3",
+     "picks": {"T2": ["Zed", "Annie", "Brand", "Caitlyn", "Diana"], "T3": ["Udyr", "Vi", "Wukong", "Xayah", "Yasuo"]},
+     "bans": {"T2": ["Karma", "Lux", "Maokai", "Nami", "Orianna"], "T3": ["Poppy", "Quinn", "Rell", "Sion", "Teemo"]}}
+  ]
+}

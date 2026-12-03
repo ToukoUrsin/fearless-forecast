@@ -1,0 +1,626 @@
+{
+  "commit": "830c6253b9bff70b5e0dfe0bb364e2e1715d04c5",
+  "worktree_clean": false,
+  "generated_at": "2026-12-03T23:02:01+00:00",
+  "data": {
+    "series": 745,
+    "games": 1736,
+    "forecast_games": {
+      "train": 600,
+      "validation": 395,
+      "test": 452
+    },
+    "actions": {
+      "train": 11991,
+      "validation": 7895,
+      "test": 9032
+    }
+  },
+  "test": {
+    "all": {
+      "n": 9032,
+      "model": {
+        "top1": 18.5,
+        "top3": 41.1,
+        "top5": 54.7
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 10.9,
+          "top3": 26.8,
+          "top5": 37.4
+        },
+        "usual": {
+          "top1": 11.9,
+          "top3": 28.2,
+          "top5": 39.1
+        },
+        "opp_players": {
+          "top1": 6.4,
+          "top3": 16.6,
+          "top5": 25.1
+        }
+      },
+      "best_naive": {
+        "top1": 11.9,
+        "top3": 28.2,
+        "top5": 39.1,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "picks": {
+      "n": 4520,
+      "model": {
+        "top1": 16.7,
+        "top3": 37.8,
+        "top5": 51.7
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 8.7,
+          "top3": 21.8,
+          "top5": 31.4
+        },
+        "usual": {
+          "top1": 10.7,
+          "top3": 26.4,
+          "top5": 38.1
+        },
+        "opp_players": {
+          "top1": 5.1,
+          "top3": 13.9,
+          "top5": 20.5
+        }
+      },
+      "best_naive": {
+        "top1": 10.7,
+        "top3": 26.4,
+        "top5": 38.1,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "bans": {
+      "n": 4512,
+      "model": {
+        "top1": 20.3,
+        "top3": 44.5,
+        "top5": 57.7
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 13.1,
+          "top3": 31.7,
+          "top5": 43.4
+        },
+        "usual": {
+          "top1": 13.1,
+          "top3": 30.1,
+          "top5": 40.1
+        },
+        "opp_players": {
+          "top1": 7.6,
+          "top3": 19.2,
+          "top5": 29.8
+        }
+      },
+      "best_naive": {
+        "top1": 13.1,
+        "top3": 31.7,
+        "top5": 43.4,
+        "baseline": {
+          "top1": "patch_presence",
+          "top3": "patch_presence",
+          "top5": "patch_presence"
+        }
+      }
+    },
+    "all_g1": {
+      "n": 4093,
+      "model": {
+        "top1": 16.5,
+        "top3": 37.6,
+        "top5": 52.0
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 9.5,
+          "top3": 24.5,
+          "top5": 34.7
+        },
+        "usual": {
+          "top1": 9.7,
+          "top3": 24.3,
+          "top5": 34.5
+        },
+        "opp_players": {
+          "top1": 6.4,
+          "top3": 16.3,
+          "top5": 24.5
+        }
+      },
+      "best_naive": {
+        "top1": 9.7,
+        "top3": 24.5,
+        "top5": 34.7,
+        "baseline": {
+          "top1": "usual",
+          "top3": "patch_presence",
+          "top5": "patch_presence"
+        }
+      }
+    },
+    "all_g2": {
+      "n": 2779,
+      "model": {
+        "top1": 20.4,
+        "top3": 44.8,
+        "top5": 57.8
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 11.5,
+          "top3": 28.9,
+          "top5": 40.4
+        },
+        "usual": {
+          "top1": 13.6,
+          "top3": 31.8,
+          "top5": 43.6
+        },
+        "opp_players": {
+          "top1": 6.2,
+          "top3": 16.1,
+          "top5": 24.5
+        }
+      },
+      "best_naive": {
+        "top1": 13.6,
+        "top3": 31.8,
+        "top5": 43.6,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "all_g3+": {
+      "n": 2160,
+      "model": {
+        "top1": 19.7,
+        "top3": 43.0,
+        "top5": 55.7
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 12.8,
+          "top3": 28.2,
+          "top5": 38.6
+        },
+        "usual": {
+          "top1": 14.0,
+          "top3": 31.0,
+          "top5": 41.9
+        },
+        "opp_players": {
+          "top1": 6.4,
+          "top3": 17.6,
+          "top5": 27.1
+        }
+      },
+      "best_naive": {
+        "top1": 14.0,
+        "top3": 31.0,
+        "top5": 41.9,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "picks_g3+": {
+      "n": 1080,
+      "model": {
+        "top1": 16.8,
+        "top3": 37.6,
+        "top5": 50.9
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 9.9,
+          "top3": 22.4,
+          "top5": 31.8
+        },
+        "usual": {
+          "top1": 12.0,
+          "top3": 26.8,
+          "top5": 38.3
+        },
+        "opp_players": {
+          "top1": 4.9,
+          "top3": 12.9,
+          "top5": 20.7
+        }
+      },
+      "best_naive": {
+        "top1": 12.0,
+        "top3": 26.8,
+        "top5": 38.3,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "bans_g3+": {
+      "n": 1080,
+      "model": {
+        "top1": 22.7,
+        "top3": 48.4,
+        "top5": 60.5
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 15.6,
+          "top3": 34.0,
+          "top5": 45.3
+        },
+        "usual": {
+          "top1": 16.0,
+          "top3": 35.1,
+          "top5": 45.5
+        },
+        "opp_players": {
+          "top1": 7.9,
+          "top3": 22.4,
+          "top5": 33.5
+        }
+      },
+      "best_naive": {
+        "top1": 16.0,
+        "top3": 35.1,
+        "top5": 45.5,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    }
+  },
+  "cloud9_opponents": {
+    "all": {
+      "n": 779,
+      "model": {
+        "top1": 17.3,
+        "top3": 37.7,
+        "top5": 51.2
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 10.0,
+          "top3": 21.6,
+          "top5": 31.0
+        },
+        "usual": {
+          "top1": 11.4,
+          "top3": 23.2,
+          "top5": 34.3
+        },
+        "opp_players": {
+          "top1": 6.0,
+          "top3": 15.2,
+          "top5": 23.9
+        }
+      },
+      "best_naive": {
+        "top1": 11.4,
+        "top3": 23.2,
+        "top5": 34.3,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "picks": {
+      "n": 390,
+      "model": {
+        "top1": 14.6,
+        "top3": 33.3,
+        "top5": 45.4
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 7.7,
+          "top3": 17.8,
+          "top5": 26.3
+        },
+        "usual": {
+          "top1": 7.7,
+          "top3": 20.5,
+          "top5": 31.8
+        },
+        "opp_players": {
+          "top1": 4.0,
+          "top3": 10.3,
+          "top5": 16.7
+        }
+      },
+      "best_naive": {
+        "top1": 7.7,
+        "top3": 20.5,
+        "top5": 31.8,
+        "baseline": {
+          "top1": "patch_presence",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "bans": {
+      "n": 389,
+      "model": {
+        "top1": 20.1,
+        "top3": 42.2,
+        "top5": 57.1
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 12.3,
+          "top3": 25.4,
+          "top5": 35.6
+        },
+        "usual": {
+          "top1": 15.2,
+          "top3": 26.0,
+          "top5": 36.8
+        },
+        "opp_players": {
+          "top1": 8.0,
+          "top3": 20.1,
+          "top5": 31.1
+        }
+      },
+      "best_naive": {
+        "top1": 15.2,
+        "top3": 26.0,
+        "top5": 36.8,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "all_g1": {
+      "n": 269,
+      "model": {
+        "top1": 12.3,
+        "top3": 29.7,
+        "top5": 43.9
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 5.5,
+          "top3": 14.6,
+          "top5": 21.7
+        },
+        "usual": {
+          "top1": 6.7,
+          "top3": 18.6,
+          "top5": 29.7
+        },
+        "opp_players": {
+          "top1": 4.1,
+          "top3": 11.5,
+          "top5": 19.0
+        }
+      },
+      "best_naive": {
+        "top1": 6.7,
+        "top3": 18.6,
+        "top5": 29.7,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "all_g2": {
+      "n": 270,
+      "model": {
+        "top1": 21.9,
+        "top3": 41.1,
+        "top5": 56.3
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 11.8,
+          "top3": 25.3,
+          "top5": 34.4
+        },
+        "usual": {
+          "top1": 14.4,
+          "top3": 25.2,
+          "top5": 34.5
+        },
+        "opp_players": {
+          "top1": 7.8,
+          "top3": 16.9,
+          "top5": 25.2
+        }
+      },
+      "best_naive": {
+        "top1": 14.4,
+        "top3": 25.3,
+        "top5": 34.5,
+        "baseline": {
+          "top1": "usual",
+          "top3": "patch_presence",
+          "top5": "usual"
+        }
+      }
+    },
+    "all_g3+": {
+      "n": 240,
+      "model": {
+        "top1": 17.9,
+        "top3": 42.9,
+        "top5": 53.8
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 13.0,
+          "top3": 25.3,
+          "top5": 37.6
+        },
+        "usual": {
+          "top1": 13.3,
+          "top3": 26.3,
+          "top5": 39.2
+        },
+        "opp_players": {
+          "top1": 6.0,
+          "top3": 17.4,
+          "top5": 28.0
+        }
+      },
+      "best_naive": {
+        "top1": 13.3,
+        "top3": 26.3,
+        "top5": 39.2,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    },
+    "picks_g3+": {
+      "n": 120,
+      "model": {
+        "top1": 14.2,
+        "top3": 33.3,
+        "top5": 45.0
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 7.4,
+          "top3": 19.4,
+          "top5": 31.4
+        },
+        "usual": {
+          "top1": 5.0,
+          "top3": 18.3,
+          "top5": 30.9
+        },
+        "opp_players": {
+          "top1": 2.1,
+          "top3": 7.2,
+          "top5": 16.8
+        }
+      },
+      "best_naive": {
+        "top1": 7.4,
+        "top3": 19.4,
+        "top5": 31.4,
+        "baseline": {
+          "top1": "patch_presence",
+          "top3": "patch_presence",
+          "top5": "patch_presence"
+        }
+      }
+    },
+    "bans_g3+": {
+      "n": 120,
+      "model": {
+        "top1": 21.7,
+        "top3": 52.5,
+        "top5": 62.5
+      },
+      "baselines": {
+        "patch_presence": {
+          "top1": 18.7,
+          "top3": 31.3,
+          "top5": 43.8
+        },
+        "usual": {
+          "top1": 21.7,
+          "top3": 34.2,
+          "top5": 47.5
+        },
+        "opp_players": {
+          "top1": 10.0,
+          "top3": 27.5,
+          "top5": 39.2
+        }
+      },
+      "best_naive": {
+        "top1": 21.7,
+        "top3": 34.2,
+        "top5": 47.5,
+        "baseline": {
+          "top1": "usual",
+          "top3": "usual",
+          "top5": "usual"
+        }
+      }
+    }
+  },
+  "candidate_recall": {
+    "train+validation": 98.5,
+    "test": 97.4
+  },
+  "settings": {
+    "num_leaves": 15,
+    "learning_rate": 0.05,
+    "iterations": 300,
+    "validation": [
+      {
+        "num_leaves": 15,
+        "best_iteration": 300,
+        "top1": 19.6,
+        "top3": 42.9,
+        "top5": 57.7
+      },
+      {
+        "num_leaves": 31,
+        "best_iteration": 223,
+        "top1": 19.6,
+        "top3": 42.2,
+        "top5": 57.6
+      },
+      {
+        "num_leaves": 63,
+        "best_iteration": 187,
+        "top1": 19.4,
+        "top3": 42.7,
+        "top5": 57.1
+      }
+    ],
+    "shortlist": 60,
+    "splits": {
+      "train": "2025-04-01 to 2025-07-31",
+      "validation": "2025-08-01 to 2025-12-31",
+      "test": "2026-01-01 onwards"
+    },
+    "half_life_days": {
+      "player": 45.0,
+      "team": 30.0
+    },
+    "ties": "a tied champion counts as a fractional hit (random tie-break)"
+  }
+}
