@@ -1,0 +1,17 @@
+# GRID data licence: never commit data or derived extracts
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+*.pkl
+*.lgb
+data/
+build/
+web/data/
+!web/data/.keep
+__pycache__/
+.venv/
+node_modules/
+.idea/workspace.xml
+.idea/shelf/
