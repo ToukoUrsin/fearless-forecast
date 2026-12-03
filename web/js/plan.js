@@ -2,7 +2,7 @@
 
 import { CLOUD9, loadIndex, loadModel, loadSeries, loadTeams } from "./data.js";
 import { rerank } from "./flip.js";
-import { prepare, rank } from "./model.js";
+import { prepare, rank, whyFacts, whyLine } from "./model.js";
 import { LOAD_FAILED, cleanName, el, formatDate, icon, notice, runnerItems, runnerRow, tile } from "./ui.js";
 
 const RECENT_DAYS = 60;
@@ -80,6 +80,7 @@ function buildView(options) {
     scratchHead: el("p", { class: "col-head" }),
     scratched: el("div", { class: "strip" }),
     clear: el("button", { class: "btn btn-quiet", type: "button", onclick: clearAll }, icon("cross"), "Clear all"),
+    decksSummary: el("p", { class: "decks-summary" }),
     decks: el("div", { class: "decks" }),
     bansHead: el("p", { class: "form-sub" }),
     bans: el("ol", { class: "runners", "aria-label": "Likely first-phase bans" }),
@@ -101,7 +102,7 @@ function buildView(options) {
       el("div", { class: "scratch-head" }, view.scratchHead, view.clear), view.scratched),
     el("div", { class: "plan-grid" },
       el("section", { class: "decks-col", "aria-labelledby": "decks-title" },
-        el("h3", { class: "form-head", id: "decks-title", text: "What they can still play" }), view.decks),
+        el("h3", { class: "form-head", id: "decks-title", text: "What they can still play" }), view.decksSummary, view.decks),
       el("aside", { class: "form", "aria-labelledby": "plan-forecast-title" },
         el("h3", { class: "form-head", id: "plan-forecast-title", text: "What they lock first" }),
         view.bansHead, view.bans, view.pickHead, view.pick, view.forecastNote)));
@@ -222,8 +223,10 @@ function deck(player) {
 }
 
 function renderDecks() {
-  view.decks.replaceChildren(...s.team.players.map((p) => {
-    const d = deck(p);
+  const decks = s.team.players.map(deck);
+  renderDecksSummary(decks);
+  view.decks.replaceChildren(...s.team.players.map((p, i) => {
+    const d = decks[i];
     const shown = d.played.slice(0, DECK_SIZE);
     return el("article", { class: d.dry ? "deck is-dry" : "deck" },
       el("header", { class: "deck-head" },
@@ -237,8 +240,28 @@ function renderDecks() {
   }));
 }
 
+function renderDecksSummary(decks) {
+  const n = s.scratched.size;
+  const dry = decks.filter((d) => d.dry).length;
+  const scratched = n ? `${n} scratched` : "Nothing scratched yet";
+  const status = dry
+    ? el("strong", { class: "dry-count", text: `${dry} of ${decks.length} ${dry === 1 ? "player is" : "players are"} running dry` })
+    : "no player is running dry";
+  view.decksSummary.replaceChildren(scratched, " · ", status);
+}
+
 function playersOf(team) {
-  return team ? team.players.map((p) => ({ counts: p.counts, recent: p.recent, last: p.days_since })) : [];
+  return team ? team.players.map((p) => ({ name: cleanName(p.name), counts: p.counts, recent: p.recent, last: p.days_since })) : [];
+}
+
+function whyContext() {
+  const side = (team) => team && { name: cleanName(team.name), banned: team.banned_30d };
+  return { patch: s.teams.patch, patch_games: s.teams.patch_games, own: side(s.team), opp: side(s.cloud9) };
+}
+
+function withWhy(state, runners) {
+  const context = whyContext();
+  return runners.map((r) => ({ ...r, why: whyLine(whyFacts(state, context, r.index)) }));
 }
 
 function planState(k, isBan, game) {
@@ -255,8 +278,10 @@ function planState(k, isBan, game) {
 
 function renderForecast(game) {
   const team = cleanName(s.team.name);
-  const bans = rank(s.model, planState(FIRST_BAN[s.side], true, game));
-  const picks = rank(s.model, planState(FIRST_PICK[s.side], false, game));
+  const banState = planState(FIRST_BAN[s.side], true, game);
+  const pickState = planState(FIRST_PICK[s.side], false, game);
+  const bans = withWhy(banState, rank(s.model, banState));
+  const picks = withWhy(pickState, rank(s.model, pickState));
   view.bansHead.textContent = `${team} first-phase bans: their three most likely come from these`;
   view.pickHead.textContent = `${team} first pick (${s.side === "blue" ? "blue side, action 7" : "red side, action 8"})`;
   rerank(view.bans, runnerItems(bans), runnerRow);

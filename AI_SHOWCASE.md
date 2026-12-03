@@ -1,0 +1,45 @@
+# How AI agents built Fearless Forecast
+
+Fearless Forecast was built by one person, Touko Ursin, working with two AI agents:
+- **Junie**, JetBrains' coding agent, wrote most of the code.
+- **Claude Code** did the research prototype, the review and the deploy.
+
+This is what each did and where it mattered.
+
+## 1. Finding a number worth showing (Claude Code)
+
+The first idea was to predict each opponent player's next champion before the draft starts. A quick prototype (`research/`) showed this barely beats "their most-played champion, weighted to recent games": about 3 points in the top 5. That is not enough for a coach to trust.
+
+So the question changed to forecasting every ban and pick **during** the draft. At that point the board shows what is burned, banned and picked, and which players still have to pick. On the same held-out data that question had real headroom. The prototype is kept in `research/` as it was written.
+
+## 2. Turning the prototype into a pipeline (Junie)
+
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures.
+
+Two of its changes made the measurement honest, and both made our own result look worse:
+- **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
+- **Ties scored as hits.** The prototype counted a tie as a win. That gave the patch-meta baseline free hits at the start of every patch, when all its scores are zero. Junie switched to a fractional hit, which is the same as breaking ties at random.
+
+We then added two stronger simple baselines: 14-day presence across leagues, and "their usual" blended with that presence. The model still leads by 9 to 11 points in the top 5 on every slice.
+
+## 3. The app (Junie)
+
+Task 2 asked for a static app with no framework. The design direction was pinned in DESIGN.md: a race-day form guide, where burned champions are "scratched" and the runners are ranked by chance.
+
+Junie built the three screens and a LightGBM tree evaluator in plain JavaScript. It also wrote a parity test that runs the browser model in node and compares its top 5 with Python's on 50 held-out states.
+
+It found one more data bug on its own: GRID's side label often disagrees with the draft order. It now puts the team that bans first on blue side, and a test covers that rule.
+
+Task 3 added a "why" line under every forecast and moved the live result to the top on phones.
+
+## 4. Checks that kept it honest (both)
+
+- Every test and rebuild runs on a clean remote machine through one script (`scripts/ci.sh`), which clones the public GRID starter data. The same script reproduces numbers.json.
+- The app shows only numbers read from numbers.json. README numbers are checked against it by a test.
+- Each step used fresh reviewers that had never seen the code. Three judge personas picked the idea from five one-pagers, and later reviewers scored the live app and the video.
+
+## Tools
+
+- Junie CLI 26.11.4, headless, with Claude Opus 5.5 as the model. Anonymous statistics were off.
+- Claude Code with Claude Opus 5.5.
+- LightGBM, numpy, zstandard. nginx on Fly.io.

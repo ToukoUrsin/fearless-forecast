@@ -1,5 +1,77 @@
 # Fearless Forecast
 
-(work in progress)
+A draft-prep tool for Cloud9's League of Legends coaches: in a Fearless series it shows what each opponent player can still play, and ranks what the opponent will ban or pick next, after every champion burned in earlier games.
+
+**Live:** https://hk-cloud9.fly.dev
+
+## The number
+
+On every 2026 LEC and LCS draft action (9,032 bans and picks in 452 games, none seen in training), the champion the team actually chose was in the forecast's top 5 **54.7%** of the time. The best simple ranking we could build scored **45.5%**. That ranking is the team's usual bans or its players' most-played champions, blended with what has been picked or banned across all leagues in the last 14 days.
+
+| Slice (2026, held out) | n | Forecast top 5 | Best simple ranking top 5 |
+|---|---:|---:|---:|
+| All actions | 9,032 | 54.7% | 45.5% |
+| Games 3+ of a series | 2,160 | 55.7% | 45.6% |
+| Bans | 4,512 | 57.7% | 47.7% |
+| Picks | 4,520 | 51.7% | 43.3% |
+| Actions by Cloud9 Kia's opponents | 779 | 51.2% | 40.4% |
+
+Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its own, and for every row and every k we report the best of the five. Choosing the best after seeing the results favours the baselines. The full slices are in [numbers.json](numbers.json).
+
+### Reproduce
+
+```sh
+git clone https://github.com/ToukoUrsin/fearless-forecast && cd fearless-forecast
+sh scripts/ci.sh          # clones the public GRID starter data, installs pinned deps, rebuilds, runs the tests
+# or, with the data already on disk:
+pip install -r requirements.txt
+make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter all   # writes numbers.json and web/data/
+```
+
+A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a second run produces the same numbers.json apart from its timestamp.
+
+## How it works
+
+1. **Draft actions** (`ff/data.py`) are read from the GRID event feed (`team-banned-character` and `team-picked-character`, in feed order). Each champion is matched to its player through the GRID rosters.
+2. **Online history** (`ff/features.py`) is replayed game by game, so each forecast only uses games that started earlier:
+   - each player's champion pool, weighted toward recent games (45-day half-life)
+   - team ban and pick habits, and what opponents ban against the team (30-day half-life)
+   - pick, ban and presence rates on the current patch across all leagues
+   - champion-to-champion similarity learned from player pools, used as a stand-in for role
+   - the Fearless burn list for the series
+3. **The forecast** (`ff/train.py`) is a LightGBM ranking model. Before each of the 20 draft actions it ranks every champion that is still available. It knows which players on each team have not picked yet.
+   - Settings were chosen on 2025-08..12 drafts, after training on 2025-04..07. The final model was trained on all 2025 drafts.
+   - It was tested once on all 2026 drafts (`ff/backtest.py`).
+4. **The app** (`web/`) is static HTML, CSS and JavaScript with no framework, served by nginx on Fly.io.
+   - The trees are exported to JSON (`ff/export.py`) and evaluated in the browser (`web/js/model.js`).
+   - A parity test checks that the browser's top 5 matches Python's on 50 held-out states.
+   - Screens: **Replay** plays a real Cloud9 Kia series and marks each call. **Plan** lets you mark burned champions and shows each opponent player's remaining pool and their likely first bans. **Proof** shows the measurement.
+
+## What is real, synthetic, simulated
+
+- **Real:** all drafts, rosters and results come from the GRID data released for this hackathon (LCK, LEC and LTA 2025; LEC and LCS 2026). Every percentage is measured on real 2026 drafts the model never trained on.
+- **Synthetic:** the unit-test fixtures in `tests/fixtures` are hand-written and are not GRID data.
+- **Simulated:** on the Plan screen you choose which champions are burned. Its forecasts are computed for that hypothetical state using each team's form as of the last game in the data (October 2026).
+
+## Limits
+
+- Draft order is taken from the order of the event feed. In 10 of 1,741 games the drafted champions do not match the roster. Games with fewer than 18 draft actions in the feed are skipped.
+- The forecast is right about half the time in the top 5, not always. It is a shortlist for preparation, not an oracle.
+- Players with little history (new rosters, academy call-ups) are forecast mostly from meta and their team's habits.
+- The model does not see scrims, solo queue or patch notes. A champion that has been buffed but not yet played in pro games is invisible to it.
+- The data ends in October 2026. Rosters for 2027 will differ.
+- The GRID data is not in this repo and is not redistributed. The licence allows non-commercial use only, and this is a non-commercial demo. The app ships only derived draft records and model outputs.
+
+## JetBrains tools
+
+- **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
+  - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
+  - It worked from task briefs; they are in [docs/junie-tasks.md](docs/junie-tasks.md), and its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md).
+  - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
+- The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
+
+## Licence
+
+Code: MIT ([LICENSE](LICENSE)). Data: GRID esports data under its own licence (not included).
 
 Built by Touko Ursin with AI agents (Claude).

@@ -8,9 +8,9 @@ import shutil
 import lightgbm as lgb
 import numpy as np
 
-from ff.data import BAN, BUILD, CLOUD9, ROOT, day_to_iso, load_all, team_ids
-from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, action_states, build_rows,
-                         draft_sequence, feature_matrix, ranked_available)
+from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, team_ids
+from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, History, action_states, build_rows,
+                         draft_sequence, feature_matrix, make_row, ranked_available)
 from ff.train import MODEL_PATH, TEST_START, predict
 
 WEB_DATA = ROOT / "web" / "data"
@@ -21,6 +21,7 @@ TREE_KEYS = ("split_feature", "threshold", "decision_type", "default_left", "mis
 LEAGUES = ("LCS", "LEC")
 OTHER_LCS_SERIES = 10
 TOP = 5
+BANNED_WINDOW_DAYS = 30
 
 
 def rounded(values, digits=3):
@@ -65,19 +66,26 @@ def player_doc(history, player_id, name, t):
             "recent": rounded(state.recent), "days_since": rounded(state.last, 1)}
 
 
+def banned_recently(history, team_id, t):
+    """Per champion: how often other teams banned it against this team in the last BANNED_WINDOW_DAYS."""
+    recent = [c for at, c in history.banned_against[team_id] if t - at <= BANNED_WINDOW_DAYS]
+    return np.bincount(np.array(recent, dtype=int), minlength=history.n)
+
+
 def team_doc(history, games, team_id, league, t):
     players, last = latest_players(games, team_id)
     habits = history.team(team_id, t)
     return {"id": team_id, "name": last.team_name(team_id), "league": league,
             "players": [player_doc(history, pid, name, t) for pid, name in players],
-            "history": {k: rounded(v) for k, v in habits.items()}}
+            "history": {k: rounded(v) for k, v in habits.items()},
+            "banned_30d": banned_recently(history, team_id, t).tolist()}
 
 
 def teams_doc(games, history):
     t, patch = games[-1].t, games[-1].patch
     meta = history.meta(patch)
-    return {"as_of": day_to_iso(t), "patch": patch, "champions": history.champs,
-            "meta": {k: rounded(v, 4) for k, v in meta.items()},
+    return {"as_of": day_to_iso(t), "patch": patch, "patch_games": int(history.patch_games[patch]),
+            "champions": history.champs, "meta": {k: rounded(v, 4) for k, v in meta.items()},
             "teams": [team_doc(history, games, tid, lg, t) for tid, lg in sorted(league_teams(games).items())]}
 
 
@@ -112,14 +120,61 @@ def softmax(scores):
     return e / e.sum()
 
 
-def forecast(row, scores, champs):
-    """Top-5 with probabilities over the shortlist, and the real champion's 1-based rank."""
+def open_roster(game, seq, k, team_id):
+    """The team's roster entries whose champion was not yet picked before action k."""
+    picked = {a["champ"] for a in seq[:k] if a["type"] == PICK}
+    return [r for r in game.roster if r["team_id"] == team_id and r["character_name"] not in picked]
+
+
+class Reasons:
+    """The facts behind a runner, from what was known before the game (the app turns them into a 'why' line)."""
+
+    def __init__(self, history, game):
+        self.game, self.seq = game, draft_sequence(game, history.index)
+        self.players = {r["player_id"]: history.player(r["player_id"], game.t) for r in game.roster}
+        self.pres, self.patch_games = history.meta(game.patch)["pres"], int(history.patch_games[game.patch])
+        self.banned = {tm: banned_recently(history, tm, game.t) for tm in game.teams()}
+
+    def player(self, k, team_id, c):
+        """The team's open player with the highest recency on champion c, if any of them played it."""
+        roster = open_roster(self.game, self.seq, k, team_id)
+        best = max(roster, key=lambda r: self.players[r["player_id"]].recent[c], default=None)
+        if best is None:
+            return None
+        state = self.players[best["player_id"]]
+        if state.counts[c] == 0:
+            return None
+        return {"name": best["player_name"].strip(), "games": int(state.counts[c]), "days": round(float(state.last[c])),
+                "recent": round(float(state.recent[c]), 2)}
+
+    def patch(self, c):
+        if self.pres[c] == 0:
+            return None
+        return {"patch": self.game.patch, "share": round(float(self.pres[c]), 3), "games": self.patch_games}
+
+    def banned_against(self, team_id, c):
+        n = int(self.banned[team_id][c])
+        return {"team": self.game.team_name(team_id).strip(), "n": n} if n else None
+
+    def facts(self, row, c):
+        """Picks: the acting team's player. Bans: the opponent's player, and bans against the opponent."""
+        if row.kind == "p":
+            found = {"player": self.player(row.k, row.team, c), "banned": self.banned_against(row.team, c)}
+        else:
+            found = {"opp_player": self.player(row.k, row.opp, c), "banned": self.banned_against(row.opp, c)}
+        found["patch"] = self.patch(c)
+        return {key: value for key, value in found.items() if value}
+
+
+def forecast(row, scores, champs, reasons):
+    """Top-5 with probabilities over the shortlist and the facts behind each, and the real champion's 1-based rank."""
     order = np.argsort(-scores, kind="stable")
     probs = softmax(scores)
     where = np.flatnonzero(row.shortlist[order] == row.target)
     rank = int(where[0]) + 1 if where.size else row.target_cheap_pos + 1
-    return {"top5": [{"champion": champs[row.shortlist[i]], "p": round(float(probs[i]), 3)} for i in order[:TOP]],
-            "rank": rank}
+    top = [{"champion": champs[row.shortlist[i]], "p": round(float(probs[i]), 3),
+            "why": reasons.facts(row, row.shortlist[i])} for i in order[:TOP]]
+    return {"top5": top, "rank": rank}
 
 
 def draft_sides(game, seq):
@@ -152,8 +207,22 @@ def series_doc(series_id, games, index, burned, forecasts, cloud9):
             "games": [game_doc(g, index, burned, forecasts) for g in games]}
 
 
-def series_forecasts(model, rows, champs):
-    return {(r.game_id, r.k): forecast(r, s, champs) for r, s in zip(rows, predict(model, rows))}
+def game_forecasts(model, history, game):
+    rows = [make_row(state) for state in action_states(history, game)]
+    if not rows:
+        return {}
+    reasons = Reasons(history, game)
+    return {(r.game_id, r.k): forecast(r, s, history.champs, reasons) for r, s in zip(rows, predict(model, rows))}
+
+
+def series_forecasts(model, games, champs, ids):
+    """Forecasts for every action of the given series, each from the history before its game."""
+    history, out = History(champs), {}
+    for game in games:
+        if game.series_id in ids:
+            out.update(game_forecasts(model, history, game))
+        history.update(game)
+    return out, history
 
 
 def write_json(path, doc):
@@ -165,10 +234,8 @@ def write_series(games, champs, model, out_dir):
     cloud9 = team_ids(games, CLOUD9)
     ids = export_series_ids(games, cloud9)
     by_series = series_games(games)
-    start = min(by_series[s][0].t for s in ids)
-    rows, history = build_rows(games, champs, start)
-    rows = [r for r in rows if r.series_id in ids]
-    forecasts, burned = series_forecasts(model, rows, champs), burned_before(games)
+    forecasts, history = series_forecasts(model, games, champs, set(ids))
+    burned = burned_before(games)
     for old in out_dir.glob("series/*.json"):
         old.unlink()
     docs = [series_doc(s, by_series[s], history.index, burned, forecasts, cloud9) for s in ids]

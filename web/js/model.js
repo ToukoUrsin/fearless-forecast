@@ -103,3 +103,58 @@ export function rank(model, state, k = TOP) {
   const total = weights.reduce((a, b) => a + b, 0);
   return order.slice(0, k).map((i) => ({ index: list[i], champion: model.champions[list[i]], p: weights[i] / total }));
 }
+
+// Why a champion is a runner. Facts have the shape ff/export.py Reasons.facts writes for the replays:
+// {player | opp_player: {name, games, days, recent}, patch: {patch, share, games}, banned: {team, n}}.
+const WHY_MAX_CHARS = 60;
+const WHY_SECOND_MIN = 0.4;
+const MIN_PATCH_GAMES = 10;
+
+function bestPlayer(players, c) {
+  let best = null;
+  for (const p of players) if (p.counts[c] > 0 && (!best || p.recent[c] > best.recent[c])) best = p;
+  return best && { name: best.name, games: best.counts[c], days: Math.round(best.last[c]), recent: best.recent[c] };
+}
+
+// context: {patch, patch_games, own: {name, banned}, opp: {name, banned}}; banned = per-champion bans in 30 days.
+export function whyFacts(state, context, c) {
+  const team = state.is_ban ? context.opp : context.own;
+  const player = bestPlayer(state.is_ban ? state.opp : state.own, c);
+  const facts = {};
+  if (player) facts[state.is_ban ? "opp_player" : "player"] = player;
+  if (team && team.banned[c] > 0) facts.banned = { team: team.name, n: team.banned[c] };
+  if (state.meta.pres[c] > 0) facts.patch = { patch: context.patch, share: state.meta.pres[c], games: context.patch_games };
+  return facts;
+}
+
+function times(n) {
+  return n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+}
+
+function lastPlayed(days) {
+  return days < 1 ? "latest today" : days === 1 ? "latest yesterday" : `last ${days} days ago`;
+}
+
+const WHY = {
+  player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${f.name} played it ${times(f.games)}, ${lastPlayed(f.days)}` },
+  opp_player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${f.name} plays it` },
+  banned: { strength: (f) => f.n / 3, say: (f) => `banned against ${f.team} ${times(f.n)} in 30 days` },
+  patch: {
+    strength: (f) => (f.games >= MIN_PATCH_GAMES ? 0.9 * f.share : 0),
+    say: (f) => `in ${Math.round(f.share * 100)}% of drafts on patch ${f.patch}`,
+  },
+};
+
+// The one-line reason: the strongest fact, plus the second one when it is strong too and the line stays short.
+export function whyLine(facts = {}) {
+  const ranked = Object.entries(facts).filter(([key]) => WHY[key])
+    .map(([key, f]) => ({ strength: Math.min(1, WHY[key].strength(f)), text: WHY[key].say(f), named: WHY[key].named }))
+    .filter((x) => x.strength > 0).sort((a, b) => b.strength - a.strength);
+  if (!ranked.length) return "";
+  const [first, second] = ranked;
+  let line = first.named ? first.text : first.text[0].toUpperCase() + first.text.slice(1);
+  if (second && second.strength >= WHY_SECOND_MIN && line.length + second.text.length + 3 <= WHY_MAX_CHARS) {
+    line += ` · ${second.text}`;
+  }
+  return line;
+}

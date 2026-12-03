@@ -64,16 +64,20 @@ export function cleanName(name) {
   return name.trim();
 }
 
-// One runner row: rank, champion, chance and a thin bar relative to the top runner. Reused across reranks.
+// One runner row: rank, champion, chance, why, and a thin bar relative to the top runner. Reused across reranks.
 export function runnerRow(li, item) {
   if (!li) {
     li = el("li", { class: "runner" },
       el("span", { class: "runner-rank" }),
       el("span", { class: "runner-name" }, tile(item.champion), el("span", { class: "mark" })),
       el("span", { class: "runner-pct" }),
+      el("span", { class: "runner-why" }),
       el("span", { class: "runner-bar", "aria-hidden": "true" }, el("i")));
   }
   li.querySelector(".runner-rank").textContent = item.rank;
+  const why = li.querySelector(".runner-why");
+  why.textContent = item.why || "";
+  why.hidden = !item.why;
   li.querySelector(".runner-pct").textContent = pct(item.p);
   li.querySelector(".runner-bar i").style.width = `${Math.max(2, (item.p / item.top) * 100)}%`;
   li.classList.toggle("is-called", item.called === true);
@@ -82,9 +86,10 @@ export function runnerRow(li, item) {
   return li;
 }
 
+// top: [{champion, p, why}], why being the runner's one-line reason (optional).
 export function runnerItems(top) {
   const best = top.length ? top[0].p : 1;
-  return top.map((r, i) => ({ key: r.champion, champion: r.champion, p: r.p, top: best, rank: i + 1 }));
+  return top.map((r, i) => ({ key: r.champion, champion: r.champion, p: r.p, why: r.why, top: best, rank: i + 1 }));
 }
 
 export function notice(message, retry) {

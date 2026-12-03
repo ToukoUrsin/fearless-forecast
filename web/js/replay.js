@@ -2,6 +2,7 @@
 
 import { CLOUD9, loadIndex, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
+import { whyLine } from "./model.js";
 import { LOAD_FAILED, el, formatDate, icon, notice, ordinal, runnerItems, runnerRow, tile } from "./ui.js";
 
 const HALF_STEP_MS = 550;
@@ -95,19 +96,25 @@ function buildView() {
     sub: el("p", { class: "form-sub" }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
     verdict: el("p", { class: "verdict" }),
-    tally: el("p", { class: "tally" }),
+    called: el("strong", { class: "tally-n" }),
+    counted: el("strong", { class: "tally-n" }),
+    tallyLine: el("span", { class: "tally-line" }),
+    tallyNote: el("span", { class: "tally-note" }),
     next: el("div", { class: "form-next" }),
     slots: new Map(),
   };
-  head.append(view.meta);
-  root.replaceChildren(head,
+  head.classList.add("has-tally");
+  head.append(view.meta, el("p", { class: "tally" },
+    el("span", { class: "tally-figure" }, view.called, el("span", { class: "tally-of", text: " of " }), view.counted),
+    view.tallyLine, view.tallyNote));
+  root.replaceChildren(el("div", { class: "replay-layout" }, head,
     el("div", { class: "controls" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs),
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd)),
+    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.list, view.verdict, view.next),
     el("section", { class: "scratched", "aria-label": "Scratched champions" }, view.stripHead, view.strip),
-    el("div", { class: "replay-grid" }, view.board,
-      el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.list, view.verdict, view.tally, view.next)));
+    view.board));
 }
 
 function openGame(index) {
@@ -174,7 +181,7 @@ function render(animate) {
   updateBoard(landed, current, animate && marked ? current : -1);
   if (current < 0) renderDone();
   else renderForecast(s.game.actions[current], current, marked);
-  renderTally(landed);
+  renderTally(landed, animate);
   updateTransport();
 }
 
@@ -214,7 +221,7 @@ function renderForecast(action, index, marked) {
     setVerdict("none", null, `No forecast: ${action.champion} was already off the board.`);
     return;
   }
-  const items = runnerItems(action.forecast.top5);
+  const items = runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why) })));
   if (marked) items.forEach((item) => { item.called = item.champion === action.champion; });
   rerank(view.list, items, runnerRow);
   const rank = ordinal(action.forecast.rank);
@@ -245,14 +252,27 @@ function opponent() {
   return s.series.teams.find((t) => t.name !== CLOUD9) || null;
 }
 
-function renderTally(landed) {
+// The scoreboard next to the title: called / counted so far. A figure that changes ticks; the called figure
+// holds the green while the latest counted action was called.
+function renderTally(landed, animate) {
   const opp = opponent();
   const counted = s.game.actions.slice(0, landed).filter((a) => a.forecast && (!opp || a.team_id === opp.id));
   const called = counted.filter((a) => a.forecast.rank <= TOP).length;
-  view.tally.replaceChildren(
-    el("span", { class: "tally-line" }, "Called ", el("strong", { text: called }), " of ", el("strong", { text: counted.length }),
-      opp ? " opponent actions in the top 5" : " actions in the top 5"),
-    el("span", { class: "tally-note", text: opp ? `${opp.name.trim()} bans and picks, game ${s.game.number}` : `Both teams, game ${s.game.number}` }));
+  const last = counted[counted.length - 1];
+  setFigure(view.called, called, animate);
+  setFigure(view.counted, counted.length, animate);
+  view.called.classList.toggle("is-called", Boolean(last && last.forecast.rank <= TOP));
+  view.tallyLine.textContent = opp ? "opponent actions called in the top 5" : "actions called in the top 5";
+  view.tallyNote.textContent = opp ? `${opp.name.trim()} bans and picks, game ${s.game.number}` : `Both teams, game ${s.game.number}`;
+}
+
+function setFigure(node, value, animate) {
+  if (node.textContent === String(value)) return;
+  node.textContent = value;
+  node.classList.remove("is-ticking");
+  if (!animate || reducedMotion()) return;
+  void node.offsetWidth;
+  node.classList.add("is-ticking");
 }
 
 function updateTransport() {
