@@ -20,7 +20,8 @@ FEATURES = (
     "ownaff_pres oppaff_pres slot isban game nburn n_open"
 ).split()
 COL = {name: i for i, name in enumerate(FEATURES)}
-BASELINES = ("patch_presence", "usual", "opp_players")
+BASELINES = ("patch_presence", "recent_presence", "usual", "usual_plus_meta", "opp_players")
+RECENT_DAYS = 14.0
 
 
 @dataclass
@@ -99,6 +100,7 @@ class History:
         self.patch_ban = collections.defaultdict(self._zeros)
         self.patch_games = collections.Counter()
         self.burned = collections.defaultdict(set)
+        self.presence = []
         self.pool_products = np.zeros((self.n, self.n))
 
     def _zeros(self):
@@ -122,6 +124,15 @@ class History:
         games = max(self.patch_games[patch], 1)
         return {"pick": self.patch_pick[patch] / games, "pres": self.patch_pres[patch] / games,
                 "ban": self.patch_ban[patch] / games}
+
+    def recent_presence(self, t):
+        """Picks + bans per champion across all leagues in the last RECENT_DAYS (a patch-free meta read)."""
+        v = np.zeros(self.n)
+        for at, c in reversed(self.presence):
+            if t - at > RECENT_DAYS:
+                break
+            v[c] += 1
+        return v
 
     def similarity(self):
         """Champion-champion cosine similarity of the player pools seen so far."""
@@ -150,6 +161,7 @@ class History:
     def _add_action(self, game, teams, action):
         c = self.index[action["champ"]]
         self.patch_pres[game.patch][c] += 1
+        self.presence.append((game.t, c))
         if action["type"] == PICK:
             self.team_picks[action["team"]].append((game.t, c))
             return
@@ -170,6 +182,7 @@ def action_states(history, game):
     players = {r["player_id"]: history.player(r["player_id"], game.t) for r in game.roster}
     team_state = {tm: history.team(tm, game.t) for tm in teams}
     meta, sim = history.meta(game.patch), history.similarity()
+    meta["recent"] = history.recent_presence(game.t)
     used = {history.index[c] for c in history.burned[game.series_id]}
     n_burned, assigned = len(used), set()
     for k, a in enumerate(seq):
@@ -230,14 +243,16 @@ def ranked_available(F, available):
     return order[available[order]]
 
 
-def baseline_scores(F, kind):
+def baseline_scores(F, kind, recent):
     """The naive rankers from SPEC.md, with the prototype's tie-breakers."""
     pres = F[:, COL["patch_pres"]]
     if kind == "b":
         usual = F[:, COL["team_bans"]] + TIE_BREAK * pres
     else:
         usual = F[:, COL["own_rw"]] + TIE_BREAK * F[:, COL["own_share"]]
-    return {"patch_presence": pres, "usual": usual, "opp_players": F[:, COL["opp_rw"]] + TIE_BREAK * pres}
+    blend = usual / max(usual.max(), 1e-9) + recent / max(recent.max(), 1e-9)
+    return {"patch_presence": pres, "recent_presence": recent + TIE_BREAK * pres, "usual": usual,
+            "usual_plus_meta": blend, "opp_players": F[:, COL["opp_rw"]] + TIE_BREAK * pres}
 
 
 def make_row(state):
@@ -245,7 +260,7 @@ def make_row(state):
     order = ranked_available(F, state.available)
     shortlist = order[:SHORTLIST]
     baselines = {name: rank_counts(s, state.target, state.available)
-                 for name, s in baseline_scores(F, state.kind).items()}
+                 for name, s in baseline_scores(F, state.kind, state.meta["recent"]).items()}
     g = state.game
     return ActionRow(g.game_id, g.series_id, g.t, g.number, state.k, state.kind, state.team, state.opp,
                      state.target, shortlist, F[shortlist].astype(np.float32),

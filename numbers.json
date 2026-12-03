@@ -1,7 +1,7 @@
 {
-  "commit": "830c6253b9bff70b5e0dfe0bb364e2e1715d04c5",
-  "worktree_clean": false,
-  "generated_at": "2026-12-03T23:02:01+00:00",
+  "commit": "",
+  "worktree_clean": true,
+  "generated_at": "2026-12-03T23:12:29+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -30,10 +30,20 @@
           "top3": 26.8,
           "top5": 37.4
         },
+        "recent_presence": {
+          "top1": 11.9,
+          "top3": 28.3,
+          "top5": 39.3
+        },
         "usual": {
           "top1": 11.9,
           "top3": 28.2,
           "top5": 39.1
+        },
+        "usual_plus_meta": {
+          "top1": 14.4,
+          "top3": 33.2,
+          "top5": 45.5
         },
         "opp_players": {
           "top1": 6.4,
@@ -42,13 +52,13 @@
         }
       },
       "best_naive": {
-        "top1": 11.9,
-        "top3": 28.2,
-        "top5": 39.1,
+        "top1": 14.4,
+        "top3": 33.2,
+        "top5": 45.5,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -65,10 +75,20 @@
           "top3": 21.8,
           "top5": 31.4
         },
+        "recent_presence": {
+          "top1": 9.4,
+          "top3": 22.9,
+          "top5": 33.0
+        },
         "usual": {
           "top1": 10.7,
           "top3": 26.4,
           "top5": 38.1
+        },
+        "usual_plus_meta": {
+          "top1": 13.4,
+          "top3": 30.5,
+          "top5": 43.3
         },
         "opp_players": {
           "top1": 5.1,
@@ -77,13 +97,13 @@
         }
       },
       "best_naive": {
-        "top1": 10.7,
-        "top3": 26.4,
-        "top5": 38.1,
+        "top1": 13.4,
+        "top3": 30.5,
+        "top5": 43.3,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -100,10 +120,20 @@
           "top3": 31.7,
           "top5": 43.4
         },
+        "recent_presence": {
+          "top1": 14.4,
+          "top3": 33.7,
+          "top5": 45.5
+        },
         "usual": {
           "top1": 13.1,
           "top3": 30.1,
           "top5": 40.1
+        },
+        "usual_plus_meta": {
+          "top1": 15.3,
+          "top3": 35.9,
+          "top5": 47.7
         },
         "opp_players": {
           "top1": 7.6,
@@ -112,13 +142,13 @@
         }
       },
       "best_naive": {
-        "top1": 13.1,
-        "top3": 31.7,
-        "top5": 43.4,
+        "top1": 15.3,
+        "top3": 35.9,
+        "top5": 47.7,
         "baseline": {
-          "top1": "patch_presence",
-          "top3": "patch_presence",
-          "top5": "patch_presence"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -135,10 +165,20 @@
           "top3": 24.5,
           "top5": 34.7
         },
+        "recent_presence": {
+          "top1": 10.9,
+          "top3": 27.2,
+          "top5": 37.8
+        },
         "usual": {
           "top1": 9.7,
           "top3": 24.3,
           "top5": 34.5
+        },
+        "usual_plus_meta": {
+          "top1": 12.2,
+          "top3": 29.8,
+          "top5": 42.6
         },
         "opp_players": {
           "top1": 6.4,
@@ -147,13 +187,13 @@
         }
       },
       "best_naive": {
-        "top1": 9.7,
-        "top3": 24.5,
-        "top5": 34.7,
+        "top1": 12.2,
+        "top3": 29.8,
+        "top5": 42.6,
         "baseline": {
-          "top1": "usual",
-          "top3": "patch_presence",
-          "top5": "patch_presence"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -170,10 +210,20 @@
           "top3": 28.9,
           "top5": 40.4
         },
+        "recent_presence": {
+          "top1": 12.4,
+          "top3": 29.9,
+          "top5": 41.6
+        },
         "usual": {
           "top1": 13.6,
           "top3": 31.8,
           "top5": 43.6
+        },
+        "usual_plus_meta": {
+          "top1": 16.3,
+          "top3": 37.2,
+          "top5": 49.6
         },
         "opp_players": {
           "top1": 6.2,
@@ -182,13 +232,13 @@
         }
       },
       "best_naive": {
-        "top1": 13.6,
-        "top3": 31.8,
-        "top5": 43.6,
+        "top1": 16.3,
+        "top3": 37.2,
+        "top5": 49.6,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -205,10 +255,20 @@
           "top3": 28.2,
           "top5": 38.6
         },
+        "recent_presence": {
+          "top1": 12.9,
+          "top3": 28.2,
+          "top5": 39.1
+        },
         "usual": {
           "top1": 14.0,
           "top3": 31.0,
           "top5": 41.9
+        },
+        "usual_plus_meta": {
+          "top1": 16.1,
+          "top3": 34.5,
+          "top5": 45.6
         },
         "opp_players": {
           "top1": 6.4,
@@ -217,13 +277,13 @@
         }
       },
       "best_naive": {
-        "top1": 14.0,
-        "top3": 31.0,
-        "top5": 41.9,
+        "top1": 16.1,
+        "top3": 34.5,
+        "top5": 45.6,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -240,10 +300,20 @@
           "top3": 22.4,
           "top5": 31.8
         },
+        "recent_presence": {
+          "top1": 10.1,
+          "top3": 22.1,
+          "top5": 33.1
+        },
         "usual": {
           "top1": 12.0,
           "top3": 26.8,
           "top5": 38.3
+        },
+        "usual_plus_meta": {
+          "top1": 15.6,
+          "top3": 30.6,
+          "top5": 40.8
         },
         "opp_players": {
           "top1": 4.9,
@@ -252,13 +322,13 @@
         }
       },
       "best_naive": {
-        "top1": 12.0,
-        "top3": 26.8,
-        "top5": 38.3,
+        "top1": 15.6,
+        "top3": 30.6,
+        "top5": 40.8,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -275,10 +345,20 @@
           "top3": 34.0,
           "top5": 45.3
         },
+        "recent_presence": {
+          "top1": 15.7,
+          "top3": 34.3,
+          "top5": 45.1
+        },
         "usual": {
           "top1": 16.0,
           "top3": 35.1,
           "top5": 45.5
+        },
+        "usual_plus_meta": {
+          "top1": 16.6,
+          "top3": 38.3,
+          "top5": 50.4
         },
         "opp_players": {
           "top1": 7.9,
@@ -287,13 +367,13 @@
         }
       },
       "best_naive": {
-        "top1": 16.0,
-        "top3": 35.1,
-        "top5": 45.5,
+        "top1": 16.6,
+        "top3": 38.3,
+        "top5": 50.4,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     }
@@ -312,10 +392,20 @@
           "top3": 21.6,
           "top5": 31.0
         },
+        "recent_presence": {
+          "top1": 11.5,
+          "top3": 24.3,
+          "top5": 34.6
+        },
         "usual": {
           "top1": 11.4,
           "top3": 23.2,
           "top5": 34.3
+        },
+        "usual_plus_meta": {
+          "top1": 13.5,
+          "top3": 29.7,
+          "top5": 40.4
         },
         "opp_players": {
           "top1": 6.0,
@@ -324,13 +414,13 @@
         }
       },
       "best_naive": {
-        "top1": 11.4,
-        "top3": 23.2,
-        "top5": 34.3,
+        "top1": 13.5,
+        "top3": 29.7,
+        "top5": 40.4,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -347,10 +437,20 @@
           "top3": 17.8,
           "top5": 26.3
         },
+        "recent_presence": {
+          "top1": 8.6,
+          "top3": 19.9,
+          "top5": 29.6
+        },
         "usual": {
           "top1": 7.7,
           "top3": 20.5,
           "top5": 31.8
+        },
+        "usual_plus_meta": {
+          "top1": 11.8,
+          "top3": 27.8,
+          "top5": 38.5
         },
         "opp_players": {
           "top1": 4.0,
@@ -359,13 +459,13 @@
         }
       },
       "best_naive": {
-        "top1": 7.7,
-        "top3": 20.5,
-        "top5": 31.8,
+        "top1": 11.8,
+        "top3": 27.8,
+        "top5": 38.5,
         "baseline": {
-          "top1": "patch_presence",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -382,10 +482,20 @@
           "top3": 25.4,
           "top5": 35.6
         },
+        "recent_presence": {
+          "top1": 14.4,
+          "top3": 28.8,
+          "top5": 39.6
+        },
         "usual": {
           "top1": 15.2,
           "top3": 26.0,
           "top5": 36.8
+        },
+        "usual_plus_meta": {
+          "top1": 15.2,
+          "top3": 31.6,
+          "top5": 42.4
         },
         "opp_players": {
           "top1": 8.0,
@@ -395,12 +505,12 @@
       },
       "best_naive": {
         "top1": 15.2,
-        "top3": 26.0,
-        "top5": 36.8,
+        "top3": 31.6,
+        "top5": 42.4,
         "baseline": {
           "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -417,10 +527,20 @@
           "top3": 14.6,
           "top5": 21.7
         },
+        "recent_presence": {
+          "top1": 7.2,
+          "top3": 19.8,
+          "top5": 28.9
+        },
         "usual": {
           "top1": 6.7,
           "top3": 18.6,
           "top5": 29.7
+        },
+        "usual_plus_meta": {
+          "top1": 8.6,
+          "top3": 26.8,
+          "top5": 35.7
         },
         "opp_players": {
           "top1": 4.1,
@@ -429,13 +549,13 @@
         }
       },
       "best_naive": {
-        "top1": 6.7,
-        "top3": 18.6,
-        "top5": 29.7,
+        "top1": 8.6,
+        "top3": 26.8,
+        "top5": 35.7,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -452,10 +572,20 @@
           "top3": 25.3,
           "top5": 34.4
         },
+        "recent_presence": {
+          "top1": 13.2,
+          "top3": 26.0,
+          "top5": 36.2
+        },
         "usual": {
           "top1": 14.4,
           "top3": 25.2,
           "top5": 34.5
+        },
+        "usual_plus_meta": {
+          "top1": 15.9,
+          "top3": 30.6,
+          "top5": 41.9
         },
         "opp_players": {
           "top1": 7.8,
@@ -464,13 +594,13 @@
         }
       },
       "best_naive": {
-        "top1": 14.4,
-        "top3": 25.3,
-        "top5": 34.5,
+        "top1": 15.9,
+        "top3": 30.6,
+        "top5": 41.9,
         "baseline": {
-          "top1": "usual",
-          "top3": "patch_presence",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -487,10 +617,20 @@
           "top3": 25.3,
           "top5": 37.6
         },
+        "recent_presence": {
+          "top1": 14.4,
+          "top3": 27.5,
+          "top5": 39.3
+        },
         "usual": {
           "top1": 13.3,
           "top3": 26.3,
           "top5": 39.2
+        },
+        "usual_plus_meta": {
+          "top1": 16.2,
+          "top3": 32.1,
+          "top5": 44.2
         },
         "opp_players": {
           "top1": 6.0,
@@ -499,13 +639,13 @@
         }
       },
       "best_naive": {
-        "top1": 13.3,
-        "top3": 26.3,
-        "top5": 39.2,
+        "top1": 16.2,
+        "top3": 32.1,
+        "top5": 44.2,
         "baseline": {
-          "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -522,10 +662,20 @@
           "top3": 19.4,
           "top5": 31.4
         },
+        "recent_presence": {
+          "top1": 10.3,
+          "top3": 21.8,
+          "top5": 33.8
+        },
         "usual": {
           "top1": 5.0,
           "top3": 18.3,
           "top5": 30.9
+        },
+        "usual_plus_meta": {
+          "top1": 13.3,
+          "top3": 26.7,
+          "top5": 37.5
         },
         "opp_players": {
           "top1": 2.1,
@@ -534,13 +684,13 @@
         }
       },
       "best_naive": {
-        "top1": 7.4,
-        "top3": 19.4,
-        "top5": 31.4,
+        "top1": 13.3,
+        "top3": 26.7,
+        "top5": 37.5,
         "baseline": {
-          "top1": "patch_presence",
-          "top3": "patch_presence",
-          "top5": "patch_presence"
+          "top1": "usual_plus_meta",
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     },
@@ -557,10 +707,20 @@
           "top3": 31.3,
           "top5": 43.8
         },
+        "recent_presence": {
+          "top1": 18.5,
+          "top3": 33.2,
+          "top5": 44.9
+        },
         "usual": {
           "top1": 21.7,
           "top3": 34.2,
           "top5": 47.5
+        },
+        "usual_plus_meta": {
+          "top1": 19.2,
+          "top3": 37.5,
+          "top5": 50.8
         },
         "opp_players": {
           "top1": 10.0,
@@ -570,12 +730,12 @@
       },
       "best_naive": {
         "top1": 21.7,
-        "top3": 34.2,
-        "top5": 47.5,
+        "top3": 37.5,
+        "top5": 50.8,
         "baseline": {
           "top1": "usual",
-          "top3": "usual",
-          "top5": "usual"
+          "top3": "usual_plus_meta",
+          "top5": "usual_plus_meta"
         }
       }
     }

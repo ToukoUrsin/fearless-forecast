@@ -23,8 +23,10 @@ def top(scores):
 
 def test_baselines_rank_by_their_signal_with_tie_breakers():
     F = toy_features()
-    bans, picks = baseline_scores(F, "b"), baseline_scores(F, "p")
+    recent = np.array([0.0, 0.0, 4.0, 1.0])
+    bans, picks = baseline_scores(F, "b", recent), baseline_scores(F, "p", recent)
     assert set(bans) == set(BASELINES)
+    assert top(bans["recent_presence"])[:2] == [2, 3]
     assert top(bans["patch_presence"]) == [0, 1, 2, 3]
     assert top(bans["usual"]) == [1, 0, 2, 3]
     assert top(picks["usual"]) == [2, 1, 0, 3]
