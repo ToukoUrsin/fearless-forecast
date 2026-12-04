@@ -1,5 +1,5 @@
 PYTHON ?= python3
-DATA_DIR ?= /bulk2/runs/hackathons-pipeline/events/devpost-cloud9/data/stl-hackathon-2026-grid-starter
+DATA_DIR ?= ../stl-hackathon-2026-grid-starter
 export DATA_DIR
 
 PIPELINE = ff/__init__.py ff/data.py ff/features.py ff/metrics.py

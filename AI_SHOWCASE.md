@@ -36,7 +36,7 @@ Task 4 was a polish pass from a design review of the live screenshots: neutral c
 
 ## 4. Judges, then task 5 (Junie)
 
-Two fresh reviewers then judged the live app and the video, one as a LoL head coach and one as a JetBrains architect. Both scored it 5 to 6 of 10. What they found became task 5:
+Two fresh AI reviewers (Claude agents, not real people) then judged the live app and the video, one prompted as a LoL head coach and one as a JetBrains architect. Both scored it 5 to 6 of 10. What they found became task 5:
 - Plan only forecast the first bans. It is now a live draft board: enter the 20 bans and picks as they happen and the browser re-ranks the next one each time.
 - "Running dry" was measured on calendar recency, so stale teams looked empty. It now uses each player's own last 20 games, and the definition is on screen.
 - Pressing Enter on a burned champion un-burned it. Burns now only add, and switching opponent clears the board.

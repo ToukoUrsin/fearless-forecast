@@ -57,7 +57,7 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 ## Limits
 
-- Draft order is taken from the order of the event feed. In 10 of 1,741 games the drafted champions do not match the roster. Games with fewer than 18 draft actions in the feed are skipped.
+- Draft order is taken from the order of the event feed. In 10 of 1,741 games the drafted champions do not match the roster. Games with fewer than 18 draft actions in the feed are skipped; numbers.json lists how many games were read, skipped and used.
 - The forecast is right about half the time in the top 5, not always. It is a shortlist for preparation, not an oracle.
 - Players with little history (new rosters, academy call-ups) are forecast mostly from meta and their team's habits.
 - The model does not see scrims, solo queue or patch notes. A champion that has been buffed but not yet played in pro games is invisible to it.
@@ -77,3 +77,5 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 Code: MIT ([LICENSE](LICENSE)). Data: GRID esports data under its own licence (not included).
 
 Built by Touko Ursin with AI agents (Claude).
+
+Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

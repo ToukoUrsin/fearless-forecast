@@ -14,7 +14,7 @@ import zstandard
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DRAFTS_CACHE = BUILD / "drafts.jsonl"
-DEFAULT_DATA_DIR = "/bulk2/runs/hackathons-pipeline/events/devpost-cloud9/data/stl-hackathon-2026-grid-starter"
+DEFAULT_DATA_DIR = "../stl-hackathon-2026-grid-starter"
 BAN = "team-banned-character"
 PICK = "team-picked-character"
 DRAFT_TYPES = (BAN, PICK)
