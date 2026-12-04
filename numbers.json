@@ -1,7 +1,7 @@
 {
-  "commit": "356d041f75bd9cb46044fcfef36ba9433c55b952",
+  "commit": "adcbb73254d925fa7d692a126fe170b46405fe02",
   "worktree_clean": true,
-  "generated_at": "2026-12-04T04:06:55+00:00",
+  "generated_at": "2026-12-04T06:26:57+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -814,6 +814,463 @@
           "top1": "usual",
           "top3": "usual_plus_meta",
           "top5": "usual_plus_meta"
+        }
+      }
+    }
+  },
+  "reliability": {
+    "phases": {
+      "first_bans": [
+        1,
+        6
+      ],
+      "first_picks": [
+        7,
+        12
+      ],
+      "second_bans": [
+        13,
+        16
+      ],
+      "second_picks": [
+        17,
+        20
+      ]
+    },
+    "staples": "the real champion was not among the 10 most present champions (picks and bans, all leagues) of the previous 14 days; ties with the 10th count as staples",
+    "best_simple": "whichever simple ranking scored best on that slice at that k, chosen after the fact, as in the headline",
+    "verdict": "wins or loses when the 95% interval of the difference is above or below zero, else ties",
+    "slices": {
+      "all": {
+        "n": 9032,
+        "model": {
+          "top1": 18.5,
+          "top3": 41.1,
+          "top5": 54.7
+        },
+        "best_simple": {
+          "top1": 14.4,
+          "top3": 33.2,
+          "top5": 45.5,
+          "baseline": {
+            "top1": "usual_plus_meta",
+            "top3": "usual_plus_meta",
+            "top5": "usual_plus_meta"
+          }
+        },
+        "difference": {
+          "top1": 4.1,
+          "top3": 7.9,
+          "top5": 9.2
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              17.6,
+              19.2
+            ],
+            "top3": [
+              40.1,
+              42.2
+            ],
+            "top5": [
+              53.5,
+              55.7
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              13.6,
+              15.1
+            ],
+            "top3": [
+              32.1,
+              34.2
+            ],
+            "top5": [
+              44.4,
+              46.5
+            ]
+          },
+          "difference": {
+            "top1": [
+              3.2,
+              4.9
+            ],
+            "top3": [
+              7.0,
+              8.9
+            ],
+            "top5": [
+              8.2,
+              10.1
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
+        }
+      },
+      "first_bans": {
+        "n": 2712,
+        "model": {
+          "top1": 23.0,
+          "top3": 49.2,
+          "top5": 62.4
+        },
+        "best_simple": {
+          "top1": 20.3,
+          "top3": 45.9,
+          "top5": 59.3,
+          "baseline": {
+            "top1": "usual_plus_meta",
+            "top3": "usual_plus_meta",
+            "top5": "usual_plus_meta"
+          }
+        },
+        "difference": {
+          "top1": 2.7,
+          "top3": 3.3,
+          "top5": 3.1
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              21.5,
+              24.4
+            ],
+            "top3": [
+              47.1,
+              51.1
+            ],
+            "top5": [
+              60.3,
+              64.3
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              18.7,
+              21.8
+            ],
+            "top3": [
+              43.6,
+              47.8
+            ],
+            "top5": [
+              57.0,
+              61.3
+            ]
+          },
+          "difference": {
+            "top1": [
+              1.1,
+              4.3
+            ],
+            "top3": [
+              1.6,
+              5.1
+            ],
+            "top5": [
+              1.6,
+              4.7
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
+        }
+      },
+      "first_picks": {
+        "n": 2712,
+        "model": {
+          "top1": 16.2,
+          "top3": 35.8,
+          "top5": 48.6
+        },
+        "best_simple": {
+          "top1": 12.4,
+          "top3": 28.7,
+          "top5": 42.2,
+          "baseline": {
+            "top1": "usual_plus_meta",
+            "top3": "usual_plus_meta",
+            "top5": "usual_plus_meta"
+          }
+        },
+        "difference": {
+          "top1": 3.8,
+          "top3": 7.1,
+          "top5": 6.4
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              14.8,
+              17.5
+            ],
+            "top3": [
+              34.0,
+              37.5
+            ],
+            "top5": [
+              46.6,
+              50.5
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              11.1,
+              13.7
+            ],
+            "top3": [
+              27.0,
+              30.6
+            ],
+            "top5": [
+              40.4,
+              44.3
+            ]
+          },
+          "difference": {
+            "top1": [
+              2.2,
+              5.3
+            ],
+            "top3": [
+              5.3,
+              8.8
+            ],
+            "top5": [
+              4.4,
+              8.3
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
+        }
+      },
+      "second_bans": {
+        "n": 1808,
+        "model": {
+          "top1": 16.2,
+          "top3": 37.5,
+          "top5": 50.7
+        },
+        "best_simple": {
+          "top1": 9.5,
+          "top3": 24.9,
+          "top5": 38.6,
+          "baseline": {
+            "top1": "opp_players",
+            "top3": "opp_players",
+            "top5": "opp_players"
+          }
+        },
+        "difference": {
+          "top1": 6.7,
+          "top3": 12.6,
+          "top5": 12.1
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              14.4,
+              17.8
+            ],
+            "top3": [
+              35.3,
+              39.7
+            ],
+            "top5": [
+              48.3,
+              53.0
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              8.2,
+              10.9
+            ],
+            "top3": [
+              22.9,
+              27.0
+            ],
+            "top5": [
+              36.3,
+              40.8
+            ]
+          },
+          "difference": {
+            "top1": [
+              4.6,
+              8.6
+            ],
+            "top3": [
+              10.3,
+              14.8
+            ],
+            "top5": [
+              9.8,
+              14.5
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
+        }
+      },
+      "second_picks": {
+        "n": 1800,
+        "model": {
+          "top1": 17.5,
+          "top3": 40.8,
+          "top5": 56.0
+        },
+        "best_simple": {
+          "top1": 15.1,
+          "top3": 34.2,
+          "top5": 47.8,
+          "baseline": {
+            "top1": "usual_plus_meta",
+            "top3": "usual",
+            "top5": "usual"
+          }
+        },
+        "difference": {
+          "top1": 2.4,
+          "top3": 6.6,
+          "top5": 8.2
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              15.7,
+              19.3
+            ],
+            "top3": [
+              38.6,
+              43.3
+            ],
+            "top5": [
+              53.7,
+              58.5
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              13.5,
+              16.7
+            ],
+            "top3": [
+              32.1,
+              36.5
+            ],
+            "top5": [
+              45.6,
+              50.1
+            ]
+          },
+          "difference": {
+            "top1": [
+              0.7,
+              4.0
+            ],
+            "top3": [
+              4.4,
+              8.9
+            ],
+            "top5": [
+              5.9,
+              10.3
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
+        }
+      },
+      "beyond_staples": {
+        "n": 5926,
+        "model": {
+          "top1": 9.4,
+          "top3": 26.7,
+          "top5": 40.0
+        },
+        "best_simple": {
+          "top1": 8.0,
+          "top3": 21.2,
+          "top5": 31.4,
+          "baseline": {
+            "top1": "usual",
+            "top3": "usual",
+            "top5": "usual"
+          }
+        },
+        "difference": {
+          "top1": 1.4,
+          "top3": 5.5,
+          "top5": 8.6
+        },
+        "ci95": {
+          "model": {
+            "top1": [
+              8.6,
+              10.1
+            ],
+            "top3": [
+              25.5,
+              27.9
+            ],
+            "top5": [
+              38.7,
+              41.3
+            ]
+          },
+          "best_simple": {
+            "top1": [
+              7.3,
+              8.8
+            ],
+            "top3": [
+              20.1,
+              22.4
+            ],
+            "top5": [
+              30.1,
+              32.6
+            ]
+          },
+          "difference": {
+            "top1": [
+              0.5,
+              2.2
+            ],
+            "top3": [
+              4.2,
+              6.6
+            ],
+            "top5": [
+              7.2,
+              10.0
+            ]
+          }
+        },
+        "verdict": {
+          "top1": "wins",
+          "top3": "wins",
+          "top5": "wins"
         }
       }
     }

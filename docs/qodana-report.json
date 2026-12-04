@@ -1,0 +1,84 @@
+{
+ "tool": "Qodana for Python",
+ "version": "263.8792",
+ "commit": "adcbb73",
+ "results": [
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 38,
+   "message": "Argument name should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 40,
+   "message": "Variable in function should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 66,
+   "message": "Argument name should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 69,
+   "message": "Variable in function should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 91,
+   "message": "Variable in function should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/bans.py",
+   "line": 126,
+   "message": "Variable in function should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/features.py",
+   "line": 248,
+   "message": "Argument name should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/features.py",
+   "line": 256,
+   "message": "Argument name should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/features.py",
+   "line": 262,
+   "message": "Argument name should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/features.py",
+   "line": 275,
+   "message": "Variable in function should be lowercase"
+  },
+  {
+   "rule": "PyPep8NamingInspection",
+   "level": "note",
+   "file": "ff/train.py",
+   "line": 39,
+   "message": "Variable in function should be lowercase"
+  }
+ ]
+}
