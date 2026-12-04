@@ -134,7 +134,8 @@ function clearAll() {
 }
 
 function gameNumber() {
-  return Math.min(MAX_GAME, 1 + Math.ceil(s.scratched.size / PICKS_PER_GAME));
+  // Each finished game burns its 10 picks, so 20-29 scratched means game 3 is next.
+  return Math.min(MAX_GAME, 1 + Math.floor(s.scratched.size / PICKS_PER_GAME));
 }
 
 function update() {
@@ -264,7 +265,7 @@ function renderDecksSummary(decks) {
   const dry = decks.filter((d) => d.dry).length;
   const scratched = n ? `${n} scratched` : "Nothing scratched yet";
   const status = dry
-    ? el("strong", { class: "dry-count", text: `${dry} of ${decks.length} ${dry === 1 ? "player is" : "players are"} running dry` })
+    ? el("strong", { class: "dry-count", text: `${dry} of ${decks.length} players ${dry === 1 ? "is" : "are"} running dry` })
     : "no player is running dry";
   view.decksSummary.replaceChildren(scratched, " · ", status);
 }
