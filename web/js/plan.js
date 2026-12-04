@@ -1,7 +1,9 @@
 // Plan: a live draft board for the next game of a series. Pick an opponent and its side, scratch the champions
 // burned in earlier games, then enter the real bans and picks in order; before each one the forecast shows its top 5.
 
-import { SUGGEST, banWhy, nextPickSlot, rivalState } from "./bans.js";
+import {
+  banWhy, chosenScorer, describeScorer, nextPickSlot, rivalState, selectionNote, suggestBans, suggestionRate,
+} from "./bans.js";
 import { allChampions } from "./champions.js";
 import { CLOUD9, loadModel, loadNumbers, loadTeams } from "./data.js";
 import { ORDER, locks, otherSide } from "./draft.js";
@@ -167,7 +169,7 @@ function buildView(options) {
     nextSub: el("p", { class: "form-sub" }),
     own: el("p", { class: "form-note" }),
     suggest: el("div", { class: "suggest" }),
-    suggestList: el("ol", { class: "runners suggest-list", "aria-label": `${SUGGEST} suggested bans, tap one to enter it` }),
+    suggestList: el("ol", { class: "runners suggest-list", "aria-label": "3 suggested bans, tap one to enter it" }),
     suggestNote: el("p", { class: "tally-note" }),
     forecastHead: el("p", { class: "col-head forecast-head" }),
     nextGame: el("button", { class: "btn btn-primary", type: "button", onclick: startNextGame }),
@@ -476,23 +478,19 @@ function renderNext(sides, game) {
   view.forecastNote.textContent = `Computed in your browser from games up to ${formatDate(s.teams.as_of)}. Tap a champion to enter it.`;
 }
 
-// Cloud9 Kia's ban turn: the 3 champions the opponent would most likely pick next on this board, with reasons.
+// Cloud9 Kia's ban turn: the 3 bans of the scorer chosen on validation (numbers.json), with reasons.
 function renderSuggestion(state, acting, other) {
+  const scorer = chosenScorer(s.numbers);
   const rivalPick = rivalState(state, nextPickSlot(state.k, other.side));
   const closed = (c) => !s.teams.champions[c] || Boolean(takenReason(s.teams.champions[c]));
   const players = other.team ? other.team.players.filter((p) => !other.locked.has(p)).map((p) => ({ ...p, name: cleanName(p.name) })) : [];
-  const suggested = withWhy(rivalPick, other, acting, rank(s.model, rivalPick, SUGGEST)).map((r, i) => {
+  const suggested = withWhy(rivalPick, other, acting, suggestBans(s.model, state, other.side, scorer)).map((r, i) => {
     const comfort = comfortOf(players, r.index, closed);
-    return comfort ? { ...r, why: banWhy({ rank: i + 1, comfort }, s.teams.as_of) } : r;
+    return comfort ? { ...r, why: banWhy({ rank: i + 1, comfort }, s.teams.as_of, scorer) } : r;
   });
   rerank(view.suggestList, runnerItems(suggested).map((item) => ({ ...item, onpick: () => enter(item.champion) })), runnerRow);
-  view.suggestNote.textContent = suggestionRate();
-}
-
-function suggestionRate() {
-  const bans = s.numbers && s.numbers.ban_suggestion;
-  if (!bans || !bans.all || !bans.all.n) return "Each is a champion the opponent would likely pick next, so banning it takes it away.";
-  return `In 2026, one of the ${SUGGEST} was picked by the opponent later in the game in ${bans.all.model.rate}% of ban turns; best simple suggestion: ${bans.all.best_simple.rate}%.`;
+  view.suggestNote.textContent = [describeScorer(scorer), selectionNote(s.numbers), suggestionRate(s.numbers)]
+    .filter(Boolean).join(" ");
 }
 
 function renderDraftSearch() {

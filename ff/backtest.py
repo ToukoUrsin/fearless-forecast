@@ -100,24 +100,26 @@ def data_summary(games, rows):
             "feed": {"all": feed_counts(games), "test": feed_counts([g for g in games if split_of(g.t) == "test"])}}
 
 
-def ban_suggestion(turns, cloud9):
-    return {"suggested": SUGGEST, "hit": BAN_HIT, "all": ban_report(turns),
-            "cloud9": ban_report([t for t in turns if t.team in cloud9])}
+def ban_suggestion(turns, cloud9, selection):
+    return {"suggested": SUGGEST, "hit": BAN_HIT, "scorer": selection["chosen"], "selection": selection,
+            "all": ban_report(turns), "cloud9": ban_report([t for t in turns if t.team in cloud9])}
 
 
-def forecast_rows(games, champs, model, start=TRAIN_START):
-    """Feature rows of games from start on, and the ban suggestion scored on every ban turn of a test game."""
+def forecast_rows(games, champs, model, scorer, start=TRAIN_START):
+    """Feature rows of games from start on, and the chosen ban scorer on every ban turn of a test game."""
     turns = []
 
     def visit(history, game, states):
         if split_of(game.t) == "test":
-            turns.extend(ban_turns(model, history, game, states))
+            turns.extend(ban_turns(model, history, game, states, (scorer,)))
 
     rows, _ = build_rows(games, champs, start, visit=visit)
     return rows, turns
 
 
 def numbers(games, rows, turns, model, settings):
+    settings = dict(settings)
+    selection = settings.pop("ban_selection")
     test = [r for r in rows if split_of(r.t) == "test"]
     counts = model_counts(model, test)
     cloud9 = team_ids(games, CLOUD9)
@@ -130,7 +132,7 @@ def numbers(games, rows, turns, model, settings):
         "data": data_summary(games, rows),
         "test": slice_report(test, counts),
         "cloud9_opponents": slice_report([test[i] for i in opponents], [counts[i] for i in opponents]),
-        "ban_suggestion": ban_suggestion(turns, cloud9),
+        "ban_suggestion": ban_suggestion(turns, cloud9, selection),
         "candidate_recall": {"train+validation": recall([r for r in rows if split_of(r.t) != "test"]),
                              "test": recall(test)},
         "shortlist_recall": recall(test),
@@ -145,8 +147,9 @@ def numbers(games, rows, turns, model, settings):
 def main():
     games, champs = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
-    rows, turns = forecast_rows(games, champs, model)
-    result = numbers(games, rows, turns, model, json.loads(SETTINGS_PATH.read_text()))
+    settings = json.loads(SETTINGS_PATH.read_text())
+    rows, turns = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
+    result = numbers(games, rows, turns, model, settings)
     NUMBERS_PATH.write_text(json.dumps(result, indent=2) + "\n")
     shutil.copyfile(NUMBERS_PATH, ROOT_NUMBERS)
 

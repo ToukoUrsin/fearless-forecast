@@ -91,8 +91,10 @@ export function runnerRow(li, item) {
   const why = li.querySelector(".runner-why");
   why.textContent = item.why || "";
   why.hidden = !item.why;
-  li.querySelector(".runner-pct").textContent = pct(item.p);
-  li.querySelector(".runner-bar i").style.width = `${Math.max(2, (item.p / item.top) * 100)}%`;
+  const chance = item.p !== null && item.p !== undefined;
+  li.querySelector(".runner-pct").textContent = chance ? pct(item.p) : "";
+  li.querySelector(".runner-bar").hidden = !chance;
+  if (chance) li.querySelector(".runner-bar i").style.width = `${Math.max(2, (item.p / item.top) * 100)}%`;
   li.classList.toggle("is-called", item.called === true);
   const mark = li.querySelector(".mark");
   mark.replaceChildren(...(item.called ? [icon("check"), "Called"] : []));

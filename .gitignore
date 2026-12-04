@@ -16,3 +16,4 @@ node_modules/
 .idea/workspace.xml
 .idea/shelf/
 .commit
+qodana-results/

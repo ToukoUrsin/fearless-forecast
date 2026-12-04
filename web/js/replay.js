@@ -1,8 +1,8 @@
 // Replay: a real 2026 Cloud9 Kia draft plays action by action; before each lock the forecast shows its top 5.
 // The step (how many actions have landed) is in the URL; the panel always shows the action about to happen.
 
-import { banWhy } from "./bans.js";
-import { CLOUD9, loadIndex, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
+import { banWhy, chosenScorer, describeScorer, selectionNote, suggestionRate } from "./bans.js";
+import { CLOUD9, loadIndex, loadNumbers, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
 import { parseHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
@@ -20,7 +20,9 @@ const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
 let root = null;
 let view = null;
 let timer = null;
-const s = { choices: [], totals: null, series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1 };
+const s = {
+  choices: [], totals: null, numbers: null, series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1,
+};
 
 export async function mount(section) {
   root = section;
@@ -75,6 +77,7 @@ export function onKey(e) {
 async function start() {
   try {
     loadReplayTotals().then((totals) => { s.totals = totals; if (view) renderTotals(); }).catch(() => {});
+    loadNumbers().then((numbers) => { s.numbers = numbers; if (view) renderSuggestNote(); }).catch(() => {});
     s.choices = replayable(await loadIndex());
     if (!s.choices.length) {
       root.replaceChildren(heading(), el("p", { class: "empty", text: "No series to replay yet: the data export has no 2026 drafts." }));
@@ -146,6 +149,7 @@ function buildView() {
     own: el("p", { class: "form-note", text: OWN_TURN }),
     suggest: el("div", { class: "suggest" }),
     suggestList: el("ol", { class: "suggest-list", "aria-label": "Suggested bans" }),
+    suggestNote: el("p", { class: "tally-note" }),
     forecastHead: el("p", { class: "col-head forecast-head" }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
     status: el("p", { class: "visually-hidden", "aria-live": "polite" }),
@@ -161,8 +165,8 @@ function buildView() {
     el("span", { class: "tally-figure" }, view.called, el("span", { class: "tally-of", text: " of " }), view.counted),
     el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
   view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
-  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList,
-    el("p", { class: "tally-note", text: "The 3 champions the opponent would most likely pick next; a check marks one it did pick later in this game." }));
+  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote);
+  renderSuggestNote();
   renderStripToggle(false);
   renderSpeed();
   root.replaceChildren(el("div", { class: "replay-layout" }, head,
@@ -346,7 +350,14 @@ function renderSuggestion(suggestion, team) {
       ? el("span", { class: "slot-mark is-called", title: "Picked later by the opponent" }, icon("check"),
         el("span", { class: "visually-hidden", text: "picked later by the opponent" }))
       : ""),
-    el("span", { class: "runner-why", text: banWhy(x.why, s.game.started_at) }))));
+    el("span", { class: "runner-why", text: banWhy(x.why, s.game.started_at, chosenScorer(s.numbers)) }))));
+}
+
+// What the exported suggestion is (numbers.json names its scorer; nothing is claimed before it loads), why, and its rate.
+function renderSuggestNote() {
+  const what = s.numbers ? describeScorer(chosenScorer(s.numbers)) : "";
+  view.suggestNote.textContent = [what, selectionNote(s.numbers), "A check marks one the opponent did pick later in this game.",
+    suggestionRate(s.numbers)].filter(Boolean).join(" ");
 }
 
 function renderDone() {

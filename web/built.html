@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: six task briefs, what Junie reported back, and the tests after each.">
+  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: eight task briefs, what Junie reported back, and the tests after each.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,7 +30,7 @@
     <section class="screen" aria-labelledby="built-title">
       <header class="screen-head">
         <h1 id="built-title" class="built-title">How it was built</h1>
-        <p class="screen-meta">Six tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
+        <p class="screen-meta">Eight tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
       </header>
 
       <ol class="runs">
@@ -118,10 +118,38 @@
           <p class="run-tests"><span class="run-n">57</span><span class="run-unit">tests</span>
             <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-6.log" rel="noopener">task-6.log</a></p>
         </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 7</span>
+            <h2 class="run-title">Ban suggestion, intervals and the reviewers' fixes</h2>
+          </header>
+          <p class="run-brief">Read SPEC.md, DESIGN.md, PRODUCT.md, .junie/AGENTS.md and the code in ff/, web/ and tests/.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Created ff/bans.py</li>
+            <li>Created web/js/bans.js</li>
+            <li>Created web/404.html</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">74</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-7.log" rel="noopener">task-7.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 8</span>
+            <h2 class="run-title">A fair ban suggestion</h2>
+          </header>
+          <p class="run-brief">Read docs/junie-tasks.md (task 7), ff/bans.py, ff/backtest.py, ff/train.py and numbers.json.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Six ban scorers competed on the 2025 validation games only; the opponent's usual picks plus the meta won with 49.5%, the best one using the model reached 48.6%.</li>
+            <li>Plan, Replay and Proof now say the suggestion comes from the opponent's usual picks and the current meta, not the model, with both validation rates.</li>
+            <li>In 2026 one of the 3 suggested bans was picked by the opponent later in the game on 47.0% of ban turns (95% interval 44.7-49.3); Cloud9 Kia: 45.9%.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">87</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-8.log" rel="noopener">task-8.log</a></p>
+        </li>
       </ol>
 
       <p class="built-intro">Each task ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model: Junie read the spec and design notes, wrote the code, ran the full test suite on a clean remote machine and reported back. Claude Code reviewed every result before committing it, and deployed the app. Read
-        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the six briefs</a>,
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the eight briefs</a>,
         <a href="https://github.com/ToukoUrsin/fearless-forecast/tree/main/docs/junie-logs" rel="noopener">Junie's session logs</a> and
         <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md" rel="noopener">AI_SHOWCASE.md</a> on GitHub.</p>
     </section>

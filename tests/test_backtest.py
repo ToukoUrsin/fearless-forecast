@@ -69,8 +69,9 @@ def test_bootstrap_resamples_whole_games_with_a_fixed_seed():
 
 
 def test_numbers_schema(mini_games, mini_champs, tiny_model):
-    rows, turns = forecast_rows(mini_games, mini_champs, tiny_model)
-    result = numbers(mini_games, rows, turns, tiny_model, {"num_leaves": 4})
+    selection = {"chosen": "mix_0.5", "n": 7, "games": 2, "rates": {"mix_0.5": 50.0}}
+    rows, turns = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
+    result = numbers(mini_games, rows, turns, tiny_model, {"num_leaves": 4, "ban_selection": selection})
     assert set(result) >= {"commit", "generated_at", "data", "test", "cloud9_opponents", "candidate_recall",
                            "settings"}
     assert result["data"]["actions"] == {"train": 0, "validation": 0, "test": 100}
@@ -85,6 +86,9 @@ def test_numbers_schema(mini_games, mini_champs, tiny_model):
     assert "ci95" in result["cloud9_opponents"]["all"] and "ci95" not in result["cloud9_opponents"]["all_g3+"]
     bans = result["ban_suggestion"]
     assert bans["all"]["n"] == 50 and bans["cloud9"]["n"] == 20
+    assert bans["scorer"] == "mix_0.5" and bans["selection"] == selection
+    assert "ban_selection" not in result["settings"]
+    assert all(set(t.hits) == {"mix_0.5"} for t in turns)
     assert set(bans["all"]) >= {"model", "best_simple", "recent_presence", "real_ban_in_top3", "difference"}
     assert all(len(bans["all"][k]["ci95"]) == 2 for k in ("model", "best_simple", "recent_presence"))
 

@@ -9,6 +9,8 @@ ROWS = {"All actions": ("test", "all"), "Games 3+ of a series": ("test", "all_g3
 INTERVAL_ROWS = {"All actions": ("test", "all"), "Games 3+ of a series": ("test", "all_g3+"),
                  "Actions by Cloud9 Kia's opponents": ("cloud9_opponents", "all")}
 BAN_ROWS = {"All teams": "all", "Cloud9 Kia": "cloud9"}
+SCORER_LABELS = {"next_pick": "next pick", "all_picks": "all picks to come", "mix_0.25": "25% model",
+                 "mix_0.5": "50% model", "mix_0.75": "75% model", "usual_plus_meta": "usual picks plus meta"}
 
 
 def numbers():
@@ -84,6 +86,15 @@ def test_readme_ban_suggestion_matches_numbers_json():
             f"and {c['difference']['points']:.1f} points ({points(c['difference']['ci95'])}) for Cloud9 Kia") in text
     assert (f"in our 3 on {a['real_ban_in_top3']['rate']:.1f}% of ban turns "
             f"(Cloud9 Kia: {c['real_ban_in_top3']['rate']:.1f}%)") in text
+
+
+def test_readme_ban_selection_matches_numbers_json():
+    selection = numbers()["ban_suggestion"]["selection"]
+    rates = ", ".join(f"{SCORER_LABELS[k]} {v:.1f}%" for k, v in selection["rates"].items())
+    assert f"Hit rate on {selection['n']:,} validation ban turns: {rates}." in readme()
+    assert selection["chosen"] == numbers()["ban_suggestion"]["scorer"]
+    if selection["chosen"] == "usual_plus_meta":
+        assert "the app's suggestion is the opponent's usual picks plus the current meta" in readme()
 
 
 def test_readme_headline_matches_numbers_json():

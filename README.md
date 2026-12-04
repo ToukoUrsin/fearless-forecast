@@ -30,14 +30,14 @@ Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its o
 
 ### Ban suggestion
 
-On a ban turn, the app suggests the 3 champions the opponent would most likely pick next: the same model forecasts the opponent's next pick on the current board. It was scored on the same held-out 2026 games with no new training. A ban turn counts as a hit when the opponent picked one of the 3 later in that game.
+On a ban turn, the app suggests 3 champions to take away from the opponent. Six ways to rank them competed: the model's forecast of the opponent's next pick; that forecast summed over all of the opponent's picks still to come in the game; three mixes of that sum with the opponent's usual picks plus the meta (25%, 50% or 75% model); and the usual picks plus the meta alone (the open players' recent picks and the last 14 days' picks and bans). The choice was made on the 2025 validation games only, with a model trained on the earlier 2025 months, as in the settings search. Hit rate on 3,945 validation ban turns: next pick 45.1%, all picks to come 46.0%, 25% model 48.6%, 50% model 47.0%, 75% model 46.2%, usual picks plus meta 49.5%. The simple list won, so the app's suggestion is the opponent's usual picks plus the current meta, and the model is not part of it. Only that choice was then scored once on the held-out 2026 games. A ban turn counts as a hit when the opponent picked one of the 3 later in that game.
 
 | Ban turns (2026) | n | Our 3 | Best simple 3 | 3 most present, last 14 days |
 |---|---:|---:|---:|---:|
-| All teams | 4,512 | 45.6% (43.3-47.7) | 47.0% (44.7-49.3) | 35.6% (33.5-37.6) |
-| Cloud9 Kia | 388 | 42.5% (34.6-50.1) | 45.9% (37.3-53.6) | 33.2% (25.8-39.9) |
+| All teams | 4,512 | 47.0% (44.7-49.3) | 47.0% (44.7-49.3) | 35.6% (33.5-37.6) |
+| Cloud9 Kia | 388 | 45.9% (37.3-53.6) | 45.9% (37.3-53.6) | 33.2% (25.8-39.9) |
 
-The suggestion does not beat the best simple one: the difference is -1.4 points (95% interval -3.7 to +0.7) for all teams and -3.4 points (-10.9 to +3.9) for Cloud9 Kia. That simple one is the opponent's usual picks blended with the patch meta, again chosen after seeing the results. Both clearly beat the 14-day presence list. The team's real ban was in our 3 on 37.2% of ban turns (Cloud9 Kia: 34.8%).
+Because the chosen suggestion is that simple list, it ties the best simple one by construction: the difference is 0.0 points (95% interval +0.0 to +0.0) for all teams and 0.0 points (+0.0 to +0.0) for Cloud9 Kia. Both clearly beat the 14-day presence list. The team's real ban was in our 3 on 31.4% of ban turns (Cloud9 Kia: 25.8%).
 
 ### Reproduce
 
@@ -89,8 +89,9 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from six task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from eight task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
+- **Qodana (JetBrains' code quality platform)** checked the Python code: 8 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## Licence

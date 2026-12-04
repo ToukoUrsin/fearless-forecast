@@ -1,7 +1,9 @@
 // Call the DOM-free Plan/Replay helpers in web/js. Usage: node js_ui.mjs < [[name, ...args], ...] -> JSON list of results.
 import { readFileSync } from "node:fs";
 
-import { banWhy, nextPickSlot, rivalState } from "../web/js/bans.js";
+import {
+  banWhy, chosenScorer, describeScorer, nextPickSlot, pickSlots, rivalState, selectionNote, suggestionRate,
+} from "../web/js/bans.js";
 import { allChampions } from "../web/js/champions.js";
 import { ORDER, locks } from "../web/js/draft.js";
 import {
@@ -27,7 +29,12 @@ const CALLS = {
   whyLine,
   banWhy,
   nextPickSlot,
+  pickSlots,
   rivalState,
+  chosenScorer,
+  describeScorer,
+  suggestionRate,
+  selectionNote,
   proof: (hash) => proofFromHash(parseHash(hash).raw),
   proofHash,
   deck: (player, champs, closed) => {

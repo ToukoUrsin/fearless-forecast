@@ -14,7 +14,7 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 ## 2. Turning the prototype into a pipeline (Junie)
 
-Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (57 tests by task 6).
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (87 tests by task 8).
 
 Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
@@ -45,7 +45,13 @@ Two fresh AI reviewers (Claude agents, not real people) then judged the live app
 
 Task 6 added a "How it was built" page (`web/built.html`) that quotes each Junie session, better champion search, and the player under every pick on the Replay board.
 
-## 5. Checks that kept it honest (both)
+## 5. A second review, tasks 7 and 8 (Junie)
+
+A second pair of AI reviewers asked first for advice, not only a forecast: what should Cloud9 ban? Task 7 added a ban suggestion with its own backtest and 95% bootstrap intervals on every headline number. It also fixed series loading for every opponent and player assignment, and added per-game call counts to Replay.
+
+The first ban suggestion scored 45.6% against 47.0% for a simple list. Task 8 compared four scorers on 2025 validation games only. The simple list (the opponent's usual picks plus the current meta) won, 49.5% against 48.6% for the best mix with the model. So the app now says plainly that its suggested bans come from that simple list. We report that rather than tune on 2026.
+
+## 6. Checks that kept it honest (both)
 
 - Every test and rebuild runs on a clean remote machine through one script (`scripts/ci.sh`), which clones the public GRID starter data. The same script reproduces numbers.json.
 - The app shows only numbers read from numbers.json. README numbers are checked against it by a test.
@@ -55,4 +61,5 @@ Task 6 added a "How it was built" page (`web/built.html`) that quotes each Junie
 
 - Junie CLI 26.11.4, headless, with Claude Opus 5.5 as the model. Anonymous statistics were off. Session output of each task: [docs/junie-logs/](docs/junie-logs/).
 - Claude Code with Claude Opus 5.5.
+- Qodana (Python Community linter) for static analysis: [docs/qodana.md](docs/qodana.md).
 - LightGBM, numpy, zstandard. nginx on Fly.io.

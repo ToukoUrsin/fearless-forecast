@@ -94,7 +94,7 @@ def test_proof_url_keeps_the_cloud9_opponents_toggle():
 
 
 def test_draft_order_matches_the_exported_games(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, "next_pick")
     full = [[{"side": a["side"], "type": a["type"]} for a in g["actions"]]
             for path in (tmp_path / "series").glob("*.json") for g in json.loads(path.read_text())["games"]
             if len(g["actions"]) == 20]
@@ -164,6 +164,55 @@ def test_ban_suggestion_looks_at_the_opponents_next_pick_on_the_same_board():
                      "team_own": {"bans": [2]}, "team_opp": {"bans": [1]}}
 
 
+def test_ban_suggestion_scores_every_pick_slot_the_opponent_has_left():
+    assert js(["pickSlots", 0, "red"], ["pickSlots", 13, "blue"], ["pickSlots", 19, "blue"]) == [
+        [7, 8, 11, 16, 19], [17, 18], [19]]
+
+
+NUMBERS = {"ban_suggestion": {"scorer": "mix_0.25", "all": {
+    "n": 900, "model": {"rate": 48.3, "ci95": [45, 51.5]}, "best_simple": {"rate": 47, "ci95": [44, 50]}}}}
+
+
+def test_the_suggestion_says_which_scorer_it_uses_in_plain_words():
+    mixed, simple, missing, forecast = js(["chosenScorer", NUMBERS], ["chosenScorer", {}], ["chosenScorer", None],
+                                          ["chosenScorer", {"ban_suggestion": {"scorer": "next_pick"}}])
+    assert (mixed, simple, missing, forecast) == ("mix_0.25", "usual_plus_meta", "usual_plus_meta", "next_pick")
+    usual, mix, nxt, rest = js(["describeScorer", "usual_plus_meta"], ["describeScorer", "mix_0.25"],
+                               ["describeScorer", "next_pick"], ["describeScorer", "all_picks"])
+    assert usual.startswith("From the opponent's usual picks and the current meta, not the forecast model:")
+    assert "(25%) mixed with their usual picks and the current meta (75%)" in mix
+    assert "pick next" in nxt and "rest of this game" in rest
+
+
+def test_the_hit_rate_line_reads_numbers_json():
+    line, none = js(["suggestionRate", NUMBERS], ["suggestionRate", {"ban_suggestion": {"all": {"n": 0}}}])
+    assert line == ("In 2026 one of the 3 was picked by the opponent later in the game on 48.3% of ban turns "
+                    "(95% interval 45.0-51.5); best simple list: 47.0%.")
+    assert none == ""
+
+
+SELECTION = {"n": 3945, "chosen": "usual_plus_meta",
+             "rates": {"next_pick": 45.1, "all_picks": 46.0, "mix_0.25": 48.6, "usual_plus_meta": 49.5}}
+SIMPLE_CHOSEN = {"ban_suggestion": {"scorer": "usual_plus_meta", "selection": SELECTION, "all": {
+    "n": 900, "model": {"rate": 47, "ci95": [44.7, 49.3]},
+    "best_simple": {"rate": 47, "ci95": [44.7, 49.3], "baseline": "usual_plus_meta"}}}}
+
+
+def test_the_suggestion_says_the_model_did_not_beat_the_simple_list_on_validation():
+    simple, mixed, missing = js(
+        ["selectionNote", SIMPLE_CHOSEN],
+        ["selectionNote", {"ban_suggestion": {"selection": {**SELECTION, "chosen": "mix_0.25"}}}],
+        ["selectionNote", NUMBERS])
+    assert simple == ("The model did not beat this simple list on the 2025 validation games: hit rate 48.6% at best "
+                      "with the model, 49.5% for their usual picks and the meta.")
+    assert mixed == ("It beat the simple list on the 2025 validation games: hit rate 48.6%, 49.5% for their usual "
+                     "picks and the meta.")
+    assert missing == ""
+    assert js(["suggestionRate", SIMPLE_CHOSEN]) == [
+        "In 2026 one of the 3 was picked by the opponent later in the game on 47.0% of ban turns "
+        "(95% interval 44.7-49.3)."]
+
+
 def test_ban_reason_names_the_comfort_pick_else_the_usual_reason():
     player = {"name": "Inspired", "games": 8, "last_on": "2026-10-03", "recent": 1.2}
     comfort, second, last, plain = js(
@@ -175,6 +224,11 @@ def test_ban_reason_names_the_comfort_pick_else_the_usual_reason():
     assert second == "Their 2nd choice for the next pick; one of Inspired's 2 open comfort picks"
     assert last == "Their 3rd choice for the next pick; Inspired's last open comfort pick"
     assert plain == "Inspired played it 8 times, last on 3 Oct"
+    usual, mixed = js(
+        ["banWhy", {"rank": 1, "comfort": {"name": "Inspired", "open": 3}}, "2026-10-13T00:00:00Z", "usual_plus_meta"],
+        ["banWhy", {"rank": 2, "comfort": {"name": "Inspired", "open": 1}}, "2026-10-13T00:00:00Z", "mix_0.5"])
+    assert usual == "Top of their usual picks and the meta; one of Inspired's 3 open comfort picks"
+    assert mixed == "Their 2nd most likely pick this game; Inspired's last open comfort pick"
 
 
 def test_why_line_names_the_date_not_days_ago():

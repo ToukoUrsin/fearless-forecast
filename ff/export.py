@@ -10,11 +10,11 @@ import shutil
 import lightgbm as lgb
 import numpy as np
 
-from ff.bans import SUGGEST, later_picks, ranked, rival_state
+from ff.bans import later_picks, ranked, suggest
 from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, team_ids
 from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, History, action_states, build_rows,
                          draft_sequence, make_row)
-from ff.train import MODEL_PATH, TEST_START, predict
+from ff.train import MODEL_PATH, SETTINGS_PATH, TEST_START, predict
 
 WEB_DATA = ROOT / "web" / "data"
 ROOT_NUMBERS = ROOT / "numbers.json"
@@ -187,7 +187,7 @@ def team_doc(history, games, team_id, league, eligible, burned):
 
 def teams_doc(games, history):
     t, patch = games[-1].t, games[-1].patch
-    meta = history.meta(patch)
+    meta = {**history.meta(patch), "recent": history.recent_presence(t)}
     eligible = eligible_players(games)
     burned = burned_before(games)
     return {"as_of": day_to_iso(t), "patch": patch, "patch_games": int(history.patch_games[patch]),
@@ -337,13 +337,13 @@ def series_doc(series_id, games, index, burned, forecasts, cloud9):
             "games": [game_doc(g, index, burned, forecasts) for g in games]}
 
 
-def ban_suggestion(model, state, reasons, index):
-    """The 3 champions the opponent would most likely pick next, each with the facts behind it (its rank in that
-    forecast, the opponent's comfort pick it is, if any) and whether the opponent really picked it later."""
-    rival = rival_state(state, reasons.seq)
+def ban_suggestion(model, state, reasons, index, scorer):
+    """The scorer's 3 suggested bans, each with the facts behind it (its rank in the suggestion, the opponent's
+    comfort pick it is, if any) and whether the opponent really picked it later."""
+    rival, suggested = suggest(model, state, reasons.seq, scorer)
     picked = later_picks(reasons.seq, state.k, state.opp, index)
     out = []
-    for rank, c in enumerate(ranked(model, rival, SUGGEST), 1):
+    for rank, c in enumerate(suggested, 1):
         facts = {**reasons.facts(rival, c), "rank": rank}
         comfort = reasons.comfort(state.k, state.opp, c, state.available)
         if comfort:
@@ -352,7 +352,7 @@ def ban_suggestion(model, state, reasons, index):
     return out
 
 
-def game_forecasts(model, history, game, cloud9):
+def game_forecasts(model, history, game, cloud9, scorer):
     """Forecasts for every action of a game; Cloud9 Kia's ban turns also carry the ban suggestion."""
     states = list(action_states(history, game))
     rows = [make_row(state) for state in states]
@@ -362,16 +362,17 @@ def game_forecasts(model, history, game, cloud9):
     out = {(r.game_id, r.k): forecast(r, s, history.champs, reasons) for r, s in zip(rows, predict(model, rows))}
     for state in states:
         if state.kind == "b" and state.team in cloud9:
-            out[(game.game_id, state.k)]["ban_suggestion"] = ban_suggestion(model, state, reasons, history.index)
+            out[(game.game_id, state.k)]["ban_suggestion"] = ban_suggestion(model, state, reasons, history.index,
+                                                                             scorer)
     return out
 
 
-def series_forecasts(model, games, champs, ids, cloud9):
+def series_forecasts(model, games, champs, ids, cloud9, scorer):
     """Forecasts for every action of the given series, each from the history before its game."""
     history, out = History(champs), {}
     for game in games:
         if game.series_id in ids:
-            out.update(game_forecasts(model, history, game, cloud9))
+            out.update(game_forecasts(model, history, game, cloud9, scorer))
         history.update(game)
     return out, history
 
@@ -381,11 +382,11 @@ def write_json(path, doc):
     path.write_text(json.dumps(doc, separators=(",", ":")))
 
 
-def write_series(games, champs, model, out_dir):
+def write_series(games, champs, model, out_dir, scorer):
     cloud9 = team_ids(games, CLOUD9)
     ids = export_series_ids(games, cloud9)
     by_series = series_games(games)
-    forecasts, history = series_forecasts(model, games, champs, set(ids), cloud9)
+    forecasts, history = series_forecasts(model, games, champs, set(ids), cloud9, scorer)
     burned = burned_before(games)
     for old in out_dir.glob("series/*.json"):
         old.unlink()
@@ -426,7 +427,7 @@ def state_doc(state):
     return {"k": state.k, "is_ban": state.kind == "b", "game": state.game.number, "n_burned": state.n_burned,
             "unavailable": np.flatnonzero(~state.available).tolist(),
             "own": players_doc(state.own), "opp": players_doc(state.opp_players),
-            "meta": vectors({k: state.meta[k] for k in ("pick", "pres", "ban")}),
+            "meta": vectors({k: state.meta[k] for k in ("pick", "pres", "ban", "recent")}),
             "team_own": vectors(state.team_own), "team_opp": vectors(state.team_opp)}
 
 
@@ -458,7 +459,8 @@ def first_states(games, champs, start, n=PARITY_STATES):
 def main(out_dir=WEB_DATA):
     games, champs = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
-    history = write_series(games, champs, model, out_dir)
+    scorer = json.loads(SETTINGS_PATH.read_text())["ban_selection"]["chosen"]
+    history = write_series(games, champs, model, out_dir, scorer)
     doc = model_doc(model, champs, history.similarity())
     write_json(out_dir / "model.json", doc)
     write_json(out_dir / "teams.json", teams_doc(games, history))

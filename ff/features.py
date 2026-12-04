@@ -209,13 +209,8 @@ def action_states(history, game):
             assigned.add(owner[c])
 
 
-def next_pick_slot(seq, k, team):
-    """The index of the team's first pick after action k, or None."""
-    return next((j for j in range(k + 1, len(seq)) if seq[j]["team"] == team and seq[j]["type"] == PICK), None)
-
-
 def rival_pick_state(state, slot):
-    """A ban turn's board seen from the other side: the opponent acting at its next pick (slot), same champions
+    """A ban turn's board seen from the other side: the opponent acting at one of its pick slots, same champions
     available. Its forecast is what the banning team would take away."""
     return dataclasses.replace(state, k=slot, kind="p", team=state.opp, opp=state.team, own=state.opp_players,
                                opp_players=state.own, team_own=state.team_opp, team_opp=state.team_own)

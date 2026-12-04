@@ -2,6 +2,7 @@ import dataclasses
 import json
 
 import numpy as np
+import pytest
 
 from ff.export import (COMFORT_WINDOW, burned_before, comfort_counts, draft_shift, draft_sides, model_doc, teams_doc,
                        write_series)
@@ -29,7 +30,8 @@ def test_teams_json_snapshots_league_teams(mini_games, mini_champs):
     _, history = build_rows(mini_games, mini_champs)
     doc = teams_doc(mini_games, history)
     assert doc["patch"] == "26.2" and doc["champions"] == mini_champs
-    assert set(doc["meta"]) == {"pick", "pres", "ban"}
+    assert set(doc["meta"]) == {"pick", "pres", "ban", "recent"}
+    assert np.allclose(doc["meta"]["recent"], history.recent_presence(mini_games[-1].t), atol=1e-4)
     teams = {t["name"]: t for t in doc["teams"]}
     assert set(teams) == {"Cloud9 Kia", "Team B", "Team C"} and teams["Team C"]["league"] == "LCS"
     c9 = teams["Cloud9 Kia"]
@@ -105,8 +107,9 @@ def test_each_team_carries_its_latest_series_of_three_or_more_games(mini_games, 
     assert teams["Team C"]["latest_series"] is None
 
 
-def test_cloud9_ban_turns_carry_three_suggested_bans(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+@pytest.mark.parametrize("scorer", ["next_pick", "mix_0.5", "usual_plus_meta"])
+def test_cloud9_ban_turns_carry_three_suggested_bans(mini_games, mini_champs, tiny_model, tmp_path, scorer):
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, scorer)
     game = json.loads((tmp_path / "series" / "s1.json").read_text())["games"][1]
     for k, a in enumerate(game["actions"]):
         suggestion = a["forecast"].get("ban_suggestion")
@@ -121,14 +124,14 @@ def test_cloud9_ban_turns_carry_three_suggested_bans(mini_games, mini_champs, ti
 
 
 def test_replay_totals_count_opponent_actions_over_every_cloud9_game(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, "next_pick")
     totals = json.loads((tmp_path / "replay_totals.json").read_text())
     assert totals["games"] == 4 and totals["actions"] == 40
     assert 0 <= totals["called"] <= 40 and totals["pct"] == round(100 * totals["called"] / 40, 1)
 
 
 def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, "next_pick")
     index = json.loads((tmp_path / "series_index.json").read_text())
     assert [s["series_id"] for s in index] == ["s1", "s2", "s3", "s4"]
     assert [s["cloud9"] for s in index] == [True, True, True, False]
@@ -146,7 +149,7 @@ def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tin
 
 
 def test_series_json_names_the_player_of_every_pick(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, "next_pick")
     game = json.loads((tmp_path / "series" / "s1.json").read_text())["games"][1]
     roster = {(r["team_id"], r["character_name"]): r["player_name"]
               for g in mini_games if g.game_id == game["game_id"] for r in g.roster}
@@ -157,7 +160,7 @@ def test_series_json_names_the_player_of_every_pick(mini_games, mini_champs, tin
 
 
 def test_why_facts_give_the_date_a_player_last_played_it(mini_games, mini_champs, tiny_model, tmp_path):
-    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    write_series(mini_games, mini_champs, tiny_model, tmp_path, "next_pick")
     facts = []
     for path in (tmp_path / "series").glob("*.json"):
         for game in json.loads(path.read_text())["games"]:

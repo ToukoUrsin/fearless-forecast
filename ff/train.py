@@ -1,9 +1,11 @@
-"""Fixed time splits from SPEC.md, settings chosen on validation, final model retrained on train+validation."""
+"""Fixed time splits from SPEC.md, settings and ban scorer chosen on validation, final model retrained on
+train+validation."""
 import json
 
 import lightgbm as lgb
 import numpy as np
 
+from ff.bans import SCORERS, ban_turns, choose_scorer
 from ff.data import BUILD, load_all, to_days
 from ff.features import build_rows
 from ff.metrics import hit_rates, shortlist_counts
@@ -71,10 +73,29 @@ def fit_final(rows, settings):
     return lgb.train(params, dataset(rows), settings["iterations"])
 
 
+def validation_model(train_rows, settings):
+    """The settings search's model for the chosen num_leaves: training months only, its early-stopped rounds."""
+    chosen = next(c for c in settings["validation"] if c["num_leaves"] == settings["num_leaves"])
+    return fit_final(train_rows, {**settings, "iterations": chosen["best_iteration"]})
+
+
+def choose_ban_scorer(games, champs, model):
+    """Every ban scorer on every ban turn of a validation game, and the one with the best hit rate."""
+    turns = []
+
+    def visit(history, game, states):
+        turns.extend(ban_turns(model, history, game, states, SCORERS))
+
+    build_rows(games, champs, VALIDATION_START, TEST_START, visit=visit)
+    return choose_scorer(turns)
+
+
 def main():
     games, champs = load_all()
     rows, _ = build_rows(games, champs, TRAIN_START, TEST_START)
     settings = choose_settings(rows_in(rows, "train"), rows_in(rows, "validation"))
+    model = validation_model(rows_in(rows, "train"), settings)
+    settings["ban_selection"] = choose_ban_scorer(games, champs, model)
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     fit_final(rows, settings).save_model(str(MODEL_PATH))
     SETTINGS_PATH.write_text(json.dumps(settings, indent=2))

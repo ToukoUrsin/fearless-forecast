@@ -3,6 +3,7 @@
 
 const NEVER = 999;
 const TOP = 5;
+const TIE_BREAK = 1e-6;
 
 export function prepare(doc) {
   return {
@@ -89,19 +90,47 @@ function treeScore(trees, x) {
   return total;
 }
 
-// Top-k champions for a state: {index, champion, p}, p = softmax of the scores over the shortlist.
-export function rank(model, state, k = TOP) {
-  const col = columns(state, model.sim);
+export function availableMask(model, state) {
   const available = model.champions.map(() => true);
   for (const c of state.unavailable) available[c] = false;
-  const list = shortlist(col, available, model.shortlist);
-  if (!list.length) return [];
+  return available;
+}
+
+// The shortlist of a state and the model's probability for each, a softmax of its scores over the shortlist.
+function scored(model, state) {
+  const col = columns(state, model.sim);
+  const list = shortlist(col, availableMask(model, state), model.shortlist);
   const scores = list.map((c) => treeScore(model.trees, model.names.map((f) => Math.fround(col[f][c]))));
-  const order = list.map((_, i) => i).sort((i, j) => scores[j] - scores[i] || i - j);
-  const best = scores[order[0]];
-  const weights = scores.map((s) => Math.exp(s - best));
+  const best = Math.max(...scores);
+  const weights = scores.map((x) => Math.exp(x - best));
   const total = weights.reduce((a, b) => a + b, 0);
-  return order.slice(0, k).map((i) => ({ index: list[i], champion: model.champions[list[i]], p: weights[i] / total }));
+  return { list, scores, p: weights.map((w) => w / total) };
+}
+
+// Top-k champions for a state: {index, champion, p}, p = softmax of the scores over the shortlist.
+export function rank(model, state, k = TOP) {
+  const { list, scores, p } = scored(model, state);
+  const order = list.map((_, i) => i).sort((i, j) => scores[j] - scores[i] || i - j);
+  return order.slice(0, k).map((i) => ({ index: list[i], champion: model.champions[list[i]], p: p[i] }));
+}
+
+// The model's probability per champion for a state: as in rank, 0 off the shortlist.
+export function chances(model, state) {
+  const { list, p } = scored(model, state);
+  const out = new Float64Array(model.champions.length);
+  list.forEach((c, i) => { out[c] = p[i]; });
+  return out;
+}
+
+// The simple "usual plus meta" pick score per champion (ff/features.py baseline_scores): the acting team's open
+// players' recency, scaled to 1 at its top, plus the last 14 days' picks and bans (state.meta.recent), likewise.
+export function usualPlusMeta(model, state) {
+  const own = side(state.own, model.sim);
+  const usual = own.rw.map((v, c) => v + TIE_BREAK * own.share[c]);
+  const recent = state.meta.recent;
+  const u = Math.max(Math.max(...usual), 1e-9);
+  const r = Math.max(Math.max(...recent), 1e-9);
+  return usual.map((v, c) => v / u + recent[c] / r);
 }
 
 // Why a champion is a runner. Facts have the shape ff/export.py Reasons.facts writes for the replays:

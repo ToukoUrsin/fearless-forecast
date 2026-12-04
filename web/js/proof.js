@@ -1,6 +1,7 @@
 // Proof: the measured top-5 hit rate on held-out 2026 drafts, model against the best naive baseline, with 95%
 // intervals, and the ban suggestion's own backtest. The "Cloud9 Kia's opponents" toggle is in the URL.
 
+import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
 import { LOAD_FAILED, el, icon, notice } from "./ui.js";
@@ -160,21 +161,44 @@ function banBlock(bans) {
   if (!bans || !bans.all || !bans.all.n) return "";
   const cell = (entry) => el("td", {}, el("span", { class: "figure-n", text: `${entry.rate.toFixed(1)}%` }), ci(entry.ci95));
   const diff = bans.all.difference;
-  const verdict = diff.ci95[0] > 0
-    ? `Ours beats the best simple suggestion by ${diff.points.toFixed(1)} points.`
-    : diff.ci95[1] < 0
-      ? `Ours trails the best simple suggestion by ${Math.abs(diff.points).toFixed(1)} points.`
-      : `Ours and the best simple suggestion are level within the noise: ${signed(diff.points)} points.`;
+  const same = bans.scorer === bans.all.best_simple.baseline;
+  const verdict = same
+    ? "Ours is that simple list, so the two rows match by construction."
+    : diff.ci95[0] > 0
+      ? `Ours beats the best simple suggestion by ${diff.points.toFixed(1)} points.`
+      : diff.ci95[1] < 0
+        ? `Ours trails the best simple suggestion by ${Math.abs(diff.points).toFixed(1)} points.`
+        : `Ours and the best simple suggestion are level within the noise: ${signed(diff.points)} points.`;
   return el("section", { class: "ban-proof", "aria-labelledby": "ban-proof-title" },
     el("h3", { class: "form-head", id: "ban-proof-title", text: "Ban suggestion" }),
-    el("p", { class: "form-sub", text: `On every 2026 ban turn: the ${bans.suggested} champions the opponent would most likely pick next. A hit when the opponent then picked one of them later in that game.` }),
+    el("p", { class: "form-sub", text: `On every 2026 ban turn the app suggests ${bans.suggested} bans. ${describeScorer(chosenScorer({ ban_suggestion: bans }))} A hit when the opponent then picked one of them later in that game.` }),
+    selectionLine(bans),
     el("table", { class: "ban-table" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "visually-hidden", text: "Suggestion" })),
         el("th", { scope: "col", text: `All teams (${bans.all.n.toLocaleString("en-GB")} turns)` }),
         el("th", { scope: "col", text: `Cloud9 Kia (${bans.cloud9.n} turns)` }))),
       el("tbody", {}, BAN_ROWS.map(([key, label]) => el("tr", {}, el("th", { scope: "row", text: label }), cell(bans.all[key]), cell(bans.cloud9[key]))))),
-    el("p", { class: "figure-line" }, `${verdict} `, ci(diff.ci95, pointsRange)),
+    el("p", { class: "figure-line" }, `${verdict} `, same ? "" : ci(diff.ci95, pointsRange)),
     el("p", { class: "form-sub", text: `The best simple suggestion is whichever simple pick ranking scored best, chosen after the fact (${BASELINES[bans.all.best_simple.baseline] || bans.all.best_simple.baseline}). The team's real ban was in our 3 on ${bans.all.real_ban_in_top3.rate.toFixed(1)}% of ban turns (Cloud9 Kia: ${bans.cloud9.real_ban_in_top3.rate.toFixed(1)}%).` }));
+}
+
+const SCORER_NAMES = {
+  next_pick: "next-pick forecast",
+  all_picks: "forecast of all their picks still to come",
+  usual_plus_meta: "usual picks plus meta",
+};
+
+function scorerName(key) {
+  if (SCORER_NAMES[key]) return SCORER_NAMES[key];
+  return `${Math.round(Number(key.replace("mix_", "")) * 100)}% forecast, rest usual plus meta`;
+}
+
+// How the suggestion was chosen: every candidate's hit rate on the 2025 validation ban turns, never on 2026.
+function selectionLine(bans) {
+  const selection = bans.selection;
+  if (!selection || !selection.n) return "";
+  const rates = Object.entries(selection.rates).map(([key, r]) => `${scorerName(key)} ${r.toFixed(1)}%`).join("; ");
+  return el("p", { class: "form-sub", text: `${selectionNote({ ban_suggestion: bans })} Chosen before 2026, on ${selection.n.toLocaleString("en-GB")} ban turns of late-2025 games, with a model trained only on earlier months: ${rates}. Picked: ${scorerName(selection.chosen)}.` });
 }
 
 function legend() {
