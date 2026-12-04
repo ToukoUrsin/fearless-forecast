@@ -16,9 +16,9 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures.
 
-Two of its changes made the measurement honest, and both made our own result look worse:
+Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
-- **Ties scored as hits.** The prototype counted a tie as a win. That gave the patch-meta baseline free hits at the start of every patch, when all its scores are zero. Junie switched to a fractional hit, which is the same as breaking ties at random.
+- **Ties scored as hits.** The prototype counted a tie as a win. That gave the patch-meta baseline free hits at the start of every patch, when all its scores are zero. Junie switched to a fractional hit, which is the same as breaking ties at random. This one lowered a baseline, so the comparison became fair rather than kinder to us; that is why we then built stronger baselines (below).
 
 We then added two stronger simple baselines: 14-day presence across leagues, and "their usual" blended with that presence. The model still leads by 9 to 11 points in the top 5 on every slice.
 

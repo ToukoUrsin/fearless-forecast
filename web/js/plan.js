@@ -75,7 +75,7 @@ function buildView(options) {
     load: el("button", { class: "btn", type: "button", onclick: loadRealSeries }),
     loadNote: el("p", { class: "field-note", "aria-live": "polite" }),
     search: el("input", { id: "plan-search", type: "search", autocomplete: "off", spellcheck: "false",
-      placeholder: "Type a champion, tap to scratch", oninput: (e) => { s.query = e.target.value; renderSearch(); } }),
+      placeholder: "Type a champion, Enter or tap to scratch", oninput: (e) => { s.query = e.target.value; renderSearch(); }, onkeydown: searchEnter }),
     results: el("div", { class: "results", "aria-live": "polite" }),
     scratchHead: el("p", { class: "col-head" }),
     scratched: el("div", { class: "strip" }),
@@ -184,14 +184,33 @@ function burnedAfterTwo(series) {
   return series.games.slice(0, 2).flatMap((g) => g.actions.filter((a) => a.type === "pick").map((a) => a.champion));
 }
 
+function searchHits(query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const squash = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const hits = s.teams.champions.filter((c) => squash(c).includes(squash(q)) || c.toLowerCase().includes(q));
+  const exact = hits.find((c) => squash(c) === squash(q));
+  return exact ? [exact, ...hits.filter((c) => c !== exact)] : hits;
+}
+
+// Enter scratches (or puts back) the best match and clears the box for the next name.
+function searchEnter(e) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const [best] = searchHits(s.query);
+  if (!best) return;
+  s.query = "";
+  view.search.value = "";
+  toggle(best);
+  renderSearch();
+}
+
 function renderSearch() {
-  const q = s.query.trim().toLowerCase();
-  if (!q) {
+  if (!s.query.trim()) {
     view.results.replaceChildren();
     return;
   }
-  const squash = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const hits = s.teams.champions.filter((c) => squash(c).includes(squash(q)) || c.toLowerCase().includes(q));
+  const hits = searchHits(s.query);
   view.results.replaceChildren(...(hits.length
     ? hits.slice(0, SEARCH_LIMIT).map(champButton)
     : [el("p", { class: "empty", text: `No champion matches “${s.query.trim()}”.` })]));
