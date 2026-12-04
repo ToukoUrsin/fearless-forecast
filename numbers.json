@@ -1,7 +1,7 @@
 {
-  "commit": "adcbb73254d925fa7d692a126fe170b46405fe02",
+  "commit": "7df2005db4b3de6379c1a82b1c20a2a281cf9fd6",
   "worktree_clean": true,
-  "generated_at": "2026-12-04T06:26:57+00:00",
+  "generated_at": "2026-12-04T08:24:37+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -1274,6 +1274,17 @@
         }
       }
     }
+  },
+  "live_assignment": {
+    "n": 9032,
+    "top5": 53.3,
+    "ci95": [
+      52.1,
+      54.5
+    ],
+    "picks": 4520,
+    "true_player": 91.6,
+    "rule": "each pick goes to the open player in the champion's role (roles learned from earlier rosters; a champion has one when 60% or more of its games were in it), else to the open player who played it most recently, else to the one whose pool is most similar"
   },
   "ban_suggestion": {
     "suggested": 3,
