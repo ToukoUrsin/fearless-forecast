@@ -1,33 +1,33 @@
 // Plan: a live draft board for the next game of a series. Pick an opponent and its side, scratch the champions
 // burned in earlier games, then enter the real bans and picks in order; before each one the forecast shows its top 5.
 
+import { SUGGEST, banWhy, nextPickSlot, rivalState } from "./bans.js";
 import { allChampions } from "./champions.js";
-import { CLOUD9, loadIndex, loadModel, loadSeries, loadTeams } from "./data.js";
+import { CLOUD9, loadModel, loadNumbers, loadTeams } from "./data.js";
 import { ORDER, locks, otherSide } from "./draft.js";
 import { rerank } from "./flip.js";
 import { parseHash, planFromHash, planHash } from "./hash.js";
 import { prepare, rank, whyFacts, whyLine } from "./model.js";
+import { comfortOf, deck } from "./pool.js";
 import { burnEnter, canonical, resolve, searchHits } from "./search.js";
 import {
   LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, cleanName, el, formatDate, icon, notice, runnerItems, runnerRow, tile,
 } from "./ui.js";
 
-const COMFORT_MIN = 2;
-const DRY_AT = 2;
-const OTHERS_SHOWN = 10;
 const SEARCH_LIMIT = 24;
 const PICKS_PER_GAME = 10;
 const MAX_GAME = 5;
-const SMALL_SAMPLE = 5;
+const SMALL_COLUMN = 10;
 const LEAGUES = [["LCS", "LCS 2026"], ["LEC", "LEC 2026"]];
 const COMFORT_LINE = "Comfort picks: champions a player played at least twice in their own last 20 games, with how many of those games. Runs dry: 2 or fewer comfort picks still open.";
-const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
+const SHIFT_COLUMNS = [["g1", "Game 1s"], ["g3", "Game 3"], ["g45", "Games 4-5"]];
 
 let root = null;
 let view = null;
 const s = {
-  teams: null, model: null, index: [], names: [], champIndex: new Map(), cloud9: null, team: null, side: "blue",
-  scratched: new Set(), draft: [], burnQuery: "", draftQuery: "", burnNote: "", draftNote: "", source: "", switched: "",
+  teams: null, model: null, numbers: null, names: [], champIndex: new Map(), cloud9: null, team: null, side: "blue",
+  vs: "", scratched: new Set(), draft: [], burnQuery: "", draftQuery: "", burnNote: "", draftNote: "", source: "",
+  switched: "",
 };
 
 export async function mount(section) {
@@ -55,10 +55,10 @@ export function hashChanged() {
 async function start() {
   root.replaceChildren(heading("Before game 1"), el("p", { class: "loading", text: "Loading teams and the forecast model…" }));
   try {
-    const [teams, model, index] = await Promise.all([loadTeams(), loadModel(), loadIndex()]);
+    const [teams, model] = await Promise.all([loadTeams(), loadModel()]);
     s.teams = teams;
     s.model = prepare(model);
-    s.index = index;
+    loadNumbers().then((numbers) => { s.numbers = numbers; if (view) update(); }).catch(() => {});
     s.champIndex = new Map(teams.champions.map((c, i) => [c, i]));
     s.names = allChampions(teams.champions);
     s.cloud9 = teams.teams.find((t) => cleanName(t.name) === CLOUD9) || null;
@@ -82,16 +82,32 @@ function opponents() {
   return s.teams.teams.filter((t) => t !== s.cloud9).sort((a, b) => cleanName(a.name).localeCompare(cleanName(b.name)));
 }
 
+// Cloud9 Kia's opponent in its latest real series, else the first team.
 function defaultOpponent(options) {
-  const latest = s.index.filter((e) => e.cloud9).sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
-  const name = latest && latest.teams.find((t) => cleanName(t) !== CLOUD9);
-  return options.find((t) => name && cleanName(t.name) === cleanName(name)) || options[0];
+  const latest = s.cloud9 && s.cloud9.latest_series;
+  return options.find((t) => latest && latest.other && t.id === latest.other.id) || options[0];
+}
+
+// The team on the other side of the board: Cloud9 Kia, or the opponent's real rival after loading a series
+// against another team. {team, name}; team is null when that team is not in teams.json.
+function rival() {
+  if (!s.vs) return { team: s.cloud9, name: CLOUD9 };
+  const team = s.teams.teams.find((t) => t.id === s.vs);
+  if (team) return { team, name: cleanName(team.name) };
+  const other = s.team.latest_series && s.team.latest_series.other;
+  return { team: null, name: other && other.id === s.vs ? cleanName(other.name) : "Their opponent" };
+}
+
+function knownRival(id) {
+  const other = s.team.latest_series && s.team.latest_series.other;
+  return Boolean(id) && (s.teams.teams.some((t) => t.id === id) || Boolean(other && other.id === id));
 }
 
 // URL state -> board: unknown names are dropped, and the draft stops at the first action that could not happen.
 function applyUrl(wanted) {
   s.team = opponents().find((t) => t.id === wanted.team) || s.team;
   s.side = wanted.side;
+  s.vs = wanted.vs !== s.team.id && knownRival(wanted.vs) ? wanted.vs : "";
   s.scratched = new Set(wanted.burn.map((name) => canonical(name, s.names)).filter(Boolean));
   s.draft = [];
   for (const name of wanted.draft) {
@@ -104,13 +120,16 @@ function applyUrl(wanted) {
 }
 
 function urlState() {
-  return { team: s.team.id, side: s.side, burn: [...s.scratched].sort(), draft: s.draft };
+  return { team: s.team.id, side: s.side, vs: s.vs, burn: [...s.scratched].sort(), draft: s.draft };
 }
 
-function writeHash() {
+// push: a new browser history entry, so Back steps back through the board; otherwise the URL is only corrected.
+function writeHash(push = false) {
   if (parseHash(location.hash).route !== "plan") return;
   const hash = planHash(urlState());
-  if (location.hash !== hash) history.replaceState(history.state, "", hash);
+  if (location.hash === hash) return;
+  if (push) history.pushState(null, "", hash);
+  else history.replaceState(history.state, "", hash);
 }
 
 function heading(title) {
@@ -146,7 +165,12 @@ function buildView(options) {
     slots: [],
     next: el("h3", { class: "form-head", id: "plan-next" }),
     nextSub: el("p", { class: "form-sub" }),
-    own: el("p", { class: "form-note", text: OWN_TURN }),
+    own: el("p", { class: "form-note" }),
+    suggest: el("div", { class: "suggest" }),
+    suggestList: el("ol", { class: "runners suggest-list", "aria-label": `${SUGGEST} suggested bans, tap one to enter it` }),
+    suggestNote: el("p", { class: "tally-note" }),
+    forecastHead: el("p", { class: "col-head forecast-head" }),
+    nextGame: el("button", { class: "btn btn-primary", type: "button", onclick: startNextGame }),
     draftLabel: el("span", { class: "col-head", id: "plan-draft-label" }),
     draftSearch: searchInput("plan-draft", "Type the real champion, Enter", (e) => { s.draftQuery = e.target.value; s.draftNote = ""; renderDraftSearch(); }, draftKey),
     draftNote: el("p", { class: "field-note", "aria-live": "polite" }),
@@ -162,6 +186,7 @@ function buildView(options) {
     habits: el("div", { class: "habits-grid" }),
   };
   head.append(view.meta);
+  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote);
   view.board.replaceChildren(...["blue", "red"].map((side) => {
     const slots = { ban: [], pick: [] };
     ORDER.forEach((a) => {
@@ -187,8 +212,8 @@ function buildView(options) {
         view.next, view.nextSub, view.own,
         el("label", { class: "field search", for: "plan-draft" }, view.draftLabel,
           el("span", { class: "search-box" }, icon("search"), view.draftSearch)),
-        view.draftNote, view.draftResults, view.runners,
-        el("div", { class: "draft-actions" }, view.undo, view.reset), view.forecastNote)),
+        view.draftNote, view.draftResults, view.suggest, view.forecastHead, view.runners,
+        el("div", { class: "draft-actions" }, view.nextGame, view.undo, view.reset), view.forecastNote)),
     el("div", { class: "plan-grid" },
       el("section", { class: "decks-col", "aria-labelledby": "decks-title" },
         el("h3", { class: "form-head", id: "decks-title", text: "What they can still play" }),
@@ -199,6 +224,7 @@ function buildView(options) {
 
 function chooseTeam(id) {
   s.team = s.teams.teams.find((t) => t.id === id);
+  s.vs = "";
   s.scratched = new Set();
   s.draft = [];
   s.burnNote = s.draftNote = s.source = "";
@@ -221,19 +247,19 @@ function addScratch(name) {
     view.burn.value = "";
     s.burnNote = s.source = "";
   }
-  update();
+  update(!reason);
 }
 
 function removeScratch(name) {
   s.scratched.delete(name);
   s.source = "";
-  update();
+  update(true);
 }
 
 function clearScratched() {
   s.scratched.clear();
   s.source = s.burnNote = "";
-  update();
+  update(true);
 }
 
 // Enter in the scratch box only adds: an exact name, else the only match; with several matches the list stays.
@@ -269,19 +295,28 @@ function enter(name) {
   s.draftQuery = "";
   view.draftSearch.value = "";
   s.draftNote = "";
-  update();
+  update(true);
 }
 
 function undo() {
   s.draft.pop();
   s.draftNote = "";
-  update();
+  update(true);
 }
 
 function resetGame() {
   s.draft = [];
   s.draftNote = "";
-  update();
+  update(true);
+}
+
+// After a full draft: this game's 10 picks join the scratched list and the board clears for the next game.
+function startNextGame() {
+  s.draft.forEach((name, k) => { if (ORDER[k].type === "pick") s.scratched.add(name); });
+  s.draft = [];
+  s.draftNote = s.source = "";
+  update(true);
+  view.title.focus({ preventScroll: true });
 }
 
 // Why a champion cannot be scratched or entered now, or "" if it can.
@@ -297,10 +332,10 @@ function gameNumber() {
   return Math.min(MAX_GAME, 1 + Math.floor(s.scratched.size / PICKS_PER_GAME));
 }
 
-function update() {
+function update(push = false) {
   const game = gameNumber();
   view.title.textContent = `Game ${game} draft`;
-  view.meta.textContent = `${cleanName(s.team.name)} on ${s.side} side vs ${CLOUD9} · latest form, games up to ${formatDate(s.teams.as_of)} · patch ${s.teams.patch}`;
+  view.meta.textContent = `${cleanName(s.team.name)} on ${s.side} side vs ${rival().name} · latest form, games up to ${formatDate(s.teams.as_of)} · patch ${s.teams.patch}`;
   for (const b of view.sides.children) b.setAttribute("aria-pressed", String(b.dataset.side === s.side));
   view.switched.textContent = s.switched;
   view.burnLabel.textContent = `Scratched before game ${game}`;
@@ -312,44 +347,36 @@ function update() {
   renderNext(sides, game);
   renderDecks(sides);
   renderHabits();
-  writeHash();
+  writeHash(push);
 }
 
-function seriesWith(team) {
-  const name = cleanName(team.name);
-  return s.index.filter((e) => e.games >= 2 && e.teams.some((t) => cleanName(t) === name))
-    .sort((a, b) => b.started_at.localeCompare(a.started_at));
+function seriesLabel(latest) {
+  const other = latest.other ? cleanName(latest.other.name) : "another team";
+  return `${cleanName(s.team.name)} vs ${other}, ${latest.games} games from ${formatDate(latest.started_at)}`;
 }
 
 function renderLoad() {
-  const latest = seriesWith(s.team)[0];
+  const latest = s.team.latest_series;
   view.load.replaceChildren(icon("flag"), "Load games 1-2 of a real series");
   view.load.disabled = !latest;
   view.loadNote.textContent = s.source || (latest
-    ? `${latest.teams.map(cleanName).join(" vs ")}, ${formatDate(latest.started_at)}`
-    : `No recorded series with ${cleanName(s.team.name)} yet.`);
+    ? seriesLabel(latest)
+    : `No series of 3 or more games with ${cleanName(s.team.name)} in the data yet.`);
 }
 
-async function loadRealSeries() {
-  const latest = seriesWith(s.team)[0];
+// The opponent's latest series of 3+ games against any team: its games 1-2 picks scratched, its game 3 side, and
+// the real other team on the board.
+function loadRealSeries() {
+  const latest = s.team.latest_series;
   if (!latest) return;
-  view.load.disabled = true;
-  try {
-    const series = await loadSeries(latest.series_id);
-    s.scratched = new Set(burnedAfterTwo(series));
-    s.draft = [];
-    s.burnNote = s.draftNote = s.switched = "";
-    s.source = `Scratched the picks of games 1-2 and cleared the board: ${latest.teams.map(cleanName).join(" vs ")}, ${formatDate(latest.started_at)}.`;
-    update();
-  } catch {
-    view.load.disabled = false;
-    view.loadNote.textContent = "That series did not load. Try again.";
-  }
-}
-
-function burnedAfterTwo(series) {
-  if (series.games[2]) return series.games[2].burned_before;
-  return series.games.slice(0, 2).flatMap((g) => g.actions.filter((a) => a.type === "pick").map((a) => a.champion));
+  s.scratched = new Set(latest.burned.map((name) => canonical(name, s.names)).filter(Boolean));
+  s.side = latest.side;
+  s.vs = latest.cloud9 || !latest.other ? "" : latest.other.id;
+  s.draft = [];
+  s.burnNote = s.draftNote = s.switched = "";
+  s.source = `Scratched the picks of games 1-2 and cleared the board for game 3: ${seriesLabel(latest)}. `
+    + `The forecasts use form up to the last game in the data (${formatDate(s.teams.as_of)}), which can include this series.`;
+  update(true);
 }
 
 function renderBurnSearch() {
@@ -379,13 +406,15 @@ function renderScratched() {
     : [el("p", { class: "empty", text: "Nothing scratched: game 1 opens with every champion." })]));
 }
 
-// Who sits where: the opponent on the chosen side, Cloud9 Kia on the other, each with the picks it has locked.
+// Who sits where: the opponent on the chosen side, Cloud9 Kia (or the real rival of a loaded series) on the other,
+// each with the picks it has locked.
 function sideTeams() {
   const draft = s.draft.map((name) => s.champIndex.get(name));
-  const sideOf = (team, side) => ({ team, side, name: team ? cleanName(team.name) : CLOUD9,
-    locked: team ? locks(team.players, draft, side) : new Map() });
-  const opp = sideOf(s.team, s.side);
-  const own = sideOf(s.cloud9, otherSide(s.side));
+  const sideOf = (team, name, side) => ({ team, side, name,
+    locked: team ? locks(team.players, draft, side, s.model.sim) : new Map() });
+  const opp = sideOf(s.team, cleanName(s.team.name), s.side);
+  const other = rival();
+  const own = sideOf(other.team, other.name, otherSide(s.side));
   return { [opp.side]: opp, [own.side]: own, opp, own };
 }
 
@@ -411,10 +440,16 @@ function renderNext(sides, game) {
   view.reset.disabled = !k;
   view.draftSearch.disabled = done;
   view.draftNote.textContent = s.draftNote;
+  view.nextGame.hidden = !done || game >= MAX_GAME;
+  view.nextGame.replaceChildren(icon("flag"), `Start game ${game + 1}`);
   if (done) {
     view.next.textContent = "Draft complete";
-    view.nextSub.textContent = `All ${ORDER.length} actions of game ${game} are in. Undo last or reset the game to change it.`;
+    view.nextSub.textContent = game < MAX_GAME
+      ? `All ${ORDER.length} actions of game ${game} are in. Start game ${game + 1} to scratch its ${PICKS_PER_GAME} picks and clear the board.`
+      : `All ${ORDER.length} actions of game ${game} are in. Undo last or reset the game to change it.`;
     view.own.hidden = true;
+    view.suggest.hidden = true;
+    view.forecastHead.hidden = true;
     view.draftLabel.textContent = "Enter the real champion";
     view.draftResults.replaceChildren();
     rerank(view.runners, [], runnerRow);
@@ -424,15 +459,40 @@ function renderNext(sides, game) {
   const action = ORDER[k];
   const acting = sides[action.side];
   const other = acting === sides.opp ? sides.own : sides.opp;
-  view.next.textContent = `Next: ${acting.name} ${action.type}`;
+  const suggesting = action.type === "ban" && acting === sides.own && acting.team === s.cloud9 && Boolean(s.cloud9);
+  view.next.textContent = suggesting ? `${CLOUD9} ban: suggested` : `Next: ${acting.name} ${action.type}`;
   view.nextSub.textContent = `Action ${k + 1} of ${ORDER.length} · ${SIDE_NAMES[action.side]}`;
   view.own.hidden = acting !== sides.own;
+  view.own.textContent = `${acting.name}'s own turn, forecast as an opponent would see it`;
   view.draftLabel.textContent = `Enter the real ${action.type}`;
   renderDraftSearch();
   const state = boardState(k, acting, other, game);
+  view.suggest.hidden = !suggesting;
+  view.forecastHead.hidden = !suggesting;
+  view.forecastHead.textContent = `Forecast: what ${acting.name} would ban`;
+  if (suggesting) renderSuggestion(state, acting, other);
   const runners = withWhy(state, acting, other, rank(s.model, state));
   rerank(view.runners, runnerItems(runners).map((item) => ({ ...item, onpick: () => enter(item.champion) })), runnerRow);
   view.forecastNote.textContent = `Computed in your browser from games up to ${formatDate(s.teams.as_of)}. Tap a champion to enter it.`;
+}
+
+// Cloud9 Kia's ban turn: the 3 champions the opponent would most likely pick next on this board, with reasons.
+function renderSuggestion(state, acting, other) {
+  const rivalPick = rivalState(state, nextPickSlot(state.k, other.side));
+  const closed = (c) => !s.teams.champions[c] || Boolean(takenReason(s.teams.champions[c]));
+  const players = other.team ? other.team.players.filter((p) => !other.locked.has(p)).map((p) => ({ ...p, name: cleanName(p.name) })) : [];
+  const suggested = withWhy(rivalPick, other, acting, rank(s.model, rivalPick, SUGGEST)).map((r, i) => {
+    const comfort = comfortOf(players, r.index, closed);
+    return comfort ? { ...r, why: banWhy({ rank: i + 1, comfort }, s.teams.as_of) } : r;
+  });
+  rerank(view.suggestList, runnerItems(suggested).map((item) => ({ ...item, onpick: () => enter(item.champion) })), runnerRow);
+  view.suggestNote.textContent = suggestionRate();
+}
+
+function suggestionRate() {
+  const bans = s.numbers && s.numbers.ban_suggestion;
+  if (!bans || !bans.all || !bans.all.n) return "Each is a champion the opponent would likely pick next, so banning it takes it away.";
+  return `In 2026, one of the ${SUGGEST} was picked by the opponent later in the game in ${bans.all.model.rate}% of ban turns; best simple suggestion: ${bans.all.best_simple.rate}%.`;
 }
 
 function renderDraftSearch() {
@@ -474,20 +534,10 @@ function withWhy(state, acting, other, runners) {
   return runners.map((r) => ({ ...r, why: whyLine(whyFacts(state, context, r.index), s.teams.as_of) }));
 }
 
-// A player's pool: comfort picks (2+ of their own last 20 games) with those counts, then other champions they played.
-function deck(player, locked) {
+function renderDecks(sides) {
   const champs = s.teams.champions;
   const closed = (c) => Boolean(takenReason(champs[c]));
-  const comfort = player.last20.map((n, c) => ({ c, n })).filter((x) => x.n >= COMFORT_MIN)
-    .sort((a, b) => b.n - a.n || champs[a.c].localeCompare(champs[b.c]));
-  const others = player.counts.map((n, c) => ({ c, n })).filter((x) => x.n > 0 && player.last20[x.c] < COMFORT_MIN)
-    .sort((a, b) => player.days_since[a.c] - player.days_since[b.c] || b.n - a.n).slice(0, OTHERS_SHOWN);
-  const left = comfort.filter((x) => !closed(x.c)).length;
-  return { comfort, others, left, closed, locked: locked === undefined ? null : champs[locked], dry: locked === undefined && left <= DRY_AT };
-}
-
-function renderDecks(sides) {
-  const decks = s.team.players.map((p) => deck(p, sides.opp.locked.get(p)));
+  const decks = s.team.players.map((p) => deck(p, champs, closed, sides.opp.locked.get(p)));
   renderDecksSummary(decks);
   if (!decks.length) {
     view.decks.replaceChildren(el("p", { class: "empty", text: `No ${cleanName(s.team.name)} player has 3 or more 2026 games in the data.` }));
@@ -531,6 +581,10 @@ function rate(n, of) {
   return `${Math.round((100 * n) / of)}%`;
 }
 
+function plural(n, word) {
+  return `${n} ${n === 1 ? word : `${word}s`}`;
+}
+
 function renderHabits() {
   const team = cleanName(s.team.name);
   const t = s.team.tendencies;
@@ -553,15 +607,25 @@ function mostList(label, rows, games) {
       : el("p", { class: "empty", text: "None in 2026." }));
 }
 
+// Game 1s against game 3 and games 4-5, each column shown when it has games, every rate with its count.
 function shiftBlock(shift) {
-  const out = [];
-  if (shift.g3_games < SMALL_SAMPLE) out.push(el("p", { class: "field-note", text: `Small sample: ${shift.g3_games} ${shift.g3_games === 1 ? "game" : "games"} 3+.` }));
-  if (!shift.g1_games || !shift.g3_games) return out;
-  const line = (r) => el("li", {}, tile(r.champion),
-    el("span", { class: "games", text: `${rate(r.g1, shift.g1_games)} of game 1s (${r.g1} of ${shift.g1_games}) → ${rate(r.g3, shift.g3_games)} of games 3+ (${r.g3} of ${shift.g3_games})` }));
-  const list = (label, rows) => el("div", {}, el("p", { class: "col-head", text: label }),
-    rows.length ? el("ol", { class: "habit-list shift-list" }, rows.map(line)) : el("p", { class: "empty", text: "None." }));
-  out.push(el("p", { class: "form-sub", text: "Share of their games in which they banned or picked the champion." }),
-    el("div", { class: "habit-lists" }, list("Rises most", shift.rises), list("Falls most", shift.falls)));
+  if (!shift.g1_games || !shift.g3plus_games) {
+    return [el("p", { class: "field-note", text: `Not enough games yet: ${plural(shift.g1_games, "game 1")} and ${plural(shift.g3plus_games, "game")} 3+ in 2026.` })];
+  }
+  const columns = SHIFT_COLUMNS.filter(([key]) => shift[`${key}_games`] > 0);
+  const small = columns.filter(([key]) => shift[`${key}_games`] < SMALL_COLUMN)
+    .map(([key, label]) => `${label.toLowerCase()} (${shift[`${key}_games`]})`);
+  const cell = (r, key) => el("td", {}, el("span", { class: "shift-rate", text: rate(r[key], shift[`${key}_games`]) }),
+    el("span", { class: "games", text: `${r[key]} of ${shift[`${key}_games`]}` }));
+  const table = (label, rows) => el("div", { class: "shift-block" }, el("p", { class: "col-head", text: label }),
+    rows.length
+      ? el("table", { class: "shift-table" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "visually-hidden", text: "Champion" })),
+          ...columns.map(([, name]) => el("th", { scope: "col", text: name })))),
+        el("tbody", {}, rows.map((r) => el("tr", {}, el("th", { scope: "row" }, tile(r.champion)), ...columns.map(([key]) => cell(r, key))))))
+      : el("p", { class: "empty", text: "None." }));
+  const out = [el("p", { class: "form-sub", text: "Share of their games in which they banned or picked the champion, ranked by the change from game 1s to games 3+." })];
+  if (small.length) out.push(el("p", { class: "field-note", text: `Fewer than ${SMALL_COLUMN} games in: ${small.join(", ")}. Read those columns as a hint.` }));
+  out.push(el("div", { class: "habit-lists" }, table("Rises most", shift.rises), table("Falls most", shift.falls)));
   return out;
 }

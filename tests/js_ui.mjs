@@ -1,10 +1,14 @@
 // Call the DOM-free Plan/Replay helpers in web/js. Usage: node js_ui.mjs < [[name, ...args], ...] -> JSON list of results.
 import { readFileSync } from "node:fs";
 
+import { banWhy, nextPickSlot, rivalState } from "../web/js/bans.js";
 import { allChampions } from "../web/js/champions.js";
 import { ORDER, locks } from "../web/js/draft.js";
-import { parseHash, planFromHash, planHash, replayFromHash, replayHash } from "../web/js/hash.js";
+import {
+  parseHash, planFromHash, planHash, proofFromHash, proofHash, replayFromHash, replayHash,
+} from "../web/js/hash.js";
 import { whyLine } from "../web/js/model.js";
+import { comfortOf, deck } from "../web/js/pool.js";
 import { burnEnter, canonical, resolve, searchHits } from "../web/js/search.js";
 
 const CALLS = {
@@ -19,8 +23,18 @@ const CALLS = {
   replay: (hash) => replayFromHash(parseHash(hash).raw),
   replayHash,
   order: () => ORDER,
-  locks: (players, draft, side) => [...locks(players, draft, side)].map(([p, c]) => [p.name, c]),
+  locks: (players, draft, side, sim) => [...locks(players, draft, side, sim)].map(([p, c]) => [p.name, c]),
   whyLine,
+  banWhy,
+  nextPickSlot,
+  rivalState,
+  proof: (hash) => proofFromHash(parseHash(hash).raw),
+  proofHash,
+  deck: (player, champs, closed) => {
+    const d = deck(player, champs, (c) => closed.includes(c));
+    return { comfort: d.comfort.map((x) => champs[x.c]), others: d.others.map((x) => champs[x.c]), left: d.left, dry: d.dry };
+  },
+  comfortOf: (players, c, closed) => comfortOf(players, c, (j) => closed.includes(j)),
 };
 
 const calls = JSON.parse(readFileSync(0, "utf8"));

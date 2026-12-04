@@ -1,5 +1,6 @@
 """Online history and per-(action, candidate) feature rows (port of research/draft_ex.py + draft_lgb.py feats())."""
 import collections
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,6 +13,7 @@ TEAM_HALF_LIFE = 30.0
 NEVER = 999.0
 SHORTLIST = 60
 MIN_ACTIONS = 18
+SKIP_REASONS = (f"fewer_than_{MIN_ACTIONS}_actions", "unknown_team")
 UNAVAILABLE = -1e9
 TIE_BREAK = 1e-6
 FEATURES = (
@@ -79,9 +81,16 @@ def draft_sequence(game, index):
     return [a for a in game.actions if a["type"] in DRAFT_TYPES and a["champ"] in index]
 
 
-def is_forecastable(game, seq):
+def skip_reason(game, seq):
+    """Why a game cannot be forecast (one of SKIP_REASONS), or None."""
+    if len(seq) < MIN_ACTIONS:
+        return SKIP_REASONS[0]
     teams = game.teams()
-    return len(seq) >= MIN_ACTIONS and all(a["team"] in teams for a in seq)
+    return None if all(a["team"] in teams for a in seq) else SKIP_REASONS[1]
+
+
+def is_forecastable(game, seq):
+    return skip_reason(game, seq) is None
 
 
 class History:
@@ -200,6 +209,18 @@ def action_states(history, game):
             assigned.add(owner[c])
 
 
+def next_pick_slot(seq, k, team):
+    """The index of the team's first pick after action k, or None."""
+    return next((j for j in range(k + 1, len(seq)) if seq[j]["team"] == team and seq[j]["type"] == PICK), None)
+
+
+def rival_pick_state(state, slot):
+    """A ban turn's board seen from the other side: the opponent acting at its next pick (slot), same champions
+    available. Its forecast is what the banning team would take away."""
+    return dataclasses.replace(state, k=slot, kind="p", team=state.opp, opp=state.team, own=state.opp_players,
+                               opp_players=state.own, team_own=state.team_opp, team_opp=state.team_own)
+
+
 def side(players, sim):
     """Per-champion summary over a team's open players."""
     n = len(sim)
@@ -267,13 +288,17 @@ def make_row(state):
                      int(np.flatnonzero(order == state.target)[0]), baselines)
 
 
-def build_rows(games, champs, start=-np.inf, end=np.inf):
-    """Rows for every forecastable action of games starting in [start, end), plus the history at the stop."""
+def build_rows(games, champs, start=-np.inf, end=np.inf, visit=None):
+    """Rows for every forecastable action of games starting in [start, end), plus the history at the stop.
+    visit(history, game, states), if given, sees each of those games' action states before the game is learned."""
     history, rows = History(champs), []
     for game in games:
         if game.t >= end:
             break
         if game.t >= start:
-            rows.extend(make_row(s) for s in action_states(history, game))
+            states = list(action_states(history, game))
+            rows.extend(make_row(s) for s in states)
+            if visit:
+                visit(history, game, states)
         history.update(game)
     return rows, history

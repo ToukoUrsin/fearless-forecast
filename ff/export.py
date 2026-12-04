@@ -1,5 +1,6 @@
 """Write the static app data: web/data/model.json, teams.json, numbers.json, series/{series_id}.json,
-plus build/parity.json (test states scored in Python, for the js/model.js parity test)."""
+series_index.json, replay_totals.json, plus build/parity.json (test states scored in Python, for the js/model.js
+parity test)."""
 import collections
 import dataclasses
 import json
@@ -9,9 +10,10 @@ import shutil
 import lightgbm as lgb
 import numpy as np
 
+from ff.bans import SUGGEST, later_picks, ranked, rival_state
 from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, team_ids
 from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, History, action_states, build_rows,
-                         draft_sequence, feature_matrix, make_row, ranked_available)
+                         draft_sequence, make_row)
 from ff.train import MODEL_PATH, TEST_START, predict
 
 WEB_DATA = ROOT / "web" / "data"
@@ -27,8 +29,10 @@ PLAYERS = 5
 TEST_ACCOUNT = re.compile("test", re.IGNORECASE)
 MIN_GAMES_2026 = 3
 COMFORT_WINDOW = 20
+COMFORT_MIN = 2
 SHIFT_TOP = 3
 ACTIONS = 20
+REAL_SERIES_GAMES = 3
 
 
 def rounded(values, digits=3):
@@ -119,21 +123,30 @@ def most(counter, n=TOP):
     return [{"champion": c, "n": k} for c, k in sorted(counter.items(), key=lambda x: (-x[1], x[0]))[:n]]
 
 
+SHIFT_COLUMNS = {"g1": lambda n: n == 1, "g3": lambda n: n == 3, "g45": lambda n: n >= 4}
+
+
 def draft_shift(drafts):
-    """The champions whose ban-or-pick rate rises and falls most from game 1 to games 3+, with game counts."""
-    early = [bans | picks for number, bans, picks in drafts if number == 1]
-    late = [bans | picks for number, bans, picks in drafts if number >= 3]
-    doc = {"g1_games": len(early), "g3_games": len(late), "rises": [], "falls": []}
+    """The champions whose ban-or-pick rate rises and falls most from game 1 to games 3+, with their counts in
+    game 1s, games 3+, game 3s and games 4-5, and how many games each column has."""
+    chosen = {key: [bans | picks for number, bans, picks in drafts if keep(number)] for key, keep in
+              {**SHIFT_COLUMNS, "g3plus": lambda n: n >= 3}.items()}
+    counts = {key: collections.Counter(c for game in games for c in game) for key, games in chosen.items()}
+    doc = {**{f"{key}_games": len(games) for key, games in chosen.items()}, "rises": [], "falls": []}
+    early, late = len(chosen["g1"]), len(chosen["g3plus"])
     if not early or not late:
         return doc
-    n1 = collections.Counter(c for chosen in early for c in chosen)
-    n3 = collections.Counter(c for chosen in late for c in chosen)
-    change = {c: n3[c] / len(late) - n1[c] / len(early) for c in n1.keys() | n3.keys()}
+    n1, n3 = counts["g1"], counts["g3plus"]
+    change = {c: n3[c] / late - n1[c] / early for c in n1.keys() | n3.keys()}
     rises = sorted((c for c in change if change[c] > 0), key=lambda c: (-change[c], c))
     falls = sorted((c for c in change if change[c] < 0), key=lambda c: (change[c], c))
-    doc["rises"] = [{"champion": c, "g1": n1[c], "g3": n3[c]} for c in rises[:SHIFT_TOP]]
-    doc["falls"] = [{"champion": c, "g1": n1[c], "g3": n3[c]} for c in falls[:SHIFT_TOP]]
+    doc["rises"] = [shift_row(c, counts) for c in rises[:SHIFT_TOP]]
+    doc["falls"] = [shift_row(c, counts) for c in falls[:SHIFT_TOP]]
     return doc
+
+
+def shift_row(champion, counts):
+    return {"champion": champion, **{key: counts[key][champion] for key in ("g1", "g3plus", "g3", "g45")}}
 
 
 def tendencies(drafts):
@@ -143,7 +156,24 @@ def tendencies(drafts):
     return {"games": len(drafts), "bans": most(bans), "picks": most(picks), "shift": draft_shift(drafts)}
 
 
-def team_doc(history, games, team_id, league, eligible):
+def latest_series(games, team_id, index, burned, cloud9):
+    """The team's latest series of REAL_SERIES_GAMES or more games against any team: who it was against, the
+    team's side in game 3 and the champions picked in games 1-2 (scratched before game 3)."""
+    by_series = series_games(g for g in games if team_id in g.teams())
+    long = [gs for gs in by_series.values() if len(gs) >= REAL_SERIES_GAMES]
+    if not long:
+        return None
+    series = max(long, key=lambda gs: gs[0].t)
+    third = series[REAL_SERIES_GAMES - 1]
+    other = next((tm for tm in third.teams() if tm != team_id), None)
+    return {"series_id": third.series_id, "event": third.event, "started_at": day_to_iso(series[0].t),
+            "games": len(series), "cloud9": other in cloud9,
+            "other": other and {"id": other, "name": third.team_name(other).strip()},
+            "side": draft_sides(third, draft_sequence(third, index)).get(team_id, "blue"),
+            "burned": burned[third.game_id]}
+
+
+def team_doc(history, games, team_id, league, eligible, burned):
     t = games[-1].t
     players, last = latest_players(games, team_id, eligible)
     habits = history.team(team_id, t)
@@ -151,16 +181,19 @@ def team_doc(history, games, team_id, league, eligible):
             "players": [player_doc(history, pid, name, t) for pid, name in players],
             "history": {k: rounded(v) for k, v in habits.items()},
             "banned_30d": banned_recently(history, team_id, t).tolist(),
-            "tendencies": tendencies(team_drafts(games, team_id, history.index, TEST_START))}
+            "tendencies": tendencies(team_drafts(games, team_id, history.index, TEST_START)),
+            "latest_series": latest_series(games, team_id, history.index, burned, team_ids(games, CLOUD9))}
 
 
 def teams_doc(games, history):
     t, patch = games[-1].t, games[-1].patch
     meta = history.meta(patch)
     eligible = eligible_players(games)
+    burned = burned_before(games)
     return {"as_of": day_to_iso(t), "patch": patch, "patch_games": int(history.patch_games[patch]),
             "champions": history.champs, "meta": {k: rounded(v, 4) for k, v in meta.items()},
-            "teams": [team_doc(history, games, tid, lg, eligible) for tid, lg in sorted(league_teams(games).items())]}
+            "teams": [team_doc(history, games, tid, lg, eligible, burned)
+                      for tid, lg in sorted(league_teams(games).items())]}
 
 
 def series_games(games):
@@ -204,10 +237,11 @@ class Reasons:
     """The facts behind a runner, from what was known before the game (the app turns them into a 'why' line)."""
 
     def __init__(self, history, game):
-        self.game, self.seq = game, draft_sequence(game, history.index)
+        self.game, self.seq, self.champs = game, draft_sequence(game, history.index), history.champs
         self.players = {r["player_id"]: history.player(r["player_id"], game.t) for r in game.roster}
         self.pres, self.patch_games = history.meta(game.patch)["pres"], int(history.patch_games[game.patch])
         self.banned = {tm: banned_recently(history, tm, game.t) for tm in game.teams()}
+        self.comfort_counts = {r["player_id"]: comfort_counts(history, r["player_id"])[0] for r in game.roster}
 
     def player(self, k, team_id, c):
         """The team's open player with the highest recency on champion c, if any of them played it."""
@@ -238,6 +272,20 @@ class Reasons:
             found = {"opp_player": self.player(row.k, row.opp, c), "banned": self.banned_against(row.opp, c)}
         found["patch"] = self.patch(c)
         return {key: value for key, value in found.items() if value}
+
+    def comfort(self, k, team_id, c, available):
+        """The team's player, not yet picked before action k, for whom c is a comfort pick (2+ of their own last
+        20 games), with how many of their comfort picks are still open; the one who played c most if several."""
+        best = None
+        for r in open_roster(self.game, self.seq, k, team_id):
+            counts = self.comfort_counts[r["player_id"]]
+            if counts[c] >= COMFORT_MIN and (best is None or counts[c] > best[1][c]):
+                best = (r, counts)
+        if best is None:
+            return None
+        r, counts = best
+        named = np.array([bool(name) for name in self.champs])
+        return {"name": r["player_name"].strip(), "open": int(((counts >= COMFORT_MIN) & available & named).sum())}
 
 
 def forecast(row, scores, champs, reasons):
@@ -289,20 +337,41 @@ def series_doc(series_id, games, index, burned, forecasts, cloud9):
             "games": [game_doc(g, index, burned, forecasts) for g in games]}
 
 
-def game_forecasts(model, history, game):
-    rows = [make_row(state) for state in action_states(history, game)]
+def ban_suggestion(model, state, reasons, index):
+    """The 3 champions the opponent would most likely pick next, each with the facts behind it (its rank in that
+    forecast, the opponent's comfort pick it is, if any) and whether the opponent really picked it later."""
+    rival = rival_state(state, reasons.seq)
+    picked = later_picks(reasons.seq, state.k, state.opp, index)
+    out = []
+    for rank, c in enumerate(ranked(model, rival, SUGGEST), 1):
+        facts = {**reasons.facts(rival, c), "rank": rank}
+        comfort = reasons.comfort(state.k, state.opp, c, state.available)
+        if comfort:
+            facts["comfort"] = comfort
+        out.append({"champion": reasons.champs[c], "why": facts, "picked_later": bool(picked[c])})
+    return out
+
+
+def game_forecasts(model, history, game, cloud9):
+    """Forecasts for every action of a game; Cloud9 Kia's ban turns also carry the ban suggestion."""
+    states = list(action_states(history, game))
+    rows = [make_row(state) for state in states]
     if not rows:
         return {}
     reasons = Reasons(history, game)
-    return {(r.game_id, r.k): forecast(r, s, history.champs, reasons) for r, s in zip(rows, predict(model, rows))}
+    out = {(r.game_id, r.k): forecast(r, s, history.champs, reasons) for r, s in zip(rows, predict(model, rows))}
+    for state in states:
+        if state.kind == "b" and state.team in cloud9:
+            out[(game.game_id, state.k)]["ban_suggestion"] = ban_suggestion(model, state, reasons, history.index)
+    return out
 
 
-def series_forecasts(model, games, champs, ids):
+def series_forecasts(model, games, champs, ids, cloud9):
     """Forecasts for every action of the given series, each from the history before its game."""
     history, out = History(champs), {}
     for game in games:
         if game.series_id in ids:
-            out.update(game_forecasts(model, history, game))
+            out.update(game_forecasts(model, history, game, cloud9))
         history.update(game)
     return out, history
 
@@ -316,7 +385,7 @@ def write_series(games, champs, model, out_dir):
     cloud9 = team_ids(games, CLOUD9)
     ids = export_series_ids(games, cloud9)
     by_series = series_games(games)
-    forecasts, history = series_forecasts(model, games, champs, set(ids))
+    forecasts, history = series_forecasts(model, games, champs, set(ids), cloud9)
     burned = burned_before(games)
     for old in out_dir.glob("series/*.json"):
         old.unlink()
@@ -324,7 +393,18 @@ def write_series(games, champs, model, out_dir):
     for doc in docs:
         write_json(out_dir / "series" / f"{doc['series_id']}.json", doc)
     write_json(out_dir / "series_index.json", [index_entry(d) for d in docs])
+    write_json(out_dir / "replay_totals.json", replay_totals(docs, cloud9))
     return history
+
+
+def replay_totals(docs, cloud9):
+    """Over every Cloud9 Kia game the replay has: opponent actions forecast, and how many landed in the top 5."""
+    games = [g for d in docs if d["cloud9"] for g in d["games"]]
+    counted = [a for g in games for a in g["actions"] if a["forecast"] and a["team_id"] not in cloud9]
+    called = sum(a["forecast"]["rank"] <= TOP for a in counted)
+    return {"games": len(games), "actions": len(counted), "called": called,
+            "pct": round(100 * called / len(counted), 1) if counted else None,
+            "first": games[0]["started_at"] if games else None, "last": games[-1]["started_at"] if games else None}
 
 
 def index_entry(doc):
@@ -350,18 +430,10 @@ def state_doc(state):
             "team_own": vectors(state.team_own), "team_opp": vectors(state.team_opp)}
 
 
-def ranked(model, state, k=TOP):
-    """The model's top-k champion indices for a state, exactly as the app ranks them."""
-    F = feature_matrix(state)
-    shortlist = ranked_available(F, state.available)[:SHORTLIST]
-    scores = model.predict(F[shortlist].astype(np.float32))
-    return [int(c) for c in shortlist[np.argsort(-scores, kind="stable")[:k]]]
-
-
 def parity_doc(states, model, sim):
     """States with Python's top-5, all scored with the exported (rounded) similarity matrix."""
     states = [dataclasses.replace(s, sim=sim) for s in states]
-    return {"states": [{"state": state_doc(s), "top5": ranked(model, s)} for s in states]}
+    return {"states": [{"state": state_doc(s), "top5": ranked(model, s, TOP)} for s in states]}
 
 
 def first_states(games, champs, start, n=PARITY_STATES):

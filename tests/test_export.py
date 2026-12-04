@@ -72,16 +72,59 @@ def test_tendencies_count_bans_and_picks_in_the_teams_2026_games(mini_games, min
     assert team_b["games"] == 5
     assert team_b["bans"][0] == {"champion": "Poppy", "n": 3} and len(team_b["bans"]) == 5
     assert [p["n"] for p in team_b["picks"]] == [2] * 5 and team_b["picks"][0]["champion"] == "Annie"
-    assert team_b["shift"] == {"g1_games": 4, "g3_games": 0, "rises": [], "falls": []}
+    assert team_b["shift"] == {"g1_games": 4, "g3_games": 0, "g45_games": 0, "g3plus_games": 0,
+                                 "rises": [], "falls": []}
 
 
 def test_draft_shift_compares_game_1_with_games_3_and_later():
     drafts = [(1, {"Azir"}, {"Braum"}), (1, {"Azir"}, {"Corki"}), (2, {"Xayah"}, set()),
               (3, {"Diana"}, {"Braum"}), (4, set(), {"Diana"})]
     shift = draft_shift(drafts)
-    assert shift["g1_games"] == 2 and shift["g3_games"] == 2
-    assert shift["rises"] == [{"champion": "Diana", "g1": 0, "g3": 2}]
-    assert shift["falls"] == [{"champion": "Azir", "g1": 2, "g3": 0}, {"champion": "Corki", "g1": 1, "g3": 0}]
+    assert shift["g1_games"] == 2 and shift["g3plus_games"] == 2
+    assert shift["g3_games"] == 1 and shift["g45_games"] == 1
+    assert shift["rises"] == [{"champion": "Diana", "g1": 0, "g3plus": 2, "g3": 1, "g45": 1}]
+    assert shift["falls"] == [{"champion": "Azir", "g1": 2, "g3plus": 0, "g3": 0, "g45": 0},
+                              {"champion": "Corki", "g1": 1, "g3plus": 0, "g3": 0, "g45": 0}]
+
+
+def three_game_series(games):
+    """The fixture with s2's game relabelled as game 3 of s1."""
+    return [dataclasses.replace(g, series_id="s1", number=3, game_id="s1-3") if g.series_id == "s2" else g
+            for g in games]
+
+
+def test_each_team_carries_its_latest_series_of_three_or_more_games(mini_games, mini_champs):
+    games = three_game_series(mini_games)
+    _, history = build_rows(games, mini_champs)
+    teams = {t["name"]: t for t in teams_doc(games, history)["teams"]}
+    real = teams["Team B"]["latest_series"]
+    assert real["series_id"] == "s1" and real["games"] == 3 and real["cloud9"] is True
+    assert real["other"] == {"id": "T1", "name": "Cloud9 Kia"} and real["side"] == "red"
+    assert real["burned"] == burned_before(games)["s1-3"] and len(real["burned"]) == 20
+    assert teams["Cloud9 Kia"]["latest_series"]["other"]["name"] == "Team B"
+    assert teams["Team C"]["latest_series"] is None
+
+
+def test_cloud9_ban_turns_carry_three_suggested_bans(mini_games, mini_champs, tiny_model, tmp_path):
+    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    game = json.loads((tmp_path / "series" / "s1.json").read_text())["games"][1]
+    for k, a in enumerate(game["actions"]):
+        suggestion = a["forecast"].get("ban_suggestion")
+        assert (suggestion is not None) == (a["type"] == "ban" and a["team_id"] == "T1")
+        if suggestion is None:
+            continue
+        later = {b["champion"] for b in game["actions"][k + 1:] if b["type"] == "pick" and b["team_id"] == "T2"}
+        taken = set(game["burned_before"]) | {b["champion"] for b in game["actions"][:k]}
+        assert len(suggestion) == 3 and [x["why"]["rank"] for x in suggestion] == [1, 2, 3]
+        assert not {x["champion"] for x in suggestion} & taken
+        assert all(x["picked_later"] == (x["champion"] in later) for x in suggestion)
+
+
+def test_replay_totals_count_opponent_actions_over_every_cloud9_game(mini_games, mini_champs, tiny_model, tmp_path):
+    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    totals = json.loads((tmp_path / "replay_totals.json").read_text())
+    assert totals["games"] == 4 and totals["actions"] == 40
+    assert 0 <= totals["called"] <= 40 and totals["pct"] == round(100 * totals["called"] / 40, 1)
 
 
 def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tiny_model, tmp_path):

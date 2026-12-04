@@ -18,6 +18,27 @@ On every 2026 LEC and LCS draft action, including LCS Promotion (9,032 bans and 
 
 Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its own, and for every row and every k we report the best of the five. Choosing the best after seeing the results favours the baselines. The full slices are in [numbers.json](numbers.json).
 
+**95% intervals** (1,000 bootstrap resamples of whole games, fixed seed):
+
+| Slice (2026, held out) | Forecast top 5 | Best simple ranking top 5 | Difference, points |
+|---|---:|---:|---:|
+| All actions | 53.5-55.7% | 44.4-46.5% | +8.2 to +10.1 |
+| Games 3+ of a series | 53.9-57.6% | 43.5-47.6% | +8.4 to +11.9 |
+| Actions by Cloud9 Kia's opponents | 47.4-55.0% | 36.5-44.2% | +7.2 to +14.5 |
+
+**Data counts:** 1,736 games read from the feed; 5 skipped for fewer than 18 draft actions and 0 for an unknown team; 1,731 used. In 2026: 455 read, 452 used.
+
+### Ban suggestion
+
+On a ban turn, the app suggests the 3 champions the opponent would most likely pick next: the same model forecasts the opponent's next pick on the current board. It was scored on the same held-out 2026 games with no new training. A ban turn counts as a hit when the opponent picked one of the 3 later in that game.
+
+| Ban turns (2026) | n | Our 3 | Best simple 3 | 3 most present, last 14 days |
+|---|---:|---:|---:|---:|
+| All teams | 4,512 | 45.6% (43.3-47.7) | 47.0% (44.7-49.3) | 35.6% (33.5-37.6) |
+| Cloud9 Kia | 388 | 42.5% (34.6-50.1) | 45.9% (37.3-53.6) | 33.2% (25.8-39.9) |
+
+The suggestion does not beat the best simple one: the difference is -1.4 points (95% interval -3.7 to +0.7) for all teams and -3.4 points (-10.9 to +3.9) for Cloud9 Kia. That simple one is the opponent's usual picks blended with the patch meta, again chosen after seeing the results. Both clearly beat the 14-day presence list. The team's real ban was in our 3 on 37.2% of ban turns (Cloud9 Kia: 34.8%).
+
 ### Reproduce
 
 ```sh

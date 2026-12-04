@@ -19,6 +19,7 @@ export const loadSeries = (id) => fetchJSON(`data/series/${encodeURIComponent(id
 export const loadTeams = () => fetchJSON("data/teams.json");
 export const loadModel = () => fetchJSON("data/model.json");
 export const loadNumbers = () => fetchJSON("data/numbers.json");
+export const loadReplayTotals = () => fetchJSON("data/replay_totals.json");
 
 export const CLOUD9 = "Cloud9 Kia";
 

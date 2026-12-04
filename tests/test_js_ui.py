@@ -59,26 +59,38 @@ def test_every_champion_can_be_found_even_if_the_data_never_saw_it():
 
 
 def test_plan_url_round_trips_names_with_spaces_and_punctuation():
-    state = {"team": "340", "side": "red", "burn": ["Kai'Sa", "Nunu & Willump"], "draft": ["Aurelion Sol", "Ahri"]}
+    state = {"team": "340", "side": "red", "vs": "", "burn": ["Kai'Sa", "Nunu & Willump"],
+             "draft": ["Aurelion Sol", "Ahri"]}
     hash_, = js(["planHash", state])
     assert hash_.startswith("#plan?team=340&side=red&burn=") and " " not in hash_ and "&W" not in hash_
     route, parsed = js(["route", hash_], ["plan", hash_])
     assert route == "plan" and parsed == state
+    other, = js(["planHash", {**state, "vs": "47 1"}])
+    assert "&vs=47%201&" in other and js(["plan", other]) == [{**state, "vs": "47 1"}]
 
 
 def test_plan_url_defaults_and_bad_input():
     bare, junk, empty_lists = js(["plan", "#plan"], ["plan", "#plan?side=green&draft=%E0%A4%A,Ahri&x=1"],
                                  ["planHash", {"team": "7", "side": "blue", "burn": [], "draft": []}])
-    assert bare == {"team": "", "side": "blue", "burn": [], "draft": []}
-    assert junk == {"team": "", "side": "blue", "burn": [], "draft": ["Ahri"]}
+    assert bare == {"team": "", "side": "blue", "vs": "", "burn": [], "draft": []}
+    assert junk == {"team": "", "side": "blue", "vs": "", "burn": [], "draft": ["Ahri"]}
     assert empty_lists == "#plan?team=7&side=blue"
 
 
-def test_replay_url_keeps_series_and_game():
-    hash_, back, bad, route = js(["replayHash", {"series": "2847 1", "game": 3}], ["replay", "#replay?series=2847%201&game=3"],
-                                 ["replay", "#replay?series=x&game=zero"], ["route", "#replay?series=x"])
-    assert hash_ == "#replay?series=2847%201&game=3"
-    assert back == {"series": "2847 1", "game": 3} and bad == {"series": "x", "game": None} and route == "replay"
+def test_replay_url_keeps_series_game_and_step():
+    hash_, back, bad, route = js(["replayHash", {"series": "2847 1", "game": 3, "step": 0}],
+                                 ["replay", "#replay?series=2847%201&game=3&step=12"],
+                                 ["replay", "#replay?series=x&game=zero&step=-1"], ["route", "#replay?series=x"])
+    assert hash_ == "#replay?series=2847%201&game=3&step=0"
+    assert back == {"series": "2847 1", "game": 3, "step": 12}
+    assert bad == {"series": "x", "game": None, "step": None} and route == "replay"
+
+
+def test_proof_url_keeps_the_cloud9_opponents_toggle():
+    c9, everyone, junk, back = js(["proofHash", {"slice": "c9"}], ["proofHash", {"slice": ""}],
+                                  ["proof", "#proof?slice=x"], ["proof", "#proof?slice=c9"])
+    assert c9 == "#proof?slice=c9" and everyone == "#proof"
+    assert junk == {"slice": ""} and back == {"slice": "c9"}
 
 
 def test_draft_order_matches_the_exported_games(mini_games, mini_champs, tiny_model, tmp_path):
@@ -98,7 +110,71 @@ def test_each_pick_goes_to_the_open_player_who_played_it_most_recently():
     assert js(["locks", players, blue_picks_first, "blue"]) == [[["top", 0]]]
     assert js(["locks", players, blue_picks_first, "red"]) == [[]]
     assert js(["locks", players, [9] * 6 + [1, 9, 9, 0], "blue"]) == [[["mid", 1], ["top", 0]]]
-    assert js(["locks", players, [9] * 6 + [2], "blue"]) == [[]]
+    assert js(["locks", players, [9] * 6 + [2], "blue"]) == [[["top", 2]]]
+
+
+TL_CHAMPS = ["", "Rell", "Jinx", "Ahri", "Taliyah", "Sejuani", "K'Sante", "Kai'Sa", "Azir", "Rakan", "Gnar", "Xin Zhao"]
+TL_POOLS = {"top": {"K'Sante": 5, "Gnar": 3}, "jungle": {"Sejuani": 4, "Xin Zhao": 4},
+            "mid": {"Ahri": 6, "Azir": 4}, "bot": {"Jinx": 5, "Kai'Sa": 5}, "support": {"Rell": 6, "Rakan": 4}}
+
+
+def tl_players():
+    def vector(pool, scale):
+        return [scale * pool.get(c, 0) for c in TL_CHAMPS]
+    return [{"name": name, "counts": vector(pool, 1), "recent": vector(pool, 0.1)} for name, pool in TL_POOLS.items()]
+
+
+def tl_similarity():
+    n = len(TL_CHAMPS)
+    sim = [[float(i == j) for j in range(n)] for i in range(n)]
+    taliyah = TL_CHAMPS.index("Taliyah")
+    for name, value in (("Sejuani", 0.6), ("Xin Zhao", 0.5), ("Azir", 0.3)):
+        sim[taliyah][TL_CHAMPS.index(name)] = sim[TL_CHAMPS.index(name)][taliyah] = value
+    return sim
+
+
+def test_a_pick_nobody_played_goes_to_the_open_player_with_the_most_similar_pool():
+    picks = {6: "Rell", 9: "Jinx", 10: "Ahri", 17: "Taliyah"}
+    draft = [TL_CHAMPS.index(picks[k]) if k in picks else 0 for k in range(18)]
+    similar, no_similarity = js(["locks", tl_players(), draft, "blue", tl_similarity()],
+                                ["locks", tl_players(), draft, "blue", [[0] * len(TL_CHAMPS)] * len(TL_CHAMPS)])
+    named = {p: TL_CHAMPS[c] for p, c in similar}
+    assert named == {"support": "Rell", "bot": "Jinx", "mid": "Ahri", "jungle": "Taliyah"}
+    assert "Taliyah" in {TL_CHAMPS[c] for _, c in no_similarity} and len(no_similarity) == 4
+
+
+def test_pool_skips_unnamed_champions_and_counts_open_comfort_picks():
+    champs = ["", "Rell", "Renata Glasc", "Bard", "Nami"]
+    player = {"counts": [1, 6, 8, 1, 0], "last20": [2, 3, 1, 2, 0], "days_since": [1, 2, 3, 4, 999]}
+    d, = js(["deck", player, champs, [3]])
+    assert d == {"comfort": ["Rell", "Bard"], "others": ["Renata Glasc"], "left": 1, "dry": True}
+    players = [{"name": "CoreJJ", "last20": [0, 3, 0, 2, 2]}, {"name": "Yeon", "last20": [0, 2, 0, 0, 0]}]
+    rell, nami, none = js(["comfortOf", players, 1, []], ["comfortOf", players, 4, [3]], ["comfortOf", players, 2, []])
+    assert rell == {"name": "CoreJJ", "open": 3} and nami == {"name": "CoreJJ", "open": 2} and none is None
+
+
+def test_ban_suggestion_looks_at_the_opponents_next_pick_on_the_same_board():
+    slots = js(["nextPickSlot", 0, "red"], ["nextPickSlot", 0, "blue"], ["nextPickSlot", 13, "red"],
+               ["nextPickSlot", 15, "red"], ["nextPickSlot", 17, "blue"], ["nextPickSlot", 19, "blue"])
+    assert slots == [7, 6, 16, 16, 18, 19]
+    state = {"k": 13, "is_ban": True, "game": 2, "n_burned": 10, "unavailable": [1, 2], "own": ["us"], "opp": ["them"],
+             "meta": {}, "team_own": {"bans": [1]}, "team_opp": {"bans": [2]}}
+    rival, = js(["rivalState", state, 16])
+    assert rival == {**state, "k": 16, "is_ban": False, "own": ["them"], "opp": ["us"],
+                     "team_own": {"bans": [2]}, "team_opp": {"bans": [1]}}
+
+
+def test_ban_reason_names_the_comfort_pick_else_the_usual_reason():
+    player = {"name": "Inspired", "games": 8, "last_on": "2026-10-03", "recent": 1.2}
+    comfort, second, last, plain = js(
+        ["banWhy", {"rank": 1, "comfort": {"name": "Inspired", "open": 3}, "player": player}, "2026-10-13T00:00:00Z"],
+        ["banWhy", {"rank": 2, "comfort": {"name": "Inspired", "open": 2}}, "2026-10-13T00:00:00Z"],
+        ["banWhy", {"rank": 3, "comfort": {"name": "Inspired", "open": 1}}, "2026-10-13T00:00:00Z"],
+        ["banWhy", {"rank": 1, "player": player}, "2026-10-13T00:00:00Z"])
+    assert comfort == "Their next-pick favourite; one of Inspired's 3 open comfort picks"
+    assert second == "Their 2nd choice for the next pick; one of Inspired's 2 open comfort picks"
+    assert last == "Their 3rd choice for the next pick; Inspired's last open comfort pick"
+    assert plain == "Inspired played it 8 times, last on 3 Oct"
 
 
 def test_why_line_names_the_date_not_days_ago():

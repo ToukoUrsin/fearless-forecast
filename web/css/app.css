@@ -230,6 +230,23 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
 .verdict.is-called { color: var(--green); }
 .verdict.is-missed { color: var(--red); }
 .form-next:empty { display: none; }
+/* Replay: the result of the action that just landed, under its board slot. */
+.slot:has(.slot-result) { flex-wrap: wrap; row-gap: 0; }
+.slot-result { flex-basis: 100%; padding: 0 0 3px calc(1.5rem + var(--s2)); font: 600 0.8125rem/1.2 var(--data); }
+.slot-result.is-called { color: var(--green); }
+.slot-result.is-missed { color: var(--red); }
+.slot-result.is-none { color: var(--ink-2); font-weight: 500; }
+/* Game buttons carry each game's opponent call count. */
+.tab-count { display: inline-flex; align-items: baseline; gap: var(--s2); }
+.tab-score { font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.totals-note { margin-top: var(--s1); }
+/* Ban suggestion: Cloud9 Kia's ban turns, above the forecast of what Cloud9 would ban. */
+.suggest { display: grid; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 3px double var(--rule); }
+.suggest-list .runner { min-height: 48px; }
+.suggest-item { display: grid; gap: 2px; padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
+.suggest-name { display: flex; align-items: center; gap: var(--s2); }
+.suggest-item .runner-why { margin: 0; }
+.forecast-head { margin-top: var(--s2); }
 .form-note { margin-top: calc(-1 * var(--s2)); font: italic 400 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
 
 /* Skeleton: the board's shape before data arrives */
@@ -293,8 +310,13 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .habit-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--s4) var(--s5); }
 .habit-list { display: grid; }
 .habit-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s3); padding-block: 6px; border-bottom: 1px solid var(--rule); }
-.shift-list li { justify-content: start; }
-.shift-list .games { flex-basis: 100%; font-weight: 500; }
+.shift-block { display: grid; gap: var(--s2); min-width: 0; }
+.shift-table { width: 100%; border-collapse: collapse; font: 500 0.9375rem/1.2 var(--data); font-variant-numeric: tabular-nums; }
+.shift-table th, .shift-table td { padding: 6px var(--s2) 6px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.shift-table thead th { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.shift-table td { white-space: nowrap; }
+.shift-rate { display: block; font-weight: 600; }
+.shift-table .games { font-weight: 500; }
 
 /* Proof */
 .legend { display: flex; gap: var(--s5); font: 500 0.9375rem/1 var(--data); }
@@ -311,6 +333,22 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .chart .row-n { font-size: 13px; font-weight: 500; fill: var(--ink-2); }
 .chart .bar-value { font-size: 15px; font-weight: 600; fill: var(--ink); font-variant-numeric: tabular-nums; }
 .chart .tick-label { font-size: 13px; font-weight: 500; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ci { display: block; font: 500 0.8125rem/1.3 var(--data); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.headline { display: grid; gap: var(--s2); }
+.has-tally > .headline { order: 1; margin-top: var(--s3); }
+@media (min-width: 600px) {
+  .has-tally > .headline { grid-column: 2; grid-row: 1 / span 2; margin: 0; order: 0; }
+}
+.figures { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+.figure-stat dt { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.figure-stat dd { margin: 0; }
+.figure-n { font: 600 1.125rem/1.2 var(--data); font-variant-numeric: tabular-nums; }
+.figure-line { font: 600 1rem/1.35 var(--data); font-variant-numeric: tabular-nums; }
+.ban-proof { display: grid; gap: var(--s3); border-top: 3px solid var(--ink); padding-top: var(--s3); max-width: 46rem; }
+.ban-table { width: 100%; border-collapse: collapse; font: 500 1rem/1.25 var(--data); }
+.ban-table th, .ban-table td { padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.ban-table thead th { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.ban-table tbody th { font-weight: 600; }
 @media (max-width: 599px) {
   .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
   .segmented .pill { border-radius: 0; padding: var(--s1) var(--s2); line-height: 1.15; }
@@ -340,6 +378,14 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .run-unit { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
 @media (min-width: 900px) {
   .run { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 6rem; grid-template-areas: "head said tests" "brief said tests"; column-gap: var(--s6); }
+}
+
+/* Phones: every tap target at least 44px tall; desktop keeps its tighter look. */
+@media (max-width: 599px) {
+  .nav a, .brand a, .skip { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
+  .btn, .btn-quiet, .tab, .pill, button.tile, select, input[type="search"], .scratched.has-burned .strip-toggle { min-height: 44px; }
+  .btn-icon { width: 44px; }
+  .source a, .footer a, .built-intro a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

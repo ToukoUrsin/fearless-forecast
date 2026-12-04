@@ -1,4 +1,4 @@
-"""Every percentage and count in the README's results table must equal numbers.json."""
+"""Every percentage, interval and count in the README's results must equal numbers.json."""
 import json
 import re
 from pathlib import Path
@@ -6,31 +6,89 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ROWS = {"All actions": ("test", "all"), "Games 3+ of a series": ("test", "all_g3+"), "Bans": ("test", "bans"),
         "Picks": ("test", "picks"), "Actions by Cloud9 Kia's opponents": ("cloud9_opponents", "all")}
+INTERVAL_ROWS = {"All actions": ("test", "all"), "Games 3+ of a series": ("test", "all_g3+"),
+                 "Actions by Cloud9 Kia's opponents": ("cloud9_opponents", "all")}
+BAN_ROWS = {"All teams": "all", "Cloud9 Kia": "cloud9"}
 
 
-def table_rows(text):
+def numbers():
+    return json.loads((ROOT / "numbers.json").read_text())
+
+
+def readme():
+    return (ROOT / "README.md").read_text()
+
+
+def table_rows(text, names=ROWS, width=4):
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 4 and cells[0] in ROWS:
+        if len(cells) == width and cells[0] in names:
             yield cells
 
 
+def signed(x):
+    return f"{x:+.1f}"
+
+
+def span(lo_hi):
+    return f"{lo_hi[0]:.1f}-{lo_hi[1]:.1f}"
+
+
+def points(lo_hi):
+    return f"{signed(lo_hi[0])} to {signed(lo_hi[1])}"
+
+
 def test_readme_table_matches_numbers_json():
-    numbers = json.loads((ROOT / "numbers.json").read_text())
-    rows = list(table_rows((ROOT / "README.md").read_text()))
+    rows = [r for r in table_rows(readme()) if "to" not in r[3]]
     assert len(rows) == len(ROWS)
     for name, n, model, naive in rows:
         group, key = ROWS[name]
-        s = numbers[group][key]
+        s = numbers()[group][key]
         assert int(n.replace(",", "")) == s["n"]
         assert float(model.rstrip("%")) == s["model"]["top5"]
         assert float(naive.rstrip("%")) == s["best_naive"]["top5"]
 
 
+def test_readme_intervals_match_numbers_json():
+    rows = [r for r in table_rows(readme(), INTERVAL_ROWS) if "to" in r[3]]
+    assert len(rows) == len(INTERVAL_ROWS)
+    for name, model, naive, diff in rows:
+        group, key = INTERVAL_ROWS[name]
+        ci = numbers()[group][key]["ci95"]
+        assert model == f"{span(ci['model_top5'])}%"
+        assert naive == f"{span(ci['best_naive_top5'])}%"
+        assert diff == points(ci["difference_top5"])
+
+
+def test_readme_data_counts_match_numbers_json():
+    feed = numbers()["data"]["feed"]
+    skipped = feed["all"]["skipped"]
+    assert (f"{feed['all']['games_read']:,} games read from the feed; {skipped['fewer_than_18_actions']} skipped for "
+            f"fewer than 18 draft actions and {skipped['unknown_team']} for an unknown team; "
+            f"{feed['all']['games_used']:,} used. In 2026: {feed['test']['games_read']} read, "
+            f"{feed['test']['games_used']} used.") in readme()
+
+
+def test_readme_ban_suggestion_matches_numbers_json():
+    bans = numbers()["ban_suggestion"]
+    text = readme()
+    rows = list(table_rows(text, BAN_ROWS, 5))
+    assert len(rows) == len(BAN_ROWS)
+    for name, n, ours, simple, presence in rows:
+        b = bans[BAN_ROWS[name]]
+        assert int(n.replace(",", "")) == b["n"]
+        for cell, key in ((ours, "model"), (simple, "best_simple"), (presence, "recent_presence")):
+            assert cell == f"{b[key]['rate']:.1f}% ({span(b[key]['ci95'])})"
+    a, c = bans["all"], bans["cloud9"]
+    assert (f"{a['difference']['points']:.1f} points (95% interval {points(a['difference']['ci95'])}) for all teams "
+            f"and {c['difference']['points']:.1f} points ({points(c['difference']['ci95'])}) for Cloud9 Kia") in text
+    assert (f"in our 3 on {a['real_ban_in_top3']['rate']:.1f}% of ban turns "
+            f"(Cloud9 Kia: {c['real_ban_in_top3']['rate']:.1f}%)") in text
+
+
 def test_readme_headline_matches_numbers_json():
-    numbers = json.loads((ROOT / "numbers.json").read_text())
-    text = (ROOT / "README.md").read_text()
-    s = numbers["test"]["all"]
+    text = readme()
+    s = numbers()["test"]["all"]
     assert f"**{s['model']['top5']}%**" in text
     assert f"**{s['best_naive']['top5']}%**" in text
     assert f"{s['n']:,} bans and picks" in text

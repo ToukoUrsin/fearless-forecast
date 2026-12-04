@@ -1,12 +1,15 @@
-// Proof: the measured top-5 hit rate on held-out 2026 drafts, model against the best naive baseline.
+// Proof: the measured top-5 hit rate on held-out 2026 drafts, model against the best naive baseline, with 95%
+// intervals, and the ban suggestion's own backtest. The "Cloud9 Kia's opponents" toggle is in the URL.
 
 import { loadNumbers } from "./data.js";
+import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
 import { LOAD_FAILED, el, icon, notice } from "./ui.js";
 
 const REPO = "https://github.com/ToukoUrsin/fearless-forecast";
 const SVG = "http://www.w3.org/2000/svg";
 const ROWS = [["all_g1", "Game 1"], ["all_g2", "Game 2"], ["all_g3+", "Games 3+"], ["all", "All games"]];
 const SCOPES = { test: "Every LEC and LCS team", cloud9_opponents: "Cloud9 Kia's opponents" };
+const SLICE_OF = { test: "", cloud9_opponents: C9_SLICE };
 const BASELINES = {
   patch_presence: "how often each champion was picked or banned on the patch so far",
   recent_presence: "how often it was picked or banned in recent weeks",
@@ -31,7 +34,28 @@ const resize = new ResizeObserver(redraw);
 export async function mount(section) {
   root = section;
   resize.observe(root);
-  await start();
+  scope = scopeFromUrl();
+  if (numbers) render();
+  else await start();
+}
+
+// Back, forward or an edited link: show the slice the URL names.
+export function hashChanged() {
+  const wanted = scopeFromUrl();
+  if (!numbers || wanted === scope) return;
+  scope = wanted;
+  render();
+}
+
+function scopeFromUrl() {
+  return proofFromHash(parseHash(location.hash).raw).slice === C9_SLICE ? "cloud9_opponents" : "test";
+}
+
+function chooseScope(key) {
+  scope = key;
+  const hash = proofHash({ slice: SLICE_OF[key] });
+  if (location.hash !== hash) history.pushState(null, "", hash);
+  render();
 }
 
 async function start() {
@@ -47,16 +71,39 @@ function heading() {
   return el("header", { class: "screen-head" }, el("h2", { id: "proof-title", tabindex: "-1", text: "How often it calls it" }));
 }
 
-// The headline: how many points the forecast's top 5 beats the best simple ranking by, over all actions in scope.
+function signed(x) {
+  return `${x < 0 ? "\u2212" : "+"}${Math.abs(x).toFixed(1)}`;
+}
+
+function pointsRange([lo, hi]) {
+  return `${signed(lo)} to ${signed(hi)}`;
+}
+
+// "95% interval 53.6-55.8", small Ink-2 text under a figure; nothing when the number has no interval.
+function ci(range, format = (r) => `${r[0].toFixed(1)}-${r[1].toFixed(1)}`) {
+  return range ? el("span", { class: "ci", text: `95% interval ${format(range)}` }) : "";
+}
+
+// The headline: how many points the forecast's top 5 beats the best simple ranking by, over all actions in scope,
+// each figure with its 95% interval.
 function headline(row) {
   const diff = Math.round((row.model.top5 - row.best_naive.top5) * 10) / 10;
-  const sign = diff < 0 ? "\u2212" : "+";
-  return el("p", { class: "tally" },
-    el("span", { class: "tally-figure" }, el("strong", { class: "tally-n", text: `${sign}${Math.abs(diff).toFixed(1)}` }),
-      el("span", { class: "tally-of", text: " points" })),
-    el("span", { class: "tally-caption" },
-      el("span", { class: "tally-line", text: "over the best simple ranking, top\u00a05" }),
-      el("span", { class: "tally-note", text: `${row.model.top5.toFixed(1)}% vs ${row.best_naive.top5.toFixed(1)}%, ${row.n.toLocaleString("en-GB")}\u00a0actions` })));
+  const range = row.ci95 || {};
+  return el("div", { class: "headline" },
+    el("p", { class: "tally" },
+      el("span", { class: "tally-figure" }, el("strong", { class: "tally-n", text: signed(diff) }),
+        el("span", { class: "tally-of", text: " points" })),
+      el("span", { class: "tally-caption" },
+        el("span", { class: "tally-line", text: "over the best simple ranking, top\u00a05" }),
+        ci(range.difference_top5, pointsRange))),
+    el("dl", { class: "figures" },
+      figure("Forecast", `${row.model.top5.toFixed(1)}%`, range.model_top5),
+      figure("Best simple ranking", `${row.best_naive.top5.toFixed(1)}%`, range.best_naive_top5),
+      figure("Actions", row.n.toLocaleString("en-GB"))));
+}
+
+function figure(label, value, range) {
+  return el("div", { class: "figure-stat" }, el("dt", { text: label }), el("dd", {}, el("span", { class: "figure-n", text: value }), ci(range)));
 }
 
 function render() {
@@ -70,16 +117,64 @@ function render() {
   root.replaceChildren(head,
     el("div", { class: "pills segmented", role: "group", "aria-label": "Which drafts" },
       Object.entries(SCOPES).map(([key, label]) => el("button", {
-        class: "pill", type: "button", "aria-pressed": String(key === scope), onclick: () => { scope = key; render(); },
+        class: "pill", type: "button", "aria-pressed": String(key === scope), onclick: () => chooseScope(key),
       }, label))),
     legend(),
     chart(slices),
+    gamesThree(slices["all_g3+"]),
+    banBlock(numbers.ban_suggestion),
     el("div", { class: "prose" },
       el("p", { text: `What it predicts: before every ban and pick of a Fearless draft, the forecast ranks a ${shortlist}-champion shortlist of what is still available to the acting team, after the champions burned in earlier games of the series and those already banned or picked in this game. A call counts when the real champion is in its top 5. On the 2026 drafts the real choice was on the ${shortlist}-champion shortlist ${numbers.shortlist_recall.toFixed(1)}% of the time.` }),
       el("p", { text: `How it was tested: the model learned from 2025 drafts only (settings chosen by training on ${numbers.settings.splits.train} and checking on ${numbers.settings.splits.validation}, then retrained on both). It was then scored once on every 2026 draft action in LEC and LCS, including LCS Promotion: ${all.n.toLocaleString("en-GB")} of them in ${numbers.data.forecast_games.test} games, none seen in training. Each forecast uses only games played before that draft.` }),
+      el("p", { text: dataLine(numbers.data.feed) }),
+      el("p", { text: "The 95% intervals come from 1,000 bootstrap resamples of whole games with a fixed seed: they show how far each figure could move with a different set of games." }),
       el("p", { text: `What it is compared with: simple rankings a coach could make by hand: ${Object.values(BASELINES).join("; ")}. The outlined bar is whichever of these scored best on that row, chosen after the fact, which flatters the baseline.` })),
     el("p", { class: "source" }, el("a", { href: REPO, rel: "noopener" }, "How it works / source", icon("out")),
       el("a", { href: "built.html" }, "How it was built")));
+}
+
+// Games 3+ is where Fearless bites; its gap gets its own line with its interval.
+function gamesThree(row) {
+  if (!row || !row.ci95) return "";
+  const diff = Math.round((row.model.top5 - row.best_naive.top5) * 10) / 10;
+  return el("p", { class: "figure-line" }, `Games 3+: ${row.model.top5.toFixed(1)}% vs ${row.best_naive.top5.toFixed(1)}%, ${signed(diff)} points`,
+    ci(row.ci95.difference_top5, pointsRange));
+}
+
+function dataLine(feed) {
+  const all = feed.all;
+  const skipped = Object.entries(all.skipped).filter(([, n]) => n)
+    .map(([why, n]) => `${n} with ${why === "unknown_team" ? "an unknown team" : "fewer than 18 draft actions"}`);
+  const why = skipped.length ? `${skipped.join(" and ")} skipped` : "none skipped";
+  return `The data: ${all.games_read.toLocaleString("en-GB")} games read from the GRID feed, ${why}, ${all.games_used.toLocaleString("en-GB")} used (2026: ${feed.test.games_read} read, ${feed.test.games_used} used).`;
+}
+
+const BAN_ROWS = [
+  ["model", "Our suggestion"],
+  ["best_simple", "Best simple suggestion"],
+  ["recent_presence", "3 most present, last 14 days"],
+];
+
+// The ban suggestion's own backtest: on every 2026 ban turn, was one of the 3 picked by the opponent later?
+function banBlock(bans) {
+  if (!bans || !bans.all || !bans.all.n) return "";
+  const cell = (entry) => el("td", {}, el("span", { class: "figure-n", text: `${entry.rate.toFixed(1)}%` }), ci(entry.ci95));
+  const diff = bans.all.difference;
+  const verdict = diff.ci95[0] > 0
+    ? `Ours beats the best simple suggestion by ${diff.points.toFixed(1)} points.`
+    : diff.ci95[1] < 0
+      ? `Ours trails the best simple suggestion by ${Math.abs(diff.points).toFixed(1)} points.`
+      : `Ours and the best simple suggestion are level within the noise: ${signed(diff.points)} points.`;
+  return el("section", { class: "ban-proof", "aria-labelledby": "ban-proof-title" },
+    el("h3", { class: "form-head", id: "ban-proof-title", text: "Ban suggestion" }),
+    el("p", { class: "form-sub", text: `On every 2026 ban turn: the ${bans.suggested} champions the opponent would most likely pick next. A hit when the opponent then picked one of them later in that game.` }),
+    el("table", { class: "ban-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "visually-hidden", text: "Suggestion" })),
+        el("th", { scope: "col", text: `All teams (${bans.all.n.toLocaleString("en-GB")} turns)` }),
+        el("th", { scope: "col", text: `Cloud9 Kia (${bans.cloud9.n} turns)` }))),
+      el("tbody", {}, BAN_ROWS.map(([key, label]) => el("tr", {}, el("th", { scope: "row", text: label }), cell(bans.all[key]), cell(bans.cloud9[key]))))),
+    el("p", { class: "figure-line" }, `${verdict} `, ci(diff.ci95, pointsRange)),
+    el("p", { class: "form-sub", text: `The best simple suggestion is whichever simple pick ranking scored best, chosen after the fact (${BASELINES[bans.all.best_simple.baseline] || bans.all.best_simple.baseline}). The team's real ban was in our 3 on ${bans.all.real_ban_in_top3.rate.toFixed(1)}% of ban turns (Cloud9 Kia: ${bans.cloud9.real_ban_in_top3.rate.toFixed(1)}%).` }));
 }
 
 function legend() {

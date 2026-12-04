@@ -1,5 +1,6 @@
-// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&burn=<names>&draft=<names in order> and
-// #replay?series=<id>&game=<n>. Lists are comma separated, each name percent-encoded. No DOM, so node can test it.
+// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&burn=<names>&draft=<names in order>,
+// #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9. Lists are comma separated, each name
+// percent-encoded; vs is left out when the other side is Cloud9 Kia. No DOM, so node can test it.
 
 function decode(text) {
   try {
@@ -39,20 +40,36 @@ export function planFromHash(raw) {
   return {
     team: decode(raw.team || ""),
     side: raw.side === "red" ? "red" : "blue",
+    vs: decode(raw.vs || ""),
     burn: list(raw.burn),
     draft: list(raw.draft),
   };
 }
 
-export function planHash({ team, side, burn, draft }) {
-  return `#plan${query([["team", encodeURIComponent(team)], ["side", side], ["burn", encodeList(burn)], ["draft", encodeList(draft)]])}`;
+export function planHash({ team, side, vs = "", burn, draft }) {
+  return `#plan${query([["team", encodeURIComponent(team)], ["side", side], ["vs", encodeURIComponent(vs)],
+    ["burn", encodeList(burn)], ["draft", encodeList(draft)]])}`;
+}
+
+function count(text, min) {
+  const n = Number.parseInt(text, 10);
+  return Number.isInteger(n) && n >= min ? n : null;
 }
 
 export function replayFromHash(raw) {
-  const game = Number.parseInt(raw.game, 10);
-  return { series: decode(raw.series || ""), game: Number.isInteger(game) && game > 0 ? game : null };
+  return { series: decode(raw.series || ""), game: count(raw.game, 1), step: count(raw.step, 0) };
 }
 
-export function replayHash({ series, game }) {
-  return `#replay${query([["series", encodeURIComponent(series)], ["game", game]])}`;
+export function replayHash({ series, game, step = null }) {
+  return `#replay${query([["series", encodeURIComponent(series)], ["game", game], ["step", step]])}`;
+}
+
+export const C9_SLICE = "c9";
+
+export function proofFromHash(raw) {
+  return { slice: raw.slice === C9_SLICE ? C9_SLICE : "" };
+}
+
+export function proofHash({ slice }) {
+  return `#proof${query([["slice", slice]])}`;
 }

@@ -1,6 +1,8 @@
 // Replay: a real 2026 Cloud9 Kia draft plays action by action; before each lock the forecast shows its top 5.
+// The step (how many actions have landed) is in the URL; the panel always shows the action about to happen.
 
-import { CLOUD9, loadIndex, loadSeries, opponentOf, replayable } from "./data.js";
+import { banWhy } from "./bans.js";
+import { CLOUD9, loadIndex, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
 import { parseHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
@@ -8,9 +10,8 @@ import {
   LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, el, formatDate, icon, notice, ordinal, runnerItems, runnerRow, tile,
 } from "./ui.js";
 
-// At 1x each action takes 2.4 s: the forecast shows for 1.6 s, then the real champion lands and stays 0.8 s.
-const FORECAST_MS = 1600;
-const LANDED_MS = 800;
+// At 1x each action takes 2.4 s: its forecast shows, then the real champion lands and the next forecast follows.
+const STEP_MS = 2400;
 const SPEEDS = [1, 2];
 const TOP = 5;
 const ACTIONS = 20;
@@ -19,7 +20,7 @@ const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
 let root = null;
 let view = null;
 let timer = null;
-const s = { choices: [], series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1 };
+const s = { choices: [], totals: null, series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1 };
 
 export async function mount(section) {
   root = section;
@@ -30,17 +31,19 @@ export async function mount(section) {
   await start();
 }
 
-// Back, forward or an edited link: open the series and game the URL names, if it differs from the one shown.
+// Back, forward or an edited link: open the series, game and step the URL names, if they differ from the ones shown.
 export async function hashChanged() {
   if (!view || !s.series) return;
   const wanted = replayFromHash(parseHash(location.hash).raw);
   const known = s.choices.some((c) => c.series_id === wanted.series);
-  if (!known || (wanted.series === s.series.series_id && (wanted.game === null || wanted.game === s.game.number))) {
-    writeHash();
+  const sameGame = wanted.series === s.series.series_id && (wanted.game === null || wanted.game === s.game.number);
+  if (!known || sameGame) {
+    if (known && wanted.step !== null && wanted.step !== s.pos) goTo(wanted.step);
+    else writeHash();
     return;
   }
   try {
-    await openSeries(wanted.series, wanted.game);
+    await openSeries(wanted.series, wanted.game, wanted.step);
   } catch {
     showError(() => pickSeries(wanted.series));
   }
@@ -48,7 +51,8 @@ export async function hashChanged() {
 
 function writeHash() {
   if (parseHash(location.hash).route !== "replay" && location.hash) return;
-  history.replaceState(history.state, "", replayHash({ series: s.series.series_id, game: s.game.number }));
+  const hash = replayHash({ series: s.series.series_id, game: s.game.number, step: s.pos });
+  if (location.hash !== hash) history.replaceState(history.state, "", hash);
 }
 
 export function pause() {
@@ -70,6 +74,7 @@ export function onKey(e) {
 
 async function start() {
   try {
+    loadReplayTotals().then((totals) => { s.totals = totals; if (view) renderTotals(); }).catch(() => {});
     s.choices = replayable(await loadIndex());
     if (!s.choices.length) {
       root.replaceChildren(heading(), el("p", { class: "empty", text: "No series to replay yet: the data export has no 2026 drafts." }));
@@ -77,7 +82,7 @@ async function start() {
     }
     const wanted = replayFromHash(parseHash(location.hash).raw);
     if (s.choices.some((c) => c.series_id === wanted.series)) {
-      await openSeries(wanted.series, wanted.game);
+      await openSeries(wanted.series, wanted.game, wanted.step);
       return;
     }
     const first = s.choices.find((c) => c.games >= 3) || s.choices[0];
@@ -101,14 +106,15 @@ function showError(retry) {
   root.replaceChildren(heading(), notice(LOAD_FAILED, retry));
 }
 
-// number: the game to open (1-based); a game the series does not have opens game 1.
-async function openSeries(id, number) {
+// number: the game to open (1-based); a game the series does not have opens game 1. step: actions landed, if given
+// (the game then waits there instead of playing).
+async function openSeries(id, number, step = null) {
   stop();
   const series = await loadSeries(id);
   s.series = series;
   if (!view) buildView();
   view.picker.value = id;
-  openGame(Math.max(0, series.games.findIndex((g) => g.number === number)));
+  openGame(Math.max(0, series.games.findIndex((g) => g.number === number)), step);
 }
 
 function heading() {
@@ -123,6 +129,7 @@ function buildView() {
     picker: el("select", { id: "replay-series", onchange: (e) => pickSeries(e.target.value) },
       s.choices.map((c) => el("option", { value: c.series_id, text: `${opponentOf(c)} · ${formatDate(c.started_at)}` }))),
     tabs: el("div", { class: "tabs", role: "group", "aria-labelledby": "replay-games" }),
+    totals: el("p", { class: "field-note totals-note" }),
     back: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step back", onclick: () => step(-1) }, icon("back")),
     play: el("button", { class: "btn btn-primary btn-play", type: "button", onclick: togglePlay }),
     fwd: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step forward", onclick: () => step(1) }, icon("forward")),
@@ -137,8 +144,11 @@ function buildView() {
     head: el("h3", { class: "form-head" }),
     sub: el("p", { class: "form-sub" }),
     own: el("p", { class: "form-note", text: OWN_TURN }),
+    suggest: el("div", { class: "suggest" }),
+    suggestList: el("ol", { class: "suggest-list", "aria-label": "Suggested bans" }),
+    forecastHead: el("p", { class: "col-head forecast-head" }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
-    verdict: el("p", { class: "verdict" }),
+    status: el("p", { class: "visually-hidden", "aria-live": "polite" }),
     called: el("strong", { class: "tally-n" }),
     counted: el("strong", { class: "tally-n" }),
     tallyLine: el("span", { class: "tally-line" }),
@@ -151,37 +161,52 @@ function buildView() {
     el("span", { class: "tally-figure" }, view.called, el("span", { class: "tally-of", text: " of " }), view.counted),
     el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
   view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
+  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList,
+    el("p", { class: "tally-note", text: "The 3 champions the opponent would most likely pick next; a check marks one it did pick later in this game." }));
   renderStripToggle(false);
   renderSpeed();
   root.replaceChildren(el("div", { class: "replay-layout" }, head,
     el("div", { class: "controls" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
-      el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs),
+      el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs, view.totals),
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds)),
-    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.list, view.verdict, view.next),
+    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.suggest, view.forecastHead,
+      view.list, view.status, view.next),
     view.scratched,
     el("div", { class: "board-col" }, view.board, view.feedNote)));
 }
 
-function openGame(index) {
+function openGame(index, step = null) {
   stop();
   s.gameIndex = index;
   s.game = s.series.games[index];
-  s.pos = 0;
-  writeHash();
+  s.pos = step === null ? 0 : Math.min(step, s.game.actions.length);
   renderTabs();
+  renderTotals();
   renderMeta();
   renderScratched();
   renderBoard();
   view.list.replaceChildren();
   render(false);
-  if (s.game.actions.length) play();
+  if (s.game.actions.length && step === null) play();
 }
 
+// Each game's button carries its opponent call count, so every game's result is in view, not only the one shown.
 function renderTabs() {
-  view.tabs.replaceChildren(...s.series.games.map((g, i) => el("button", {
-    class: "tab", type: "button", "aria-pressed": String(i === s.gameIndex), onclick: () => openGame(i),
-  }, `Game ${g.number}`)));
+  view.tabs.replaceChildren(...s.series.games.map((g, i) => {
+    const { called, counted } = tally(g.actions);
+    return el("button", {
+      class: "tab tab-count", type: "button", "aria-pressed": String(i === s.gameIndex), onclick: () => openGame(i),
+      "aria-label": `Game ${g.number}: ${called} of ${counted} called`,
+    }, el("span", { text: `Game ${g.number}` }), el("span", { class: "tab-score", text: `${called}/${counted}` }));
+  }));
+}
+
+function renderTotals() {
+  const t = s.totals;
+  view.totals.hidden = !t || !t.actions || !s.series.cloud9;
+  if (view.totals.hidden) return;
+  view.totals.textContent = `Over all ${t.games} ${CLOUD9} games in 2026: ${t.called} of ${t.actions} opponent actions called, ${Math.round(t.pct)}%.`;
 }
 
 function renderMeta() {
@@ -233,19 +258,19 @@ function slot(index) {
   return li;
 }
 
+// s.pos actions have landed; the panel shows action s.pos (the next one), the last landed slot its result.
 function render(animate) {
   const n = s.game.actions.length;
-  const landed = Math.min(n, Math.floor((s.pos + 1) / 2));
-  const current = s.pos < 2 * n ? Math.floor(s.pos / 2) : -1;
-  const marked = s.pos % 2 === 1;
-  updateBoard(landed, current, animate && marked ? current : -1);
-  if (current < 0) renderDone();
-  else renderForecast(s.game.actions[current], current, marked);
+  const landed = Math.min(n, s.pos);
+  updateBoard(landed, animate);
+  if (landed >= n) renderDone();
+  else renderForecast(s.game.actions[landed], landed);
   renderTally(landed, animate);
   updateTransport();
+  writeHash();
 }
 
-function updateBoard(landed, current, fresh) {
+function updateBoard(landed, animate) {
   for (const [i, li] of view.slots) {
     const box = li.querySelector(".slot-champ");
     const action = s.game.actions[i];
@@ -253,11 +278,29 @@ function updateBoard(landed, current, fresh) {
     if (box.dataset.name !== name) {
       box.dataset.name = name;
       const t = name ? tile(name) : null;
-      if (t && i === fresh && !reducedMotion()) t.classList.add("landing");
+      if (t && animate && i === landed - 1 && !reducedMotion()) t.classList.add("landing");
       box.replaceChildren(...(t ? [t, slotMark(action), slotPlayer(action)] : []));
     }
-    li.classList.toggle("is-next", i === current && i >= landed);
+    li.classList.toggle("is-next", i === landed);
+    setSlotResult(li, i === landed - 1 ? action : null);
   }
+  view.status.textContent = landed ? resultText(s.game.actions[landed - 1]) : "";
+}
+
+function resultText(action) {
+  if (!action.forecast) return `${action.champion}: no forecast, it was already off the board.`;
+  const rank = ordinal(action.forecast.rank);
+  return action.forecast.rank <= TOP ? `Called: ${action.champion}, ranked ${rank}.` : `Missed: ${action.champion} was ranked ${rank}.`;
+}
+
+// The result of the action that just landed, in a line under its board slot.
+function setSlotResult(li, action) {
+  const old = li.querySelector(".slot-result");
+  if (old) old.remove();
+  if (!action) return;
+  const kind = !action.forecast ? "none" : action.forecast.rank <= TOP ? "called" : "missed";
+  const text = !action.forecast ? "No forecast" : `${kind === "called" ? "Called" : "Missed"}, ranked ${ordinal(action.forecast.rank)}`;
+  li.append(el("span", { class: `slot-result is-${kind}`, "aria-hidden": "true", text }));
 }
 
 function slotMark(action) {
@@ -276,28 +319,34 @@ function teamName(teamId) {
   return team ? team.name.trim() : "Unknown team";
 }
 
-function renderForecast(action, index, marked) {
-  view.head.textContent = `Next: ${teamName(action.team_id)} ${action.type}`;
+function renderForecast(action, index) {
+  const suggestion = action.forecast && action.forecast.ban_suggestion;
+  const team = teamName(action.team_id);
+  view.head.textContent = suggestion ? `${team} ban: suggested` : `Next: ${team} ${action.type}`;
   view.sub.textContent = `Action ${index + 1} of ${s.game.actions.length} · ${SIDE_NAMES[action.side] || "side unknown"}`;
   view.own.hidden = !isCloud9(action.team_id);
   view.next.replaceChildren();
+  renderSuggestion(suggestion, team);
   if (!action.forecast) {
     rerank(view.list, [], runnerRow);
-    setVerdict("none", null, `No forecast: ${action.champion} was already off the board.`);
+    view.next.replaceChildren(el("p", { class: "verdict is-none", text: `No forecast: ${action.champion} was already off the board.` }));
     return;
   }
-  const items = runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why, s.game.started_at) })));
-  if (marked) items.forEach((item) => { item.called = item.champion === action.champion; });
-  rerank(view.list, items, runnerRow);
-  const rank = ordinal(action.forecast.rank);
-  if (!marked) setVerdict("waiting", null, `Waiting for the real ${action.type}.`);
-  else if (action.forecast.rank <= TOP) setVerdict("called", "check", `Called: ${action.champion}, ranked ${rank}.`);
-  else setVerdict("missed", "cross", `Missed: ${action.champion} was ranked ${rank}.`);
+  rerank(view.list, runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why, s.game.started_at) }))), runnerRow);
 }
 
-function setVerdict(kind, iconName, text) {
-  view.verdict.className = `verdict is-${kind}`;
-  view.verdict.replaceChildren(...(iconName ? [icon(iconName)] : []), text);
+// Cloud9 Kia's ban turns: the 3 suggested bans, a check on any the opponent picked later in the game.
+function renderSuggestion(suggestion, team) {
+  view.suggest.hidden = !suggestion;
+  view.forecastHead.hidden = !suggestion;
+  if (!suggestion) return;
+  view.forecastHead.textContent = `Forecast: what ${team} would ban`;
+  view.suggestList.replaceChildren(...suggestion.map((x) => el("li", { class: x.picked_later ? "suggest-item is-called" : "suggest-item" },
+    el("span", { class: "suggest-name" }, tile(x.champion), x.picked_later
+      ? el("span", { class: "slot-mark is-called", title: "Picked later by the opponent" }, icon("check"),
+        el("span", { class: "visually-hidden", text: "picked later by the opponent" }))
+      : ""),
+    el("span", { class: "runner-why", text: banWhy(x.why, s.game.started_at) }))));
 }
 
 function renderDone() {
@@ -305,8 +354,8 @@ function renderDone() {
   view.head.textContent = n ? "Draft complete" : "No draft recorded";
   view.sub.textContent = n ? `${n} actions in game ${s.game.number}` : "This game has no ban or pick events in the data.";
   view.own.hidden = true;
+  renderSuggestion(null);
   rerank(view.list, [], runnerRow);
-  setVerdict("none", null, "");
   const following = s.series.games[s.gameIndex + 1];
   view.next.replaceChildren(...(following
     ? [el("button", { class: "btn", type: "button", onclick: () => openGame(s.gameIndex + 1) }, icon("forward"), `Play game ${following.number}`)]
@@ -323,15 +372,20 @@ function isCloud9(teamId) {
   return Boolean(team && team.name.trim() === CLOUD9);
 }
 
+// Opponent actions (both teams' outside Cloud9 Kia series) with a forecast, and how many were called in the top 5.
+function tally(actions) {
+  const opp = opponent();
+  const counted = actions.filter((a) => a.forecast && (!opp || a.team_id === opp.id));
+  return { counted: counted.length, called: counted.filter((a) => a.forecast.rank <= TOP).length, last: counted[counted.length - 1] };
+}
+
 // The scoreboard next to the title: called / counted so far. A figure that changes ticks; the called figure
 // holds the green while the latest counted action was called.
 function renderTally(landed, animate) {
   const opp = opponent();
-  const counted = s.game.actions.slice(0, landed).filter((a) => a.forecast && (!opp || a.team_id === opp.id));
-  const called = counted.filter((a) => a.forecast.rank <= TOP).length;
-  const last = counted[counted.length - 1];
+  const { called, counted, last } = tally(s.game.actions.slice(0, landed));
   setFigure(view.called, called, animate);
-  setFigure(view.counted, counted.length, animate);
+  setFigure(view.counted, counted, animate);
   view.called.classList.toggle("is-called", Boolean(last && last.forecast.rank <= TOP));
   view.tallyLine.textContent = opp ? "opponent actions called in the top\u00a05" : "actions called in the top\u00a05";
   view.tallyNote.textContent = opp ? `${opp.name.trim()} bans and picks, game ${s.game.number}` : `Both teams, game ${s.game.number}`;
@@ -348,12 +402,12 @@ function setFigure(node, value, animate) {
 
 function updateTransport() {
   if (!view || !s.game) return;
-  const end = 2 * s.game.actions.length;
+  const end = s.game.actions.length;
   view.play.replaceChildren(icon(s.playing ? "pause" : "play"), s.playing ? "Pause" : s.pos >= end && end ? "Replay" : "Play");
   view.play.disabled = end === 0;
   view.back.disabled = s.pos === 0;
   view.fwd.disabled = s.pos >= end;
-  view.verdict.setAttribute("aria-live", s.playing ? "off" : "polite");
+  view.status.setAttribute("aria-live", s.playing ? "off" : "polite");
 }
 
 function togglePlay() {
@@ -362,7 +416,7 @@ function togglePlay() {
 }
 
 function play() {
-  if (s.pos >= 2 * s.game.actions.length) {
+  if (s.pos >= s.game.actions.length) {
     s.pos = 0;
     render(false);
   }
@@ -378,9 +432,8 @@ function stop() {
   updateTransport();
 }
 
-// An even position shows the forecast before the lock; an odd one shows the real champion landed.
 function schedule() {
-  timer = setTimeout(tick, (s.pos % 2 === 0 ? FORECAST_MS : LANDED_MS) / s.speed);
+  timer = setTimeout(tick, STEP_MS / s.speed);
 }
 
 function setSpeed(speed) {
@@ -398,14 +451,18 @@ function renderSpeed() {
 function tick() {
   s.pos += 1;
   render(true);
-  if (s.pos >= 2 * s.game.actions.length) stop();
+  if (s.pos >= s.game.actions.length) stop();
   else schedule();
 }
 
 function step(direction) {
   stop();
-  const end = 2 * s.game.actions.length;
-  if (direction > 0) s.pos = Math.min(end, s.pos % 2 ? s.pos + 2 : s.pos + 1);
-  else s.pos = Math.max(0, s.pos % 2 ? s.pos - 2 : s.pos - 1);
+  s.pos = Math.max(0, Math.min(s.game.actions.length, s.pos + direction));
   render(direction > 0);
+}
+
+function goTo(pos) {
+  stop();
+  s.pos = Math.min(pos, s.game.actions.length);
+  render(false);
 }
