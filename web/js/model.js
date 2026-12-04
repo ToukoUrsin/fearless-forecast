@@ -105,21 +105,30 @@ export function rank(model, state, k = TOP) {
 }
 
 // Why a champion is a runner. Facts have the shape ff/export.py Reasons.facts writes for the replays:
-// {player | opp_player: {name, games, days, recent}, patch: {patch, share, games}, banned: {team, n}}.
+// {player | opp_player: {name, games, last_on, recent}, patch: {patch, share, games}, banned: {team, n}};
+// last_on is the ISO date (YYYY-MM-DD) the player last played the champion.
 const WHY_MAX_CHARS = 60;
 const WHY_SECOND_MIN = 0.4;
 const MIN_PATCH_GAMES = 10;
+const DAY_MS = 86400000;
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function bestPlayer(players, c) {
-  let best = null;
-  for (const p of players) if (p.counts[c] > 0 && (!best || p.recent[c] > best.recent[c])) best = p;
-  return best && { name: best.name, games: best.counts[c], days: Math.round(best.last[c]), recent: best.recent[c] };
+// The date `days` before the ISO time asOf, as YYYY-MM-DD.
+export function daysBefore(asOf, days) {
+  return new Date(Date.parse(asOf) - days * DAY_MS).toISOString().slice(0, 10);
 }
 
-// context: {patch, patch_games, own: {name, banned}, opp: {name, banned}}; banned = per-champion bans in 30 days.
+function bestPlayer(players, c, asOf) {
+  let best = null;
+  for (const p of players) if (p.counts[c] > 0 && (!best || p.recent[c] > best.recent[c])) best = p;
+  return best && { name: best.name, games: best.counts[c], last_on: daysBefore(asOf, best.last[c]), recent: best.recent[c] };
+}
+
+// context: {as_of, patch, patch_games, own: {name, banned}, opp: {name, banned}}; banned = per-champion bans in
+// 30 days; as_of = the ISO time the players' day counts are measured from.
 export function whyFacts(state, context, c) {
   const team = state.is_ban ? context.opp : context.own;
-  const player = bestPlayer(state.is_ban ? state.opp : state.own, c);
+  const player = bestPlayer(state.is_ban ? state.opp : state.own, c, context.as_of);
   const facts = {};
   if (player) facts[state.is_ban ? "opp_player" : "player"] = player;
   if (team && team.banned[c] > 0) facts.banned = { team: team.name, n: team.banned[c] };
@@ -131,12 +140,18 @@ function times(n) {
   return n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
 }
 
-function lastPlayed(days) {
-  return days < 1 ? "latest today" : days === 1 ? "latest yesterday" : `last ${days} days ago`;
+// "3 Oct", with the year when it is not the year of the forecast (asOf).
+export function shortDate(iso, asOf) {
+  const text = DAY_MONTH.format(new Date(`${iso}T00:00:00Z`));
+  return asOf && iso.slice(0, 4) !== asOf.slice(0, 4) ? `${text} ${iso.slice(0, 4)}` : text;
 }
 
 const WHY = {
-  player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${f.name} played it ${times(f.games)}, ${lastPlayed(f.days)}` },
+  player: {
+    named: true,
+    strength: (f) => f.recent / 1.5,
+    say: (f, asOf) => `${f.name} played it ${times(f.games)}, last on ${shortDate(f.last_on, asOf)}`,
+  },
   opp_player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${f.name} plays it` },
   banned: { strength: (f) => f.n / 3, say: (f) => `banned against ${f.team} ${times(f.n)} in 30 days` },
   patch: {
@@ -146,9 +161,10 @@ const WHY = {
 };
 
 // The one-line reason: the strongest fact, plus the second one when it is strong too and the line stays short.
-export function whyLine(facts = {}) {
+// asOf: the ISO time of the forecast, so a date from another year carries its year.
+export function whyLine(facts = {}, asOf = "") {
   const ranked = Object.entries(facts).filter(([key]) => WHY[key])
-    .map(([key, f]) => ({ strength: Math.min(1, WHY[key].strength(f)), text: WHY[key].say(f), named: WHY[key].named }))
+    .map(([key, f]) => ({ strength: Math.min(1, WHY[key].strength(f)), text: WHY[key].say(f, asOf), named: WHY[key].named }))
     .filter((x) => x.strength > 0).sort((a, b) => b.strength - a.strength);
   if (!ranked.length) return "";
   const [first, second] = ranked;

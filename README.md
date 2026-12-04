@@ -6,7 +6,7 @@ A draft-prep tool for Cloud9's League of Legends coaches: in a Fearless series i
 
 ## The number
 
-On every 2026 LEC and LCS draft action (9,032 bans and picks in 452 games, none seen in training), the champion the team actually chose was in the forecast's top 5 **54.7%** of the time. The best simple ranking we could build scored **45.5%**. That ranking is the team's usual bans or its players' most-played champions, blended with what has been picked or banned across all leagues in the last 14 days.
+On every 2026 LEC and LCS draft action, including LCS Promotion (9,032 bans and picks in 452 games, none seen in training), the champion the team actually chose was in the forecast's top 5 **54.7%** of the time. The best simple ranking we could build scored **45.5%**. That ranking is the team's usual bans or its players' most-played champions, blended with what has been picked or banned across all leagues in the last 14 days.
 
 | Slice (2026, held out) | n | Forecast top 5 | Best simple ranking top 5 |
 |---|---:|---:|---:|
@@ -23,6 +23,7 @@ Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its o
 ```sh
 git clone https://github.com/ToukoUrsin/fearless-forecast && cd fearless-forecast
 sh scripts/ci.sh          # clones the public GRID starter data, installs pinned deps, rebuilds, runs the tests
+                          # (on a machine without .git, run sh scripts/stamp.sh first so numbers.json records the commit)
 # or, with the data already on disk:
 pip install -r requirements.txt
 make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter all   # writes numbers.json and web/data/
@@ -39,13 +40,14 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
    - pick, ban and presence rates on the current patch across all leagues
    - champion-to-champion similarity learned from player pools, used as a stand-in for role
    - the Fearless burn list for the series
-3. **The forecast** (`ff/train.py`) is a LightGBM ranking model. Before each of the 20 draft actions it ranks every champion that is still available. It knows which players on each team have not picked yet.
+3. **The forecast** (`ff/train.py`) is a LightGBM ranking model. Before each of the 20 draft actions it ranks a 60-champion shortlist of what is still available (in 2026 the real choice was on the shortlist 97.4% of the time). It knows which players on each team have not picked yet.
    - Settings were chosen on 2025-08..12 drafts, after training on 2025-04..07. The final model was trained on all 2025 drafts.
    - It was tested once on all 2026 drafts (`ff/backtest.py`).
 4. **The app** (`web/`) is static HTML, CSS and JavaScript with no framework, served by nginx on Fly.io.
    - The trees are exported to JSON (`ff/export.py`) and evaluated in the browser (`web/js/model.js`).
    - A parity test checks that the browser's top 5 matches Python's on 50 held-out states.
-   - Screens: **Replay** plays a real Cloud9 Kia series and marks each call. **Plan** lets you mark burned champions and shows each opponent player's remaining pool and their likely first bans. **Proof** shows the measurement.
+   - Screens: **Replay** plays a real Cloud9 Kia series and marks each call. **Plan** is a live draft board for the next game: mark the burned champions, enter the 20 bans and picks as they happen, and see the top 5 before each one. It also shows each opponent player's comfort picks (and who is running dry) and how the opponent's bans and picks shift in games 3+. **Proof** shows the measurement.
+   - Plan's state lives in the URL, so a prep board can be shared as a link.
 
 ## What is real, synthetic, simulated
 
@@ -66,7 +68,7 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from task briefs; they are in [docs/junie-tasks.md](docs/junie-tasks.md), and its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md).
+  - It worked from five task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
 

@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ff.backtest import best_naive, numbers, slice_report
-from ff.features import BASELINES, COL, FEATURES, baseline_scores
+from ff.backtest import best_naive, numbers, recall, slice_report
+from ff.features import BASELINES, COL, FEATURES, SHORTLIST, baseline_scores
 from ff.metrics import SLICES, rank_counts
 
 
@@ -63,3 +63,10 @@ def test_numbers_schema(mini_games, mini_rows, tiny_model):
     assert result["cloud9_opponents"]["all"]["n"] == 40
     assert set(result["test"]["all"]["baselines"]) == set(BASELINES)
     assert result["candidate_recall"]["test"] == 100.0
+    assert result["shortlist_recall"] == 100.0
+
+
+def test_shortlist_recall_is_the_share_of_real_choices_on_the_shortlist():
+    rows = [SimpleNamespace(target_cheap_pos=pos) for pos in (0, SHORTLIST - 1, SHORTLIST, 100)]
+    assert recall(rows) == 50.0
+    assert recall([]) is None

@@ -58,12 +58,31 @@ export function cleanName(name) {
   return name.trim();
 }
 
+export const SIDE_NAMES = { blue: "Blue side", red: "Red side" };
+
+// One side of a draft board: its team, then numbered ban and pick slots. slots: {ban: [li], pick: [li]}.
+export function boardSide(side, team, slots) {
+  return el("section", { class: `side side-${side}`, "aria-label": `${SIDE_NAMES[side]}: ${team}` },
+    el("header", { class: "side-head" }, el("span", { class: "side-name", text: SIDE_NAMES[side] }), el("span", { class: "side-team", text: team })),
+    el("p", { class: "col-head", text: "Bans" }), el("ol", { class: "slots bans" }, slots.ban),
+    el("p", { class: "col-head", text: "Picks" }), el("ol", { class: "slots picks" }, slots.pick));
+}
+
+// An empty slot for action index (0-based), numbered as in the draft order.
+export function boardSlot(index) {
+  return el("li", { class: "slot" }, el("span", { class: "slot-no", text: index + 1 }), el("span", { class: "slot-champ" }));
+}
+
 // One runner row: rank, champion, chance, why, and a thin bar relative to the top runner. Reused across reranks.
+// With item.onpick the champion is a button that takes it.
 export function runnerRow(li, item) {
   if (!li) {
+    const name = item.onpick
+      ? tile(item.champion, { tag: "button", type: "button", onclick: item.onpick, "aria-label": `Put ${item.champion} on the board` })
+      : tile(item.champion);
     li = el("li", { class: "runner" },
       el("span", { class: "runner-rank" }),
-      el("span", { class: "runner-name" }, tile(item.champion), el("span", { class: "mark" })),
+      el("span", { class: "runner-name" }, name, el("span", { class: "mark" })),
       el("span", { class: "runner-pct" }),
       el("span", { class: "runner-why" }),
       el("span", { class: "runner-bar", "aria-hidden": "true" }, el("i")));

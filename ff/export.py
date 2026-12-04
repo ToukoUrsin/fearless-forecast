@@ -3,6 +3,7 @@ plus build/parity.json (test states scored in Python, for the js/model.js parity
 import collections
 import dataclasses
 import json
+import re
 import shutil
 
 import lightgbm as lgb
@@ -22,6 +23,12 @@ LEAGUES = ("LCS", "LEC")
 OTHER_LCS_SERIES = 10
 TOP = 5
 BANNED_WINDOW_DAYS = 30
+PLAYERS = 5
+TEST_ACCOUNT = re.compile("test", re.IGNORECASE)
+MIN_GAMES_2026 = 3
+COMFORT_WINDOW = 20
+SHIFT_TOP = 3
+ACTIONS = 20
 
 
 def rounded(values, digits=3):
@@ -55,15 +62,38 @@ def league_teams(games):
     return {r["team_id"]: league_of(g.event) for g in games if league_of(g.event) for r in g.roster}
 
 
-def latest_players(games, team_id):
-    last = next(g for g in reversed(games) if team_id in g.teams())
-    return [(r["player_id"], r["player_name"]) for r in last.roster if r["team_id"] == team_id], last
+def eligible_players(games):
+    """Players with at least MIN_GAMES_2026 games in 2026, test accounts left out."""
+    played = collections.Counter(r["player_id"] for g in games if g.t >= TEST_START for r in g.roster
+                                 if not TEST_ACCOUNT.search(r["player_name"]))
+    return {p for p, n in played.items() if n >= MIN_GAMES_2026}
+
+
+def latest_players(games, team_id, eligible):
+    """Up to PLAYERS eligible players of the team, most recent game first, and the team's latest game."""
+    team_games = [g for g in reversed(games) if team_id in g.teams()]
+    players = {}
+    for g in team_games:
+        for r in g.roster:
+            if r["team_id"] == team_id and r["player_id"] in eligible:
+                players.setdefault(r["player_id"], r["player_name"])
+        if len(players) >= PLAYERS:
+            break
+    return list(players.items())[:PLAYERS], team_games[0]
+
+
+def comfort_counts(history, player_id):
+    """Champion counts over the player's own last COMFORT_WINDOW games, however long ago, and how many games."""
+    window = history.plays[player_id][-COMFORT_WINDOW:]
+    return np.bincount(np.array([c for _, c in window], dtype=int), minlength=history.n), len(window)
 
 
 def player_doc(history, player_id, name, t):
     state = history.player(player_id, t)
+    last20, games = comfort_counts(history, player_id)
     return {"id": player_id, "name": name, "counts": [int(c) for c in state.counts],
-            "recent": rounded(state.recent), "days_since": rounded(state.last, 1)}
+            "recent": rounded(state.recent), "days_since": rounded(state.last),
+            "last20": last20.tolist(), "last20_games": games}
 
 
 def banned_recently(history, team_id, t):
@@ -72,21 +102,65 @@ def banned_recently(history, team_id, t):
     return np.bincount(np.array(recent, dtype=int), minlength=history.n)
 
 
-def team_doc(history, games, team_id, league, t):
-    players, last = latest_players(games, team_id)
+def team_drafts(games, team_id, index, start):
+    """(game number, champions the team banned, champions it picked) for each of its drafts since start."""
+    out = []
+    for g in games:
+        if g.t < start or team_id not in g.teams():
+            continue
+        own = [a for a in draft_sequence(g, index) if a["team"] == team_id]
+        if own:
+            out.append((g.number, {a["champ"] for a in own if a["type"] == BAN},
+                        {a["champ"] for a in own if a["type"] == PICK}))
+    return out
+
+
+def most(counter, n=TOP):
+    return [{"champion": c, "n": k} for c, k in sorted(counter.items(), key=lambda x: (-x[1], x[0]))[:n]]
+
+
+def draft_shift(drafts):
+    """The champions whose ban-or-pick rate rises and falls most from game 1 to games 3+, with game counts."""
+    early = [bans | picks for number, bans, picks in drafts if number == 1]
+    late = [bans | picks for number, bans, picks in drafts if number >= 3]
+    doc = {"g1_games": len(early), "g3_games": len(late), "rises": [], "falls": []}
+    if not early or not late:
+        return doc
+    n1 = collections.Counter(c for chosen in early for c in chosen)
+    n3 = collections.Counter(c for chosen in late for c in chosen)
+    change = {c: n3[c] / len(late) - n1[c] / len(early) for c in n1.keys() | n3.keys()}
+    rises = sorted((c for c in change if change[c] > 0), key=lambda c: (-change[c], c))
+    falls = sorted((c for c in change if change[c] < 0), key=lambda c: (change[c], c))
+    doc["rises"] = [{"champion": c, "g1": n1[c], "g3": n3[c]} for c in rises[:SHIFT_TOP]]
+    doc["falls"] = [{"champion": c, "g1": n1[c], "g3": n3[c]} for c in falls[:SHIFT_TOP]]
+    return doc
+
+
+def tendencies(drafts):
+    """What the team bans and picks most (in how many of its games), and how its draft shifts in games 3+."""
+    bans = collections.Counter(c for _, chosen, _ in drafts for c in chosen)
+    picks = collections.Counter(c for _, _, chosen in drafts for c in chosen)
+    return {"games": len(drafts), "bans": most(bans), "picks": most(picks), "shift": draft_shift(drafts)}
+
+
+def team_doc(history, games, team_id, league, eligible):
+    t = games[-1].t
+    players, last = latest_players(games, team_id, eligible)
     habits = history.team(team_id, t)
     return {"id": team_id, "name": last.team_name(team_id), "league": league,
             "players": [player_doc(history, pid, name, t) for pid, name in players],
             "history": {k: rounded(v) for k, v in habits.items()},
-            "banned_30d": banned_recently(history, team_id, t).tolist()}
+            "banned_30d": banned_recently(history, team_id, t).tolist(),
+            "tendencies": tendencies(team_drafts(games, team_id, history.index, TEST_START))}
 
 
 def teams_doc(games, history):
     t, patch = games[-1].t, games[-1].patch
     meta = history.meta(patch)
+    eligible = eligible_players(games)
     return {"as_of": day_to_iso(t), "patch": patch, "patch_games": int(history.patch_games[patch]),
             "champions": history.champs, "meta": {k: rounded(v, 4) for k, v in meta.items()},
-            "teams": [team_doc(history, games, tid, lg, t) for tid, lg in sorted(league_teams(games).items())]}
+            "teams": [team_doc(history, games, tid, lg, eligible) for tid, lg in sorted(league_teams(games).items())]}
 
 
 def series_games(games):
@@ -144,8 +218,8 @@ class Reasons:
         state = self.players[best["player_id"]]
         if state.counts[c] == 0:
             return None
-        return {"name": best["player_name"].strip(), "games": int(state.counts[c]), "days": round(float(state.last[c])),
-                "recent": round(float(state.recent[c]), 2)}
+        return {"name": best["player_name"].strip(), "games": int(state.counts[c]),
+                "last_on": day_to_iso(self.game.t - state.last[c])[:10], "recent": round(float(state.recent[c]), 2)}
 
     def patch(self, c):
         if self.pres[c] == 0:
@@ -283,15 +357,22 @@ def parity_doc(states, model, sim):
 
 
 def first_states(games, champs, start, n=PARITY_STATES):
-    """The first n action states of games starting at or after start, with history built online."""
+    """n action states of games starting at or after start, with history built online: the first state at each
+    of the 20 action positions, filled up with the earliest other states."""
     _, history = build_rows(games, champs, np.inf, start)
     states = []
     for game in (g for g in games if g.t >= start):
         states.extend(action_states(history, game))
         history.update(game)
-        if len(states) >= n:
+        if len(states) >= n and len({s.k for s in states}) == ACTIONS:
             break
-    return states[:n]
+    first = {}
+    for i, state in enumerate(states):
+        first.setdefault(state.k, i)
+    chosen = set(first.values())
+    rest = [i for i in range(len(states)) if i not in chosen]
+    chosen.update(rest[:max(0, n - len(chosen))])
+    return [states[i] for i in sorted(chosen)]
 
 
 def main(out_dir=WEB_DATA):

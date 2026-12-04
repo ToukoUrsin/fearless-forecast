@@ -18,9 +18,20 @@ SPLITS = {"train": "2025-04-01 to 2025-07-31", "validation": "2025-08-01 to 2025
 
 
 def git_commit():
+    """The commit measured. Remote CI machines get a copy without .git, so scripts/stamp.sh writes .commit first."""
     def git(*args):
-        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    return git("rev-parse", "HEAD"), git("status", "--porcelain") == ""
+        try:
+            return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        except OSError:
+            return ""
+    commit = git("rev-parse", "HEAD")
+    if commit:
+        return commit, git("status", "--porcelain") == ""
+    stamp = ROOT / ".commit"
+    if stamp.exists():
+        sha, _, state = stamp.read_text().strip().partition(" ")
+        return sha, state == "clean"
+    return "", False
 
 
 def best_naive(baselines):
@@ -73,6 +84,7 @@ def numbers(games, rows, model, settings):
         "cloud9_opponents": slice_report([test[i] for i in opponents], [counts[i] for i in opponents]),
         "candidate_recall": {"train+validation": recall([r for r in rows if split_of(r.t) != "test"]),
                              "test": recall(test)},
+        "shortlist_recall": recall(test),
         "settings": {**settings, "shortlist": SHORTLIST, "splits": SPLITS,
                      "half_life_days": {"player": PLAYER_HALF_LIFE, "team": TEAM_HALF_LIFE},
                      "ties": "a tied champion counts as a fractional hit (random tie-break)"},

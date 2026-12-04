@@ -14,7 +14,7 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 ## 2. Turning the prototype into a pipeline (Junie)
 
-Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures.
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (54 tests by task 5).
 
 Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
@@ -32,7 +32,18 @@ It found one more data bug on its own: GRID's side label often disagrees with th
 
 Task 3 added a "why" line under every forecast and moved the live result to the top on phones.
 
-## 4. Checks that kept it honest (both)
+Task 4 was a polish pass from a design review of the live screenshots: neutral champion chips, a calmer burn strip, a tighter board and a headline figure on Proof.
+
+## 4. Judges, then task 5 (Junie)
+
+Two fresh reviewers then judged the live app and the video, one as a LoL head coach and one as a JetBrains architect. Both scored it 5 to 6 of 10. What they found became task 5:
+- Plan only forecast the first bans. It is now a live draft board: enter the 20 bans and picks as they happen and the browser re-ranks the next one each time.
+- "Running dry" was measured on calendar recency, so stale teams looked empty. It now uses each player's own last 20 games, and the definition is on screen.
+- Pressing Enter on a burned champion un-burned it. Burns now only add, and switching opponent clears the board.
+- The brief's two coaching questions now have their own panel: what the opponent bans and picks most, and what rises or falls in games 3+.
+- Plan's state moved into the URL, Replay slowed down so the forecast can be read before the answer lands, and test accounts were dropped from the rosters.
+
+## 5. Checks that kept it honest (both)
 
 - Every test and rebuild runs on a clean remote machine through one script (`scripts/ci.sh`), which clones the public GRID starter data. The same script reproduces numbers.json.
 - The app shows only numbers read from numbers.json. README numbers are checked against it by a test.
@@ -40,6 +51,6 @@ Task 3 added a "why" line under every forecast and moved the live result to the 
 
 ## Tools
 
-- Junie CLI 26.11.4, headless, with Claude Opus 5.5 as the model. Anonymous statistics were off.
+- Junie CLI 26.11.4, headless, with Claude Opus 5.5 as the model. Anonymous statistics were off. Session output of each task: [docs/junie-logs/](docs/junie-logs/).
 - Claude Code with Claude Opus 5.5.
 - LightGBM, numpy, zstandard. nginx on Fly.io.

@@ -62,6 +62,7 @@ function headline(row) {
 function render() {
   const slices = numbers[scope];
   const all = numbers.test.all;
+  const shortlist = numbers.settings.shortlist;
   const head = heading();
   head.classList.add("has-tally");
   head.append(headline(slices.all),
@@ -74,8 +75,8 @@ function render() {
     legend(),
     chart(slices),
     el("div", { class: "prose" },
-      el("p", { text: `What it predicts: before every ban and pick of a Fearless draft, the forecast ranks every champion still available to the acting team, after the champions burned in earlier games of the series and those already banned or picked in this game. A call counts when the real champion is in its top 5.` }),
-      el("p", { text: `How it was tested: the model learned from 2025 drafts only (settings chosen by training on ${numbers.settings.splits.train} and checking on ${numbers.settings.splits.validation}, then retrained on both). It was then scored once on every 2026 LEC and LCS draft action, ${all.n.toLocaleString("en-GB")} of them in ${numbers.data.forecast_games.test} games, none seen in training. Each forecast uses only games played before that draft.` }),
+      el("p", { text: `What it predicts: before every ban and pick of a Fearless draft, the forecast ranks a ${shortlist}-champion shortlist of what is still available to the acting team, after the champions burned in earlier games of the series and those already banned or picked in this game. A call counts when the real champion is in its top 5. On the 2026 drafts the real choice was on the ${shortlist}-champion shortlist ${numbers.shortlist_recall.toFixed(1)}% of the time.` }),
+      el("p", { text: `How it was tested: the model learned from 2025 drafts only (settings chosen by training on ${numbers.settings.splits.train} and checking on ${numbers.settings.splits.validation}, then retrained on both). It was then scored once on every 2026 draft action in LEC and LCS, including LCS Promotion: ${all.n.toLocaleString("en-GB")} of them in ${numbers.data.forecast_games.test} games, none seen in training. Each forecast uses only games played before that draft.` }),
       el("p", { text: `What it is compared with: simple rankings a coach could make by hand: ${Object.values(BASELINES).join("; ")}. The outlined bar is whichever of these scored best on that row, chosen after the fact, which flatters the baseline.` })),
     el("p", { class: "source" }, el("a", { href: REPO, rel: "noopener" }, "How it works / source", icon("out"))));
 }

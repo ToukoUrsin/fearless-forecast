@@ -21,9 +21,9 @@ Raise from the gate-board challenger (kept discipline): rows rerank IN PLACE. Wh
 
 ## Screens (one thing per screen)
 1. Replay ("The draft, called") — first screen, moves on load.
-2. Plan ("Before game N") — what-if: burn champions, see decks and the opponent's first-phase bans/picks.
+2. Plan ("Game N draft") — live draft board for the next game: scratch burned champions, enter the 20 actions in order with the top 5 before each, see each opponent player's comfort picks and the opponent's tendencies.
 3. Proof ("How often it calls it") — the measured chart from numbers.json.
-Nav: three plain words in the masthead (Replay · Plan · Proof), hash routes (#replay, #plan, #proof). Masthead: product name in Newsreader 800, a one-line strap underneath. Footer line: "Built by Touko Ursin with AI agents (Claude). Data: GRID esports data (Cloud9 x JetBrains hackathon), non-commercial."
+Nav: three plain words in the masthead (Replay · Plan · Proof), hash routes (#replay?series=&game=, #plan?team=&side=&burn=&draft=, #proof). Masthead: product name in Newsreader 800, a one-line strap underneath. Footer line: "Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Not endorsed by Riot Games."
 
 ## Motion
 One authored moment: on the Replay, each real champion "lands" on the board (tile drops 8px + fades in 220 ms), and the runner list reranks in place. Reduced motion: no slide, instant swap.

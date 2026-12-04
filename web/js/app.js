@@ -1,4 +1,7 @@
-// Hash router: #replay (default), #plan, #proof. Each screen's module loads the first time it is shown.
+// Hash router: #replay (default), #plan, #proof, each optionally with ?state (see hash.js). Each screen's module
+// loads the first time it is shown; a hash change within a screen goes to its hashChanged.
+
+import { parseHash } from "./hash.js";
 
 const SCREENS = {
   replay: () => import("./replay.js"),
@@ -11,13 +14,16 @@ let current = null;
 const modules = {};
 
 function routeName() {
-  const name = location.hash.replace(/^#/, "");
-  return SCREENS[name] ? name : "replay";
+  const { route } = parseHash(location.hash);
+  return SCREENS[route] ? route : "replay";
 }
 
 async function show() {
   const name = routeName();
-  if (name === current) return;
+  if (name === current) {
+    if (modules[name] && modules[name].hashChanged) await modules[name].hashChanged();
+    return;
+  }
   const moving = current !== null;
   if (current && modules[current] && modules[current].pause) modules[current].pause();
   current = name;
@@ -33,6 +39,7 @@ async function show() {
   if (current !== name) return;
   await modules[name].mount(section);
   if (moving && current === name) {
+    window.scrollTo(0, 0);
     const heading = section.querySelector("h2");
     if (heading) heading.focus({ preventScroll: true });
   }

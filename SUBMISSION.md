@@ -8,18 +8,18 @@ Fearless Forecast
 ## Elevator pitch
 Ranks what the opponent bans or picks next in a Fearless series: 54.7% top 5 vs 45.5% for the best simple ranking.
 
-## Description (1697 characters)
+## Description (1781 characters)
 
 Fearless Forecast ranks what the opponent will ban or pick next in a Fearless series, after every champion burned in earlier games. On all 9,032 bans and picks of 2026 LEC and LCS drafts, none seen in training, the real choice was in its top 5 54.7% of the time. The best simple ranking we could build scored 45.5%. Live: https://hk-cloud9.fly.dev
 
 It is for Cloud9 Kia's coaches preparing a series:
-- Replay plays a real Cloud9 Kia series action by action. Before each opponent ban or pick it shows the five most likely champions with a one-line reason ("Loki played it 8 times, last 6 days ago"), then marks the real one as called or missed. A running tally counts the calls.
-- Plan answers "what can they still play in game 3?". Scratch the burned champions and see each opponent player's remaining pool, who is running dry, and their likely first bans.
+- Replay plays a real Cloud9 Kia series action by action. Before each opponent ban or pick it shows the five most likely champions with a one-line reason ("Banned against Cloud9 Kia 6 times in 30 days"), then marks the real one as called or missed. A running tally counts the calls.
+- Plan is a live draft board for the next game. Scratch the burned champions, enter bans and picks as they happen, and get the top 5 before each one. It shows each opponent player's comfort picks, who is running dry, and how the opponent's draft shifts in games 3+.
 - Proof shows the measurement by game number, for all teams and for Cloud9 Kia's opponents only (51.2% vs 40.4%).
 
 How it works: a LightGBM ranking model over 25 features replayed game by game from the GRID data: each player's recent champion pool, team ban and pick habits, patch meta across leagues, and the Fearless burn list. It was trained on 2025, tuned on late 2025 and tested once on 2026. The trees run in the browser.
 
-JetBrains tools: Junie, JetBrains' coding agent, wrote the pipeline, 38 tests, the web app and the browser model from four task briefs in the repo. It also found a data leak in my prototype (a feature built from future games) and fixed it.
+JetBrains tools: Junie, JetBrains' coding agent, wrote the pipeline, 54 tests, the web app and the browser model from five task briefs in the repo, with its session logs. It also found a data leak in my prototype (a feature built from future games) and fixed it.
 
 Every number comes from one numbers.json that one script rebuilds from the public GRID data.
 
@@ -38,10 +38,10 @@ https://github.com/ToukoUrsin/fearless-forecast (MIT)
 https://hk-cloud9.fly.dev
 
 ## Testing instructions
-Open the link; no login. Replay starts on its own (space pauses, arrow keys step). Plan: choose an opponent, type a champion and press Enter to scratch it, or press "Load games 1-2 of a real series". Proof shows the measurement. To rebuild every number: `sh scripts/ci.sh` in the repo.
+Open the link; no login. Replay starts on its own (space pauses, arrow keys step). Plan: choose an opponent, press "Load games 1-2 of a real series" (or type champions and press Enter to scratch them), then enter the draft one ban or pick at a time by typing or tapping a forecast; the link in the address bar restores the board. Proof shows the measurement. To rebuild every number: `sh scripts/ci.sh` in the repo.
 
 ## How the project meets the technology requirement
-Junie, JetBrains' AI coding agent, built most of the project. It ran headless through the Junie CLI with Claude Opus 5.5 as its model, from four task briefs (docs/junie-tasks.md) and project rules (.junie/AGENTS.md). It wrote the Python pipeline (data, features, training, backtest, export), the 38 tests, the static web app with its three screens, and the in-browser LightGBM evaluator with a parity test against Python. It found and fixed a future-data leak in the prototype and a tie-scoring bug, and ran the full test suite on a clean remote machine after every task. Claude Code wrote the research prototype, reviewed each Junie result and deployed it.
+Junie, JetBrains' AI coding agent, built most of the project. It ran headless through the Junie CLI with Claude Opus 5.5 as its model, from five task briefs (docs/junie-tasks.md, session logs in docs/junie-logs/) and project rules (.junie/AGENTS.md). It wrote the Python pipeline (data, features, training, backtest, export), the 54 tests, the static web app with its three screens and the live draft board, and the in-browser LightGBM evaluator with a parity test against Python. It found and fixed a future-data leak in the prototype and a tie-scoring bug, and ran the full test suite on a clean remote machine after every task. Claude Code wrote the research prototype, reviewed each Junie result and deployed it.
 
 ## JetBrains tools
 Junie (AI coding agent). Junie use: Yes, extensively.

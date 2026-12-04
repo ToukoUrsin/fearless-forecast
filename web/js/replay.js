@@ -2,22 +2,52 @@
 
 import { CLOUD9, loadIndex, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
+import { parseHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
-import { LOAD_FAILED, el, formatDate, icon, notice, ordinal, runnerItems, runnerRow, tile } from "./ui.js";
+import {
+  LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, el, formatDate, icon, notice, ordinal, runnerItems, runnerRow, tile,
+} from "./ui.js";
 
-const HALF_STEP_MS = 550;
+// At 1x each action takes 2.4 s: the forecast shows for 1.6 s, then the real champion lands and stays 0.8 s.
+const FORECAST_MS = 1600;
+const LANDED_MS = 800;
+const SPEEDS = [1, 2];
 const TOP = 5;
-const SIDES = { blue: "Blue side", red: "Red side" };
+const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
 
 let root = null;
 let view = null;
 let timer = null;
-const s = { choices: [], series: null, game: null, gameIndex: 0, pos: 0, playing: false };
+const s = { choices: [], series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1 };
 
 export async function mount(section) {
   root = section;
-  if (view) return;
+  if (view) {
+    await hashChanged();
+    return;
+  }
   await start();
+}
+
+// Back, forward or an edited link: open the series and game the URL names, if it differs from the one shown.
+export async function hashChanged() {
+  if (!view || !s.series) return;
+  const wanted = replayFromHash(parseHash(location.hash).raw);
+  const known = s.choices.some((c) => c.series_id === wanted.series);
+  if (!known || (wanted.series === s.series.series_id && (wanted.game === null || wanted.game === s.game.number))) {
+    writeHash();
+    return;
+  }
+  try {
+    await openSeries(wanted.series, wanted.game);
+  } catch {
+    showError(() => pickSeries(wanted.series));
+  }
+}
+
+function writeHash() {
+  if (parseHash(location.hash).route !== "replay" && location.hash) return;
+  history.replaceState(history.state, "", replayHash({ series: s.series.series_id, game: s.game.number }));
 }
 
 export function pause() {
@@ -44,8 +74,13 @@ async function start() {
       root.replaceChildren(heading(), el("p", { class: "empty", text: "No series to replay yet: the data export has no 2026 drafts." }));
       return;
     }
+    const wanted = replayFromHash(parseHash(location.hash).raw);
+    if (s.choices.some((c) => c.series_id === wanted.series)) {
+      await openSeries(wanted.series, wanted.game);
+      return;
+    }
     const first = s.choices.find((c) => c.games >= 3) || s.choices[0];
-    await openSeries(first.series_id, true);
+    await openSeries(first.series_id, first.games >= 3 ? 3 : 1);
   } catch {
     showError(start);
   }
@@ -53,7 +88,7 @@ async function start() {
 
 async function pickSeries(id) {
   try {
-    await openSeries(id, false);
+    await openSeries(id, 1);
   } catch {
     showError(() => pickSeries(id));
   }
@@ -65,13 +100,14 @@ function showError(retry) {
   root.replaceChildren(heading(), notice(LOAD_FAILED, retry));
 }
 
-async function openSeries(id, showcase) {
+// number: the game to open (1-based); a game the series does not have opens game 1.
+async function openSeries(id, number) {
   stop();
   const series = await loadSeries(id);
   s.series = series;
   if (!view) buildView();
   view.picker.value = id;
-  openGame(showcase && series.games.length >= 3 ? 2 : 0);
+  openGame(Math.max(0, series.games.findIndex((g) => g.number === number)));
 }
 
 function heading() {
@@ -89,6 +125,8 @@ function buildView() {
     back: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step back", onclick: () => step(-1) }, icon("back")),
     play: el("button", { class: "btn btn-primary btn-play", type: "button", onclick: togglePlay }),
     fwd: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step forward", onclick: () => step(1) }, icon("forward")),
+    speeds: el("div", { class: "pills speed", role: "group", "aria-label": "Speed" },
+      SPEEDS.map((x) => el("button", { class: "pill", type: "button", "data-speed": x, onclick: () => setSpeed(x) }, `${x}x`))),
     scratched: el("section", { class: "scratched", "aria-label": "Scratched champions" }),
     stripHead: el("p", { class: "col-head" }),
     stripToggle: el("button", { class: "btn btn-quiet strip-toggle", type: "button", "aria-controls": "replay-strip", onclick: toggleStrip }),
@@ -96,6 +134,7 @@ function buildView() {
     board: el("div", { class: "board", "aria-label": "Draft board" }),
     head: el("h3", { class: "form-head" }),
     sub: el("p", { class: "form-sub" }),
+    own: el("p", { class: "form-note", text: OWN_TURN }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
     verdict: el("p", { class: "verdict" }),
     called: el("strong", { class: "tally-n" }),
@@ -111,12 +150,13 @@ function buildView() {
     el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
   view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
   renderStripToggle(false);
+  renderSpeed();
   root.replaceChildren(el("div", { class: "replay-layout" }, head,
     el("div", { class: "controls" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs),
-      el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd)),
-    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.list, view.verdict, view.next),
+      el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds)),
+    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.list, view.verdict, view.next),
     view.scratched,
     view.board));
 }
@@ -126,6 +166,7 @@ function openGame(index) {
   s.gameIndex = index;
   s.game = s.series.games[index];
   s.pos = 0;
+  writeHash();
   renderTabs();
   renderMeta();
   renderScratched();
@@ -172,22 +213,18 @@ function renderStripToggle(open) {
 
 function renderBoard() {
   view.slots.clear();
-  view.board.replaceChildren(...Object.keys(SIDES).map(sideColumn));
+  view.board.replaceChildren(...Object.keys(SIDE_NAMES).map(sideColumn));
 }
 
 function sideColumn(side) {
   const team = s.game[side];
-  const name = team ? team.name.trim() : "Unknown team";
   const slots = { ban: [], pick: [] };
-  s.game.actions.forEach((a, i) => { if (a.side === side) slots[a.type].push(i); });
-  return el("section", { class: `side side-${side}`, "aria-label": `${SIDES[side]}: ${name}` },
-    el("header", { class: "side-head" }, el("span", { class: "side-name", text: SIDES[side] }), el("span", { class: "side-team", text: name })),
-    el("p", { class: "col-head", text: "Bans" }), el("ol", { class: "slots bans" }, slots.ban.map(slot)),
-    el("p", { class: "col-head", text: "Picks" }), el("ol", { class: "slots picks" }, slots.pick.map(slot)));
+  s.game.actions.forEach((a, i) => { if (a.side === side) slots[a.type].push(slot(i)); });
+  return boardSide(side, team ? team.name.trim() : "Unknown team", slots);
 }
 
 function slot(index) {
-  const li = el("li", { class: "slot" }, el("span", { class: "slot-no", text: index + 1 }), el("span", { class: "slot-champ" }));
+  const li = boardSlot(index);
   view.slots.set(index, li);
   return li;
 }
@@ -233,14 +270,15 @@ function teamName(teamId) {
 
 function renderForecast(action, index, marked) {
   view.head.textContent = `Next: ${teamName(action.team_id)} ${action.type}`;
-  view.sub.textContent = `Action ${index + 1} of ${s.game.actions.length} · ${SIDES[action.side] || "side unknown"}`;
+  view.sub.textContent = `Action ${index + 1} of ${s.game.actions.length} · ${SIDE_NAMES[action.side] || "side unknown"}`;
+  view.own.hidden = !isCloud9(action.team_id);
   view.next.replaceChildren();
   if (!action.forecast) {
     rerank(view.list, [], runnerRow);
     setVerdict("none", null, `No forecast: ${action.champion} was already off the board.`);
     return;
   }
-  const items = runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why) })));
+  const items = runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why, s.game.started_at) })));
   if (marked) items.forEach((item) => { item.called = item.champion === action.champion; });
   rerank(view.list, items, runnerRow);
   const rank = ordinal(action.forecast.rank);
@@ -258,6 +296,7 @@ function renderDone() {
   const n = s.game.actions.length;
   view.head.textContent = n ? "Draft complete" : "No draft recorded";
   view.sub.textContent = n ? `${n} actions in game ${s.game.number}` : "This game has no ban or pick events in the data.";
+  view.own.hidden = true;
   rerank(view.list, [], runnerRow);
   setVerdict("none", null, "");
   const following = s.series.games[s.gameIndex + 1];
@@ -268,7 +307,12 @@ function renderDone() {
 
 function opponent() {
   if (!s.series.cloud9) return null;
-  return s.series.teams.find((t) => t.name !== CLOUD9) || null;
+  return s.series.teams.find((t) => t.name.trim() !== CLOUD9) || null;
+}
+
+function isCloud9(teamId) {
+  const team = s.series.teams.find((t) => t.id === teamId);
+  return Boolean(team && team.name.trim() === CLOUD9);
 }
 
 // The scoreboard next to the title: called / counted so far. A figure that changes ticks; the called figure
@@ -326,8 +370,21 @@ function stop() {
   updateTransport();
 }
 
+// An even position shows the forecast before the lock; an odd one shows the real champion landed.
 function schedule() {
-  timer = setTimeout(tick, HALF_STEP_MS);
+  timer = setTimeout(tick, (s.pos % 2 === 0 ? FORECAST_MS : LANDED_MS) / s.speed);
+}
+
+function setSpeed(speed) {
+  s.speed = speed;
+  renderSpeed();
+  if (!s.playing) return;
+  clearTimeout(timer);
+  schedule();
+}
+
+function renderSpeed() {
+  for (const b of view.speeds.children) b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === s.speed));
 }
 
 function tick() {

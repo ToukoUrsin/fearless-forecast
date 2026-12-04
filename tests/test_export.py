@@ -3,8 +3,9 @@ import json
 
 import numpy as np
 
-from ff.export import burned_before, draft_sides, model_doc, teams_doc, write_series
-from ff.features import FEATURES, SHORTLIST, build_rows
+from ff.export import (COMFORT_WINDOW, burned_before, comfort_counts, draft_shift, draft_sides, model_doc, teams_doc,
+                       write_series)
+from ff.features import FEATURES, SHORTLIST, History, build_rows
 
 
 def walk(node, x):
@@ -40,6 +41,49 @@ def test_teams_json_snapshots_league_teams(mini_games, mini_champs):
     assert set(c9["history"]) == {"bans", "picks", "banned_against"}
 
 
+def test_teams_json_drops_test_accounts_and_players_with_under_three_2026_games(mini_games, mini_champs):
+    renamed = [dataclasses.replace(g, roster=[{**r, "player_name": "C9TEST2"} if r["player_id"] == "a2" else r
+                                              for r in g.roster]) for g in mini_games]
+    _, history = build_rows(renamed, mini_champs)
+    teams = {t["name"]: t for t in teams_doc(renamed, history)["teams"]}
+    assert [p["id"] for p in teams["Cloud9 Kia"]["players"]] == ["a1", "a3", "a4", "a5"]
+    assert teams["Team C"]["players"] == []
+    assert len(teams["Team B"]["players"]) == 5
+
+
+def test_pool_depth_counts_the_players_own_last_20_games(mini_games, mini_champs):
+    _, history = build_rows(mini_games, mini_champs)
+    a1 = next(t for t in teams_doc(mini_games, history)["teams"] if t["name"] == "Cloud9 Kia")["players"][0]
+    played = {mini_champs[c]: n for c, n in enumerate(a1["last20"]) if n}
+    assert played == {"Ahri": 2, "Udyr": 1, "Fiora": 1} and a1["last20_games"] == 4
+
+
+def test_pool_depth_ignores_games_before_the_last_20_however_recent():
+    history = History(["A", "B", "C"])
+    history.plays["p"] = [(day, 0) for day in range(5)] + [(5 + day, 1 if day < 12 else 2) for day in range(20)]
+    counts, games = comfort_counts(history, "p")
+    assert counts.tolist() == [0, 12, 8] and games == COMFORT_WINDOW
+    assert comfort_counts(history, "nobody")[0].tolist() == [0, 0, 0]
+
+
+def test_tendencies_count_bans_and_picks_in_the_teams_2026_games(mini_games, mini_champs):
+    _, history = build_rows(mini_games, mini_champs)
+    team_b = next(t for t in teams_doc(mini_games, history)["teams"] if t["name"] == "Team B")["tendencies"]
+    assert team_b["games"] == 5
+    assert team_b["bans"][0] == {"champion": "Poppy", "n": 3} and len(team_b["bans"]) == 5
+    assert [p["n"] for p in team_b["picks"]] == [2] * 5 and team_b["picks"][0]["champion"] == "Annie"
+    assert team_b["shift"] == {"g1_games": 4, "g3_games": 0, "rises": [], "falls": []}
+
+
+def test_draft_shift_compares_game_1_with_games_3_and_later():
+    drafts = [(1, {"Azir"}, {"Braum"}), (1, {"Azir"}, {"Corki"}), (2, {"Xayah"}, set()),
+              (3, {"Diana"}, {"Braum"}), (4, set(), {"Diana"})]
+    shift = draft_shift(drafts)
+    assert shift["g1_games"] == 2 and shift["g3_games"] == 2
+    assert shift["rises"] == [{"champion": "Diana", "g1": 0, "g3": 2}]
+    assert shift["falls"] == [{"champion": "Azir", "g1": 2, "g3": 0}, {"champion": "Corki", "g1": 1, "g3": 0}]
+
+
 def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tiny_model, tmp_path):
     write_series(mini_games, mini_champs, tiny_model, tmp_path)
     index = json.loads((tmp_path / "series_index.json").read_text())
@@ -56,6 +100,18 @@ def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tin
     assert len(probs) == 5 and probs == sorted(probs, reverse=True) and sum(probs) <= 1.003
     assert not {c["champion"] for c in first["forecast"]["top5"]} & set(game2["burned_before"])
     assert all(1 <= a["forecast"]["rank"] <= len(mini_champs) for a in game2["actions"])
+
+
+def test_why_facts_give_the_date_a_player_last_played_it(mini_games, mini_champs, tiny_model, tmp_path):
+    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    facts = []
+    for path in (tmp_path / "series").glob("*.json"):
+        for game in json.loads(path.read_text())["games"]:
+            facts += [(game["started_at"], r["why"][key]) for a in game["actions"] if a["forecast"]
+                      for r in a["forecast"]["top5"] for key in ("player", "opp_player") if key in r["why"]]
+    assert facts
+    for started, fact in facts:
+        assert "days" not in fact and len(fact["last_on"]) == 10 and fact["last_on"] < started[:10]
 
 
 def test_board_sides_follow_the_draft_order_not_the_roster_label(mini_games):
