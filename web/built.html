@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: ten task briefs, what Junie reported back, and the tests after each.">
+  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: eleven task briefs, what Junie reported back, and the tests after each.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,7 +30,7 @@
     <section class="screen" aria-labelledby="built-title">
       <header class="screen-head">
         <h1 id="built-title" class="built-title">How it was built</h1>
-        <p class="screen-meta">Ten tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
+        <p class="screen-meta">Eleven tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
       </header>
 
       <ol class="runs">
@@ -174,10 +174,24 @@
           <p class="run-tests"><span class="run-n">118</span><span class="run-unit">tests</span>
             <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-10.log" rel="noopener">task-10.log</a></p>
         </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 11</span>
+            <h2 class="run-title">Seven bugs from the fifth review</h2>
+          </header>
+          <p class="run-brief">Next-game number, no marks on Cloud9 Kia's own actions, Enter takes the first hit, ask before clearing, Replay links.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>The game number is now set to the next game outright, so it no longer slides back to game 3 after a loaded series.</li>
+            <li>Cloud9 Kia's own bans and picks get no check, cross or "Missed" line, and its status line just says e.g. "Cloud9 Kia banned Olaf."</li>
+            <li>The URL updates on every step, and a copied link reopens the same series, game and step.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">124</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-11.log" rel="noopener">task-11.log</a></p>
+        </li>
       </ol>
 
       <p class="built-intro">Each task ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model: Junie read the spec and design notes, wrote the code, ran the full test suite on a clean remote machine and reported back. Claude Code reviewed every result before committing it, and deployed the app. Read
-        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the ten briefs</a>,
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the eleven briefs</a>,
         <a href="https://github.com/ToukoUrsin/fearless-forecast/tree/main/docs/junie-logs" rel="noopener">Junie's session logs</a> and
         <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md" rel="noopener">AI_SHOWCASE.md</a> on GitHub.</p>
     </section>

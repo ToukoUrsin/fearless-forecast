@@ -32,9 +32,10 @@ export function icon(name) {
   return t.content.firstChild;
 }
 
-export function tile(name, { scratched = false, tag = "span", ...attrs } = {}) {
+// A champion name; scratched greys it out, read aloud with label (default "scratched").
+export function tile(name, { scratched = false, label = "scratched", tag = "span", ...attrs } = {}) {
   const node = el(tag, { class: scratched ? "tile is-scratched" : "tile", ...attrs }, name);
-  if (scratched) node.append(el("span", { class: "visually-hidden", text: " (scratched)" }));
+  if (scratched) node.append(el("span", { class: "visually-hidden", text: ` (${label})` }));
   return node;
 }
 

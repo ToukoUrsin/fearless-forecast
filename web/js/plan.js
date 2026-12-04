@@ -15,14 +15,14 @@ import { rerank } from "./flip.js";
 import { GAMES, parseHash, planFromHash, planHash } from "./hash.js";
 import { prepare, rank, snapshotSim, whyFacts, whyLine } from "./model.js";
 import { comfortOf } from "./pool.js";
-import { burnEnter, canonical, draftEnter, searchHits, unknownNote } from "./search.js";
+import { PICKS_PER_GAME, impliedGame as impliedBy, nextGame, replaceQuestion } from "./rules.js";
+import { burnEnter, canonical, draftEnter, keepQuery, searchHits, takenLabel, unknownNote } from "./search.js";
 import {
   LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, cleanName, el, forecastFold, formatDate, icon, notice, runnerItems,
   runnerRow, setFolded, tile,
 } from "./ui.js";
 
 const SEARCH_LIMIT = 24;
-const PICKS_PER_GAME = 10;
 const MAX_GAME = GAMES;
 const SMALL_COLUMN = 10;
 const LEAGUES = [["LCS", "LCS 2026"], ["LEC", "LEC 2026"]];
@@ -31,7 +31,6 @@ const SHIFT_COLUMNS = [["g1", "Game 1s"], ["g3", "Game 3"], ["g45", "Games 4-5"]
 const OWN_BANS = `What ${CLOUD9} usually bans here (forecast)`;
 const SNAPSHOT_FAILED = "The form as of game 3 of this series did not load. Check your connection and try again.";
 const NO_SNAPSHOT = "No saved form for the series in this link: the board uses the latest form.";
-const SWITCH_SIDE = "Switch sides? This clears the board.";
 
 let root = null;
 let view = null;
@@ -296,7 +295,12 @@ function buildView(options) {
   view.team.value = s.team.id;
 }
 
+// A new opponent clears the scratch list and the board, after asking if either has entries.
 function chooseTeam(id) {
+  if (!confirmed("team")) {
+    view.team.value = s.team.id;
+    return;
+  }
   s.team = s.teams.teams.find((t) => t.id === id);
   s.vs = s.series = "";
   s.snapshot = s.game = s.moving = null;
@@ -309,13 +313,16 @@ function chooseTeam(id) {
 
 // Switching sides mid-draft changes who acted at each action, so the board clears, after asking.
 function chooseSide(side) {
-  if (side === s.side) return;
-  if (s.draft.length) {
-    if (!window.confirm(SWITCH_SIDE)) return;
-    clearBoard();
-  }
+  if (side === s.side || !confirmed("side")) return;
+  clearBoard();
   s.side = side;
   update(true);
+}
+
+// Whether a change (rules.js replaceQuestion) may go ahead: nothing it would wipe, or the coach said yes.
+function confirmed(change) {
+  const question = replaceQuestion(change, s.scratched.size, s.draft.length);
+  return !question || window.confirm(question);
 }
 
 function chooseGame(game) {
@@ -357,8 +364,7 @@ function clearScratched() {
   update(true);
 }
 
-// Enter in the scratch box only adds: an exact name or alias, else the only match; with several matches the list
-// stays, with none the box says so.
+// Enter in the scratch box only adds, the first match; with none the box says so.
 function burnKey(e) {
   if (e.key !== "Enter") return;
   e.preventDefault();
@@ -373,8 +379,8 @@ function burnKey(e) {
   }
 }
 
-// Enter in the draft box puts the champion on the board, by the same rule as the scratch box; otherwise the box says
-// why not (no such champion, or the first match is scratched or on the board).
+// Enter in the draft box puts the first match on the board, as the scratch box does; otherwise the box says why
+// not (no such champion, or the first match is scratched or on the board).
 function draftKey(e) {
   if (e.key !== "Enter") return;
   e.preventDefault();
@@ -416,11 +422,13 @@ function resetGame() {
   update(true);
 }
 
-// After a full draft: this game's 10 picks join the scratched list and the board clears for the next game.
+// After a full draft: this game's 10 picks join the scratched list and the board clears for the next game, whose
+// number is set outright (the header, the Game select, the scratch label and the URL all follow it).
 function startNextGame() {
-  s.draft.forEach((name, k) => { if (ORDER[k].type === "pick") s.scratched.add(name); });
+  const next = nextGame(s.scratched, s.draft, gameNumber());
+  s.scratched = new Set(next.scratched);
+  s.game = next.game;
   clearBoard();
-  s.game = null;
   s.source = "";
   update(true);
   view.title.focus({ preventScroll: true });
@@ -434,11 +442,9 @@ function takenReason(name) {
   return `${ORDER[k].type === "ban" ? "banned" : "picked"} in this game`;
 }
 
-// The game the scratch list implies: each finished game burns its 10 picks, so 20-29 scratched means game 3.
-// A loaded series' snapshot names its game.
+// The game the scratch list (or a loaded series' snapshot) implies.
 function impliedGame() {
-  if (s.snapshot && s.snapshot.game) return s.snapshot.game;
-  return Math.min(MAX_GAME, 1 + Math.floor(s.scratched.size / PICKS_PER_GAME));
+  return impliedBy(s.scratched.size, s.snapshot && s.snapshot.game);
 }
 
 // The game being drafted: the coach's choice, else the implied one. The forecast reads it.
@@ -446,7 +452,10 @@ function gameNumber() {
   return s.game || impliedGame();
 }
 
+// push: the board or the scratch list changed (an entry), so the URL gets a history entry and a box still holding a
+// name no champion matches empties, its "No champion called" line with it.
 function update(push = false) {
+  if (push) dropUnknownQueries();
   const game = gameNumber();
   view.title.textContent = `Game ${game} draft`;
   view.games.value = String(game);
@@ -464,6 +473,11 @@ function update(push = false) {
   renderOwnDecks(sides);
   renderHabits(sides);
   writeHash(push);
+}
+
+function dropUnknownQueries() {
+  s.burnQuery = view.burn.value = keepQuery(s.burnQuery, s.names);
+  s.draftQuery = view.draftSearch.value = keepQuery(s.draftQuery, s.names);
 }
 
 // The one line that says which form the board reads, without its full stop.
@@ -491,7 +505,7 @@ function renderLoad() {
 // games 1-2 picks scratched, its game 3 side, the real other team on the board, and both teams' form as of game 3.
 async function loadRealSeries() {
   const latest = s.team.latest_series;
-  if (!latest) return;
+  if (!latest || !confirmed("load")) return;
   view.load.disabled = true;
   if (!(await useSeries(latest.series_id))) {
     s.source = SNAPSHOT_FAILED;
@@ -512,9 +526,9 @@ function renderBurnSearch() {
   view.burnNote.textContent = s.burnNote;
   view.burnUnknown.textContent = unknownNote(s.burnQuery, s.names);
   view.burnResults.replaceChildren(...results(s.burnQuery, (name) => {
-    const on = s.scratched.has(name);
-    return tile(name, { tag: "button", type: "button", scratched: on, onclick: () => addScratch(name),
-      title: on ? `${name} is scratched` : `Scratch ${name}` });
+    const reason = takenReason(name);
+    return tile(name, { tag: "button", type: "button", scratched: Boolean(reason), label: takenLabel(reason),
+      onclick: () => addScratch(name), title: reason ? `${name} is ${reason}` : `Scratch ${name}` });
   }));
 }
 
@@ -666,8 +680,8 @@ function renderDraftSearch() {
   view.draftNote.textContent = s.draftNote || unknownNote(s.draftQuery, s.names);
   view.draftResults.replaceChildren(...results(s.draftQuery, (name) => {
     const reason = takenReason(name);
-    return tile(name, { tag: "button", type: "button", scratched: Boolean(reason), disabled: Boolean(reason),
-      onclick: () => enter(name), title: reason ? `${name} is ${reason}` : `Enter ${name}` });
+    return tile(name, { tag: "button", type: "button", scratched: Boolean(reason), label: takenLabel(reason),
+      disabled: Boolean(reason), onclick: () => enter(name), title: reason ? `${name} is ${reason}` : `Enter ${name}` });
   }));
 }
 

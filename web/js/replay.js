@@ -1,11 +1,12 @@
 // Replay: a real 2026 Cloud9 Kia draft plays action by action; before each lock the forecast shows its top 5.
 // The step (how many actions have landed) is in the URL; the panel always shows the action about to happen.
 
-import { actionResult, banWhy, chosenScorer, describeScorer, selectionNote, suggestionRate } from "./bans.js";
+import { actionResult, banWhy, chosenScorer, describeScorer, isScored, selectionNote, suggestionRate } from "./bans.js";
 import { CLOUD9, loadIndex, loadNumbers, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
 import { parseHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
+import { openingStep } from "./rules.js";
 import {
   LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, el, forecastFold, formatDate, icon, notice, ordinal, runnerItems,
   runnerRow, setFolded, tile,
@@ -97,9 +98,10 @@ async function start() {
   }
 }
 
+// A series chosen from the list opens at game 1, playing if the replay was playing, else waiting at the start.
 async function pickSeries(id) {
   try {
-    await openSeries(id, 1);
+    await openSeries(id, 1, openingStep(s.playing));
   } catch {
     showError(() => pickSeries(id));
   }
@@ -297,26 +299,25 @@ function updateBoard(landed, animate) {
 
 function resultText(action) {
   if (!action.forecast) return `${action.champion}: no forecast, it was already off the board.`;
-  const result = actionResult(action, TOP);
-  if (action.forecast.ban_suggestion) {
-    return result.kind === "called" ? `Called: ${action.champion} was a suggested ban.` : `Missed: ${action.champion} was not a suggested ban.`;
-  }
+  const result = actionResult(action, TOP, opponentId());
+  if (result.kind === "own") return `${teamName(action.team_id)} ${action.type === "ban" ? "banned" : "picked"} ${action.champion}.`;
   const rank = ordinal(action.forecast.rank);
   return result.kind === "called" ? `Called: ${action.champion}, ranked ${rank}.` : `Missed: ${action.champion} was ranked ${rank}.`;
 }
 
-// The result of the action that just landed, in a line under its board slot.
+// The result of the action that just landed, in a line under its board slot (none for Cloud9 Kia's own).
 function setSlotResult(li, action) {
   const old = li.querySelector(".slot-result");
   if (old) old.remove();
   if (!action) return;
-  const { kind, text } = actionResult(action, TOP);
-  li.append(el("span", { class: `slot-result is-${kind}`, "aria-hidden": "true", text }));
+  const { kind, text } = actionResult(action, TOP, opponentId());
+  if (text) li.append(el("span", { class: `slot-result is-${kind}`, "aria-hidden": "true", text }));
 }
 
+// A check or a cross on a scored action's tile; nothing on Cloud9 Kia's own or an action with no forecast.
 function slotMark(action) {
-  if (!action.forecast) return "";
-  const result = actionResult(action, TOP);
+  const result = actionResult(action, TOP, opponentId());
+  if (result.kind !== "called" && result.kind !== "missed") return "";
   const called = result.kind === "called";
   return el("span", { class: called ? "slot-mark is-called" : "slot-mark is-missed", title: result.text },
     icon(called ? "check" : "cross"), el("span", { class: "visually-hidden", text: called ? "called" : "missed" }));
@@ -347,17 +348,14 @@ function renderForecast(action, index) {
   rerank(view.list, runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why, s.game.started_at) }))), runnerRow);
 }
 
-// Cloud9 Kia's ban turns: the 3 suggested bans, a check on any the opponent picked later in the game; the forecast
-// of what Cloud9 Kia would ban folds away behind a closed disclosure and is not scored (the suggested bans are).
+// Cloud9 Kia's ban turns: the 3 suggested bans, unscored like every Cloud9 Kia action; the forecast of what Cloud9
+// Kia would ban folds away behind a closed disclosure.
 function renderSuggestion(suggestion) {
   view.suggest.hidden = !suggestion;
   setFolded(view.fold, Boolean(suggestion));
   if (!suggestion) return;
-  view.suggestList.replaceChildren(...suggestion.map((x) => el("li", { class: x.picked_later ? "suggest-item is-called" : "suggest-item" },
-    el("span", { class: "suggest-name" }, tile(x.champion), x.picked_later
-      ? el("span", { class: "slot-mark is-called", title: "Picked later by the opponent" }, icon("check"),
-        el("span", { class: "visually-hidden", text: "picked later by the opponent" }))
-      : ""),
+  view.suggestList.replaceChildren(...suggestion.map((x) => el("li", { class: "suggest-item" },
+    el("span", { class: "suggest-name" }, tile(x.champion)),
     el("span", { class: "runner-why", text: banWhy(x.why, s.game.started_at, chosenScorer(s.numbers)) }))));
 }
 
@@ -365,8 +363,7 @@ function renderSuggestion(suggestion) {
 // before it loads) and why, behind the closed "How these 3 are chosen".
 function renderSuggestNote() {
   const what = s.numbers ? describeScorer(chosenScorer(s.numbers)) : "";
-  view.suggestNote.textContent = ["A check marks one the opponent did pick later in this game.", suggestionRate(s.numbers)]
-    .filter(Boolean).join(" ");
+  view.suggestNote.textContent = suggestionRate(s.numbers);
   view.suggestHow.textContent = [what, selectionNote(s.numbers)].filter(Boolean).join(" ");
 }
 
@@ -388,6 +385,11 @@ function opponent() {
   return s.series.teams.find((t) => t.name.trim() !== CLOUD9) || null;
 }
 
+function opponentId() {
+  const opp = opponent();
+  return opp ? opp.id : null;
+}
+
 function isCloud9(teamId) {
   const team = s.series.teams.find((t) => t.id === teamId);
   return Boolean(team && team.name.trim() === CLOUD9);
@@ -395,8 +397,8 @@ function isCloud9(teamId) {
 
 // Opponent actions (both teams' outside Cloud9 Kia series) with a forecast, and how many were called in the top 5.
 function tally(actions) {
-  const opp = opponent();
-  const counted = actions.filter((a) => a.forecast && (!opp || a.team_id === opp.id));
+  const opp = opponentId();
+  const counted = actions.filter((a) => isScored(a, opp));
   return { counted: counted.length, called: counted.filter((a) => a.forecast.rank <= TOP).length, last: counted[counted.length - 1] };
 }
 

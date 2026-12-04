@@ -38,13 +38,9 @@ export function searchHits(query, champions) {
     .sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 
-// What Enter means: the exact name (or alias) if one matches, else the only match, else nothing (the matches stay
-// listed).
+// What Enter means: the first match as listed (the exact name or alias when one matches), or null when none does.
 export function resolve(query, champions) {
-  const hits = searchHits(query, champions);
-  if (!hits.length) return null;
-  if (exact(hits[0], squash(query)) || hits.length === 1) return hits[0];
-  return null;
+  return searchHits(query, champions)[0] || null;
 }
 
 // The inline line under a search box whose query matches no champion at all; "" otherwise.
@@ -53,8 +49,8 @@ export function unknownNote(query, champions) {
   return typed && !searchHits(typed, champions).length ? `No champion called ${typed}` : "";
 }
 
-// Enter in the scratch box only ever adds: {add: name} to scratch it, {already: name} if it is scratched,
-// {unknown: note} when no champion matches, {} when several do (they stay listed).
+// Enter in the scratch box only ever adds the first match: {add: name} to scratch it, {already: name} if it is
+// scratched, {unknown: note} when no champion matches, {} when the box is empty.
 export function burnEnter(query, champions, scratched) {
   const name = resolve(query, champions);
   if (!name) {
@@ -64,16 +60,30 @@ export function burnEnter(query, champions, scratched) {
   return scratched.has(name) ? { already: name } : { add: name };
 }
 
-// Enter in the draft box: {enter: name} for the exact name (or alias) or the only match; otherwise {note} saying
-// why not: no champion matches, or the champion Enter would mean (the first match) is taken (reason(name): why it
-// cannot be entered, "" if it can); {} when several open champions match (they stay listed).
+// Enter in the draft box: {enter: name} for the first match; otherwise {note} saying why not: no champion matches,
+// or the first match is taken (reason(name): why it cannot be entered, "" if it can); {} when the box is empty.
 export function draftEnter(query, champions, reason) {
   const name = resolve(query, champions);
-  if (name) return reason(name) ? { note: `${name} is ${reason(name)}: pick another.` } : { enter: name };
-  const unknown = unknownNote(query, champions);
-  if (unknown) return { note: unknown };
-  const first = searchHits(query, champions)[0];
-  return first && reason(first) ? { note: `${first} is ${reason(first)}: type more of the name or pick another.` } : {};
+  if (!name) {
+    const unknown = unknownNote(query, champions);
+    return unknown ? { note: unknown } : {};
+  }
+  if (!reason(name)) return { enter: name };
+  const hint = exact(name, squash(query)) ? "pick another" : "type more of the name or pick another";
+  return { note: `${name} is ${reason(name)}: ${hint}.` };
+}
+
+// The typeahead label of a champion that cannot be entered (reason as in draftEnter): "scratched" for one burned in
+// an earlier game, "on the board" for one banned or picked in this game, "" for an open one.
+export function takenLabel(reason) {
+  if (!reason) return "";
+  return reason === "scratched" ? "scratched" : "on the board";
+}
+
+// What a search box keeps after a valid entry: "" when its query matches no champion (its "No champion called"
+// line goes with it), else the query as typed.
+export function keepQuery(query, champions) {
+  return unknownNote(query, champions) ? "" : query;
 }
 
 // A name as typed (any case, spaces or punctuation, an alias) to the champion's own spelling, or null.

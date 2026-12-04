@@ -150,3 +150,18 @@ Junie stopped twice before the list was done, so the same session was continued 
 > Continue task 10 (docs/junie-tasks.md, last section) from where you stopped. Done so far: ff/roles.py, the live assignment in ff/features.py and ff/backtest.py (Python side of item 2a and 2c). Still to do: item 2 in the browser (same rule in web/js/draft.js with a Python-JS parity test, the tap-to-reassign control kept in the URL, the "With players guessed as the app does live" line on Proof from numbers.json), then items 1, 3, 4, 5, 6, 7 and 8. Work in small steps and keep going until every item is done and `drun -- sh scripts/ci.sh` passes. Do not commit. Report back as the task asks.
 
 > Continue task 10 (docs/junie-tasks.md, last section). Items 1-4, 6 and 7 are in the working tree and `drun -- sh scripts/ci.sh` passes with 116 tests. Item 5 is still missing: in Plan, under "What they can still play", add the same panel for Cloud9 Kia, titled "What Cloud9 Kia can still play": each Cloud9 Kia player's comfort picks still open and who is running dry, from the same data, rules and code as the opponent panel (reuse it, do not copy it). It must follow the board (burns, picks and the tap-to-reassign control) the same way. Add tests. Then check the whole task against its list once more in headless Chromium at 390 px and 1440 px (Replay, Plan with the LYON series loaded, Proof) and fix anything that does not match. Run `drun -- sh scripts/ci.sh`. Do not commit. Leave no helper scripts in the repo.
+
+## Task 11: bugs the fifth reviewers hit
+
+Read docs/junie-tasks.md (task 10) and the code in web/ and tests/. A fifth pair of AI reviewers (Claude agents, not real people) used the live app. Fix these bugs only. Do not change the model, the numbers or the visual direction.
+
+1. Plan, next game: after a finished draft, "Start game 4" must move to game 4 everywhere: the header ("Game 4 draft"), the Game select, "Scratched before game 4", and game= in the URL. Same for game 5, and with a hand-typed scratch list whose length is not a multiple of 10.
+2. Replay: Cloud9 Kia's own bans and picks get no called or missed mark (no check, no cross, no "Missed" line). Only the opponent's actions are scored, as in the tally. On Cloud9 Kia's ban turns keep showing the suggested bans, unscored.
+3. Draft box and scratch box: Enter takes the first typeahead hit (for example "Va" enters Varus, "Az" Azir). If that hit is scratched or already on the board, say why, as now.
+4. Typeahead: a champion already banned or picked in this game is labelled "(on the board)"; "(scratched)" is only for champions burned in earlier games.
+5. The "No champion called ..." note under the scratch box clears on the next valid entry, like the draft box.
+6. "Load games 1-2 of a real series" and changing the opponent ask before replacing a board or scratch list that has entries; the side toggle with entries asks the same way.
+7. Replay: choosing a series while paused stays paused; the URL updates on every step so a copied link opens the same state.
+8. Tests for every item; run `drun -- sh scripts/ci.sh`; check Replay and Plan at 390 px and 1440 px in headless Chromium (serve web/ by intercepting requests; do not start a server). Do not commit. Leave no helper scripts in the repo.
+
+Report back what changed per item and the test count.

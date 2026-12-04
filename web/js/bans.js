@@ -67,16 +67,19 @@ export function suggestBans(model, state, side, scorer, k = SUGGEST) {
   return order.slice(0, k).map((c) => ({ index: c, champion: model.champions[c], p: scorer === NEXT_PICK ? scores[c] : null }));
 }
 
-// How a replayed action is scored: {kind: "called" | "missed" | "none", text}. On Cloud9 Kia's ban turns the list
-// shown is the suggested bans, so the real ban is called when it is one of them; elsewhere when the forecast ranked
-// it in the top `top`; "none" when there was no forecast (the champion was already off the board).
-export function actionResult(action, top) {
+// Whether a replayed action is scored: it had a forecast and was the opponent's (opponentId: the team facing
+// Cloud9 Kia; null outside Cloud9 Kia series, where both teams' actions count). Cloud9 Kia's own are not scored.
+export function isScored(action, opponentId) {
+  return Boolean(action.forecast) && (!opponentId || action.team_id === opponentId);
+}
+
+// How a replayed action is scored: {kind: "called" | "missed" | "none" | "own", text}: called when the forecast
+// ranked it in the top `top`; "none" when there was no forecast (the champion was already off the board); "own"
+// (no mark, no text) for Cloud9 Kia's own bans and picks, suggested bans included.
+export function actionResult(action, top, opponentId = null) {
   const f = action.forecast;
   if (!f) return { kind: "none", text: "No forecast" };
-  if (f.ban_suggestion) {
-    const called = f.ban_suggestion.some((x) => x.champion === action.champion);
-    return { kind: called ? "called" : "missed", text: called ? "Called, a suggested ban" : "Missed, not a suggested ban" };
-  }
+  if (!isScored(action, opponentId)) return { kind: "own", text: "" };
   const called = f.rank <= top;
   return { kind: called ? "called" : "missed", text: `${called ? "Called" : "Missed"}, ranked ${ordinal(f.rank)}` };
 }

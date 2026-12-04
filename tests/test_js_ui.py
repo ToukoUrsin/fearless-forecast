@@ -25,12 +25,12 @@ def test_burn_enter_only_ever_adds():
               ["burnEnter", "AHRI", CHAMPS, ["Sion"]]) == [{"add": "Ahri"}, {"already": "Ahri"}, {"add": "Ahri"}]
 
 
-def test_burn_enter_prefers_exact_name_then_only_match_else_nothing():
+def test_burn_enter_takes_the_exact_name_else_the_first_match():
     exact, only, several, none, empty = js(
         ["burnEnter", "lee", CHAMPS, []], ["burnEnter", "kaisa", CHAMPS, []], ["burnEnter", "so", CHAMPS, []],
         ["burnEnter", "zzz", CHAMPS, []], ["burnEnter", "  ", CHAMPS, []])
     assert exact == {"add": "Lee"} and only == {"add": "Kai'Sa"}
-    assert several == {} and empty == {}
+    assert several == {"add": "Sona"} and empty == {}
     assert none == {"unknown": "No champion called zzz"}
 
 
@@ -354,7 +354,35 @@ def test_draft_enter_says_why_a_name_was_not_entered():
     assert taken == {"note": "Ahri is picked in this game: pick another."}
     assert unknown == {"note": "No champion called asdf"}
     assert partial_taken == {"note": "Sion is scratched: type more of the name or pick another."}
-    assert several == {}
+    assert several == {"enter": "Sona"}
+
+
+def test_enter_takes_the_first_typeahead_hit_in_both_boxes():
+    names, = js(["allChampions", ["Ahri"]])
+    va, az = js(["searchHits", "Va", names], ["searchHits", "Az", names])
+    assert va[0] == "Varus" and az[0] == "Azir"
+    draft = js(["draftEnter", "Va", names, {}], ["draftEnter", "Az", names, {}],
+               ["draftEnter", "Va", names, {"Varus": "banned in this game"}],
+               ["draftEnter", "Az", names, {"Azir": "scratched"}])
+    assert draft == [{"enter": "Varus"}, {"enter": "Azir"},
+                     {"note": "Varus is banned in this game: type more of the name or pick another."},
+                     {"note": "Azir is scratched: type more of the name or pick another."}]
+    scratch = js(["burnEnter", "Va", names, []], ["burnEnter", "Az", names, []], ["burnEnter", "Va", names, ["Varus"]])
+    assert scratch == [{"add": "Varus"}, {"add": "Azir"}, {"already": "Varus"}]
+
+
+def test_typeahead_says_on_the_board_for_this_games_champions_and_scratched_for_earlier_ones():
+    labels = js(["takenLabel", "scratched"], ["takenLabel", "banned in this game"],
+                ["takenLabel", "picked in this game"], ["takenLabel", ""])
+    assert labels == ["scratched", "on the board", "on the board", ""]
+
+
+def test_a_valid_entry_clears_a_box_holding_a_name_no_champion_has():
+    kept = js(["keepQuery", "xyzzy", CHAMPS], ["keepQuery", " xyzzy ", CHAMPS], ["keepQuery", "so", CHAMPS],
+              ["keepQuery", "", CHAMPS])
+    assert kept == ["", "", "so", ""]
+    note, = js(["unknownNote", kept[0], CHAMPS])
+    assert note == ""
 
 
 def test_new_short_names_find_the_champion():
@@ -379,16 +407,58 @@ def test_a_coach_fix_moves_a_pick_to_another_open_player():
     assert taken == [["P3", 0], ["P0", 1]]
 
 
-def test_a_cloud9_ban_turn_is_scored_on_the_suggested_bans_only():
+def test_only_the_opponents_actions_are_scored_in_replay():
     suggestion = [{"champion": "Ahri"}, {"champion": "Sion"}, {"champion": "Sona"}]
-    called, missed, plain, none = js(
-        ["actionResult", {"champion": "Sion", "forecast": {"rank": 40, "ban_suggestion": suggestion}}, 5],
-        ["actionResult", {"champion": "Lee", "forecast": {"rank": 1, "ban_suggestion": suggestion}}, 5],
-        ["actionResult", {"champion": "Lee", "forecast": {"rank": 2}}, 5],
-        ["actionResult", {"champion": "Lee", "forecast": None}, 5])
-    assert called == {"kind": "called", "text": "Called, a suggested ban"}
-    assert missed == {"kind": "missed", "text": "Missed, not a suggested ban"}
-    assert plain == {"kind": "called", "text": "Called, ranked 2nd"} and none["kind"] == "none"
+    c9_ban = {"team_id": "c9", "champion": "Sion", "forecast": {"rank": 40, "ban_suggestion": suggestion}}
+    c9_pick = {"team_id": "c9", "champion": "Lee", "forecast": {"rank": 1}}
+    opp_hit = {"team_id": "fly", "champion": "Lee", "forecast": {"rank": 2}}
+    opp_miss = {"team_id": "fly", "champion": "Lee", "forecast": {"rank": 9}}
+    gone = {"team_id": "fly", "champion": "Lee", "forecast": None}
+    results = js(*[["actionResult", a, 5, "fly"] for a in (c9_ban, c9_pick, opp_hit, opp_miss, gone)])
+    assert results == [{"kind": "own", "text": ""}, {"kind": "own", "text": ""},
+                       {"kind": "called", "text": "Called, ranked 2nd"}, {"kind": "missed", "text": "Missed, ranked 9th"},
+                       {"kind": "none", "text": "No forecast"}]
+    scored = js(*[["isScored", a, "fly"] for a in (c9_ban, c9_pick, opp_hit, gone)])
+    assert scored == [False, False, True, False]
+    other_series = js(["actionResult", c9_pick, 5, None], ["isScored", c9_pick, None])
+    assert other_series == [{"kind": "called", "text": "Called, ranked 1st"}, True]
+
+
+def draft_of(n):
+    return [f"C{k}" for k in range(n)]
+
+
+def test_start_next_game_moves_to_the_next_game_everywhere():
+    picks = {"C6", "C7", "C8", "C9", "C10", "C11", "C16", "C17", "C18", "C19"}
+    loaded, = js(["nextGame", draft_of(0), draft_of(20), 3])
+    assert loaded["game"] == 4 and set(loaded["scratched"]) == picks
+    burned = [f"B{i}" for i in range(13)]
+    typed, fifth, last = js(["nextGame", burned, draft_of(20), 2], ["nextGame", burned, draft_of(20), 4],
+                            ["nextGame", burned, draft_of(20), 5])
+    assert typed["game"] == 3 and len(typed["scratched"]) == 23
+    assert fifth["game"] == 5 and last["game"] == 5
+    implied = js(["impliedGame", 23, None], ["impliedGame", 30, 3], ["impliedGame", 49, None], ["impliedGame", 0, None])
+    assert implied == [3, 3, 5, 1]
+    url, = js(["planHash", {"team": "7", "side": "blue", "game": loaded["game"], "burn": [], "draft": []}])
+    assert url == "#plan?team=7&side=blue&game=4"
+
+
+def test_changes_that_wipe_entries_ask_first():
+    team = js(["replaceQuestion", "team", 0, 0], ["replaceQuestion", "team", 3, 0], ["replaceQuestion", "team", 0, 2])
+    ask = "Change the opponent? This clears the board and the scratch list."
+    assert team == ["", ask, ask]
+    load = js(["replaceQuestion", "load", 0, 0], ["replaceQuestion", "load", 20, 0], ["replaceQuestion", "load", 0, 1])
+    assert load[0] == "" and load[1] == load[2] == "Load games 1-2 of the real series? This replaces the board and the scratch list."
+    side = js(["replaceQuestion", "side", 20, 0], ["replaceQuestion", "side", 0, 4])
+    assert side == ["", "Switch sides? This clears the board."]
+
+
+def test_a_series_chosen_while_paused_stays_paused_and_every_step_is_in_the_url():
+    assert js(["openingStep", False], ["openingStep", True]) == [0, None]
+    urls = js(*[["replayHash", {"series": "s1", "game": 2, "step": n}] for n in range(21)])
+    assert urls == [f"#replay?series=s1&game=2&step={n}" for n in range(21)]
+    back = js(*[["replay", u] for u in urls])
+    assert [b["step"] for b in back] == list(range(21))
 
 
 def test_proof_line_for_players_guessed_live():

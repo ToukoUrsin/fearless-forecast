@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 
 import {
-  actionResult, banWhy, chosenScorer, describeScorer, nextPickSlot, pickSlots, rivalState, selectionNote, suggestionRate,
+  actionResult, banWhy, chosenScorer, describeScorer, isScored, nextPickSlot, pickSlots, rivalState, selectionNote,
+  suggestionRate,
 } from "../web/js/bans.js";
 import { allChampions } from "../web/js/champions.js";
 import { ORDER, locks } from "../web/js/draft.js";
@@ -12,7 +13,10 @@ import {
 import { playerName, snapshotSim, whyFacts, whyLine } from "../web/js/model.js";
 import { comfortOf, deck } from "../web/js/pool.js";
 import { liveLine, reliabilityRows, reliabilityVerdict } from "../web/js/reliability.js";
-import { burnEnter, canonical, draftEnter, resolve, searchHits, unknownNote } from "../web/js/search.js";
+import { impliedGame, nextGame, openingStep, replaceQuestion } from "../web/js/rules.js";
+import {
+  burnEnter, canonical, draftEnter, keepQuery, resolve, searchHits, takenLabel, unknownNote,
+} from "../web/js/search.js";
 
 // Every reason Plan can show from a series snapshot (ff/export.py snapshot_doc): for each champion, the facts of a
 // pick by the first team and of a ban by it (naming the second team's players), with the lines they read as.
@@ -36,6 +40,13 @@ const CALLS = {
   burnEnter: (query, champions, scratched) => burnEnter(query, champions, new Set(scratched)),
   draftEnter: (query, champions, reasons) => draftEnter(query, champions, (name) => reasons[name] || ""),
   actionResult,
+  isScored,
+  takenLabel,
+  keepQuery,
+  impliedGame,
+  nextGame,
+  replaceQuestion,
+  openingStep,
   liveLine,
   unknownNote,
   playerName,
