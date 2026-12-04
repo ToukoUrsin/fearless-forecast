@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it was built · Fearless Forecast</title>
+  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: five task briefs, what Junie reported back, and the tests after each.">
+  <meta name="theme-color" content="#F5F2EA">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/BarlowSemiCondensed-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-route="built">
+  <a class="skip" href="#main">Skip to the tasks</a>
+  <header class="masthead">
+    <div class="masthead-in">
+      <p class="brand"><a href="index.html#replay">Fearless Forecast</a></p>
+      <p class="strap"><span class="strap-long">What the opponent can still play, and what they lock next.</span><span class="strap-short">What they can still play, and lock next.</span></p>
+      <nav class="nav" aria-label="Screens">
+        <a href="index.html#replay">Replay</a>
+        <a href="index.html#plan">Plan</a>
+        <a href="index.html#proof">Proof</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <section class="screen" aria-labelledby="built-title">
+      <header class="screen-head">
+        <h1 id="built-title" class="built-title">How it was built</h1>
+        <p class="screen-meta">Six tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
+      </header>
+
+      <ol class="runs">
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 1</span>
+            <h2 class="run-title">Pipeline (ff/, tests/)</h2>
+          </header>
+          <p class="run-brief">Build the Python pipeline described there as a package "ff/" with these modules and a Makefile.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li><code>make all</code> and <code>make test</code> both pass (33 tests).</li>
+            <li>Ties now count as a fractional hit, as if broken at random.</li>
+            <li>The leakage test catches the old way: 39 of 60 fixture rows changed when a later game was added.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">33</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-1.log" rel="noopener">task-1.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 2</span>
+            <h2 class="run-title">Web app (web/)</h2>
+          </header>
+          <p class="run-brief">Build the static web app in web/ (index.html, css/app.css, js/*.js as ES modules, fonts already in web/fonts/fonts.css).</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>I built the static web app in <code>web/</code> with Replay, Plan and Proof screens, the masthead, the footer and the in-browser model.</li>
+            <li>Headless browser at 390 and 1440 px: no console errors, no sideways scrolling, and the layout stacks at 390 px.</li>
+            <li>All JS and CSS is about 55 KB; the masthead and skeleton board show before data arrives.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">36</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-2.log" rel="noopener">task-2.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 3</span>
+            <h2 class="run-title">Explain each forecast, phone-first replay</h2>
+          </header>
+          <p class="run-brief">Improve the Replay and Plan screens (keep the visual direction; edit ff/export.py, web/js, web/css only).</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>I made all four Replay and Plan changes.</li>
+            <li>…each forecast runner now has a short reason in Ink-2 small text, e.g. "Inspired played it 13 times, last 14 days ago"</li>
+            <li>At 390 px the forecast starts around 589 px from the top, so it is on the first screen.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">38</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-3.log" rel="noopener">task-3.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 4</span>
+            <h2 class="run-title">Polish from a design review</h2>
+          </header>
+          <p class="run-brief">Polish pass from a design review of the live screenshots at 1440 px and 390 px.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Colour only marks called (green), missed or scratched (red), and the blue/red side rules.</li>
+            <li>All 5 bans and 5 picks of both sides fit above the fold at 1440×900 together with the controls.</li>
+            <li>Contrast stays AA: text is Ink or Ink-2 on paper (Ink-2 on paper is 4.9:1 per <code>DESIGN.md</code>).</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">38</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-4.log" rel="noopener">task-4.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 5</span>
+            <h2 class="run-title">A live draft board and the judges' findings</h2>
+          </header>
+          <p class="run-brief">A panel of judges (a Cloud9 LoL head coach and a JetBrains architect) used the live app; this task fixes what they found and turns Plan into a real draft tool.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Plan is now a live 20-action draft board with a forecast before every action.</li>
+            <li>The app guesses which player a pick belongs to: the open player who played that champion most recently.</li>
+            <li>Both screens keep their state in the URL; a full 20-action draft came back exactly after a reload.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">54</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-5.log" rel="noopener">task-5.log</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 6</span>
+            <h2 class="run-title">How it was built, search, players on the board</h2>
+          </header>
+          <p class="run-brief">Small follow-ups, keep the visual direction.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>I made all three follow-ups.</li>
+            <li>results come in this order: exact match, name starts with the text, a later word starts with it, then anywhere in the name ("Az" gives Azir before Kha'Zix).</li>
+            <li>Games with fewer than 20 actions get one quiet line under the board, e.g. "The data feed for this game has 18 of 20 actions."</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">57</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-6.log" rel="noopener">task-6.log</a></p>
+        </li>
+      </ol>
+
+      <p class="built-intro">Each task ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model: Junie read the spec and design notes, wrote the code, ran the full test suite on a clean remote machine and reported back. Claude Code reviewed every result before committing it, and deployed the app. Read
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the six briefs</a>,
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/tree/main/docs/junie-logs" rel="noopener">Junie's session logs</a> and
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md" rel="noopener">AI_SHOWCASE.md</a> on GitHub.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Not endorsed by Riot Games. <a href="index.html#replay">Back to the app</a></p>
+  </footer>
+</body>
+</html>

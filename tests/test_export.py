@@ -102,6 +102,17 @@ def test_series_json_has_forecasts_for_every_action(mini_games, mini_champs, tin
     assert all(1 <= a["forecast"]["rank"] <= len(mini_champs) for a in game2["actions"])
 
 
+def test_series_json_names_the_player_of_every_pick(mini_games, mini_champs, tiny_model, tmp_path):
+    write_series(mini_games, mini_champs, tiny_model, tmp_path)
+    game = json.loads((tmp_path / "series" / "s1.json").read_text())["games"][1]
+    roster = {(r["team_id"], r["character_name"]): r["player_name"]
+              for g in mini_games if g.game_id == game["game_id"] for r in g.roster}
+    picks = [a for a in game["actions"] if a["type"] == "pick"]
+    assert len(picks) == 10
+    assert all(a["player"] and a["player"] == roster[(a["team_id"], a["champion"])] for a in picks)
+    assert all(a["player"] is None for a in game["actions"] if a["type"] == "ban")
+
+
 def test_why_facts_give_the_date_a_player_last_played_it(mini_games, mini_champs, tiny_model, tmp_path):
     write_series(mini_games, mini_champs, tiny_model, tmp_path)
     facts = []

@@ -1,14 +1,25 @@
 // Champion search for Plan's two boxes (scratch and draft). No DOM, so node can test it.
 
-const squash = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const squash = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-// Champions whose name contains the query (ignoring case, spaces and punctuation), an exact match first.
+// How well a name matches a squashed query: 0 exact, 1 starts with it, 2 a later word starts with it,
+// 3 contains it, -1 not at all.
+function matchRank(name, q) {
+  const flat = squash(name);
+  if (flat === q) return 0;
+  if (flat.startsWith(q)) return 1;
+  const words = [...name.matchAll(/[^A-Za-z0-9]+/g)].map((m) => squash(name.slice(m.index)));
+  if (words.some((w) => w.startsWith(q))) return 2;
+  return flat.includes(q) ? 3 : -1;
+}
+
+// Champions whose name contains the query (ignoring case, spaces and punctuation): the exact match, then names
+// that start with it, then names with a later word that starts with it, then the rest; each group in list order.
 export function searchHits(query, champions) {
   const q = squash(query);
   if (!q) return [];
-  const hits = champions.filter((c) => squash(c).includes(q));
-  const exact = hits.find((c) => squash(c) === q);
-  return exact ? [exact, ...hits.filter((c) => c !== exact)] : hits;
+  return champions.map((c) => [matchRank(c, q), c]).filter(([r]) => r >= 0)
+    .sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 
 // What Enter means: the exact name if one matches, else the only match, else nothing (the matches stay listed).

@@ -19,7 +19,7 @@ It is for Cloud9 Kia's coaches preparing a series:
 
 How it works: a LightGBM ranking model over 25 features replayed game by game from the GRID data: each player's recent champion pool, team ban and pick habits, patch meta across leagues, and the Fearless burn list. It was trained on 2025, tuned on late 2025 and tested once on 2026. The trees run in the browser.
 
-JetBrains tools: Junie, JetBrains' coding agent, wrote the pipeline, 54 tests, the web app and the browser model from five task briefs in the repo, with its session logs. It also found a data leak in my prototype (a feature built from future games) and fixed it.
+JetBrains tools: Junie, JetBrains' coding agent, wrote the pipeline, 57 tests, the web app and the browser model from six task briefs in the repo, with its session logs. It also found a data leak in my prototype (a feature built from future games) and fixed it.
 
 Every number comes from one numbers.json that one script rebuilds from the public GRID data.
 
@@ -41,7 +41,7 @@ https://hk-cloud9.fly.dev
 Open the link; no login. Replay starts on its own (space pauses, arrow keys step). Plan: choose an opponent, press "Load games 1-2 of a real series" (or type champions and press Enter to scratch them), then enter the draft one ban or pick at a time by typing or tapping a forecast; the link in the address bar restores the board. Proof shows the measurement. To rebuild every number: `sh scripts/ci.sh` in the repo.
 
 ## How the project meets the technology requirement
-Junie, JetBrains' AI coding agent, built most of the project. It ran headless through the Junie CLI with Claude Opus 5.5 as its model, from five task briefs (docs/junie-tasks.md, session logs in docs/junie-logs/) and project rules (.junie/AGENTS.md). It wrote the Python pipeline (data, features, training, backtest, export), the 54 tests, the static web app with its three screens and the live draft board, and the in-browser LightGBM evaluator with a parity test against Python. It found and fixed a future-data leak in the prototype and a tie-scoring bug, and ran the full test suite on a clean remote machine after every task. Claude Code wrote the research prototype, reviewed each Junie result and deployed it.
+Junie, JetBrains' AI coding agent, built most of the project. It ran headless through the Junie CLI with Claude Opus 5.5 as its model, from six task briefs (docs/junie-tasks.md, session logs in docs/junie-logs/) and project rules (.junie/AGENTS.md). It wrote the Python pipeline (data, features, training, backtest, export), the 57 tests, the static web app with its three screens and the live draft board, and the in-browser LightGBM evaluator with a parity test against Python. It found and fixed a future-data leak in the prototype and a tie-scoring bug, and ran the full test suite on a clean remote machine after every task. Claude Code wrote the research prototype, reviewed each Junie result and deployed it.
 
 ## JetBrains tools
 Junie (AI coding agent). Junie use: Yes, extensively.

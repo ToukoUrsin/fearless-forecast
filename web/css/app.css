@@ -53,7 +53,7 @@ button, input, select { font: inherit; color: inherit; }
 .masthead-in, .page, .footer { width: 100%; max-width: 1240px; margin: 0 auto; padding-inline: var(--s4); }
 .masthead-in { padding-block: var(--s5) var(--s3); display: grid; gap: var(--s1) var(--s5); grid-template-columns: 1fr; }
 .brand { font: 800 clamp(2.4rem, 6vw, 4.6rem)/1 var(--serif); letter-spacing: -0.03em; }
-[data-route="plan"] .brand, [data-route="proof"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
+[data-route="plan"] .brand, [data-route="proof"] .brand, [data-route="built"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .brand a { text-decoration: none; }
 .strap { font: italic 400 1.0625rem/1.35 var(--serif); color: var(--ink-2); }
 .strap-short { display: none; }
@@ -75,12 +75,13 @@ button, input, select { font: inherit; color: inherit; }
 .page { flex: 1; padding-block: var(--s6) var(--s7); }
 .screen { display: grid; gap: var(--s5); }
 .screen-head { display: grid; gap: var(--s1); }
-.screen-head h2 { font: 700 1.6rem/1.15 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+.screen-head h2, .built-title { font: 700 1.6rem/1.15 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
 .screen-head h2:focus { outline: none; }
 .screen-meta, .form-sub, .tally-note, .field-note, .loading { font: 500 0.9375rem/1.35 var(--data); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .col-head { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
 .empty { font: italic 400 0.9375rem/1.4 var(--serif); color: var(--ink-2); }
 .footer { border-top: 1px solid var(--rule); padding-block: var(--s4) var(--s5); font: 500 0.875rem/1.4 var(--data); color: var(--ink-2); }
+.footer a { color: var(--ink); font-weight: 600; white-space: nowrap; }
 
 /* Controls */
 .controls { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s5); align-items: end; padding-bottom: var(--s4); border-bottom: 1px solid var(--rule); }
@@ -158,7 +159,7 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
   .replay-layout > .screen-head { grid-area: head; }
   .replay-layout > .controls { grid-area: controls; }
   .replay-layout > .scratched { grid-area: scratched; }
-  .replay-layout > .board { grid-area: board; }
+  .replay-layout > .board-col { grid-area: board; }
   .replay-layout > .form { grid-area: form; }
 }
 
@@ -202,6 +203,11 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
 .slot-mark { display: inline-flex; flex: none; }
 .slot-mark.is-called { color: var(--green); }
 .slot-mark.is-missed { color: var(--red); }
+/* Replay picks: the player who played it, small, under the champion. */
+.slot-champ:has(.slot-player) { flex: 1; flex-wrap: wrap; row-gap: 0; padding-block: 3px; }
+.slot-player { flex-basis: 100%; font: 500 0.75rem/1.15 var(--data); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-note { margin-top: var(--s3); font: italic 400 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
+.feed-note:empty { display: none; }
 
 /* The form: forecast runners */
 .form { display: grid; gap: var(--s3); align-content: start; border-top: 3px solid var(--ink); padding-top: var(--s3); }
@@ -312,8 +318,29 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
   .segmented .pill:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
 }
 .prose { display: grid; gap: var(--s4); max-width: 68ch; font-size: 1.0625rem; line-height: 1.6; }
-.source { font: 600 1rem/1 var(--data); }
+.source { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); font: 600 1rem/1 var(--data); }
 .source a { display: inline-flex; align-items: center; gap: var(--s1); }
+
+/* How it was built: one row per Junie task, like a results table: the brief, what Junie reported, the test count. */
+.built-intro { max-width: 68ch; font-size: 1.0625rem; line-height: 1.6; }
+.built-intro a { font-weight: 600; }
+.runs { display: grid; border-top: 3px solid var(--ink); }
+.run { display: grid; gap: var(--s2) var(--s5); padding-block: var(--s4); border-bottom: 1px solid var(--rule);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head tests" "brief brief" "said said"; }
+.run-head { grid-area: head; display: grid; gap: 2px; align-content: start; }
+.run-title { font: 700 1.25rem/1.2 var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+.run-brief { grid-area: brief; font: italic 400 1rem/1.45 var(--serif); color: var(--ink-2); }
+.run-said { grid-area: said; display: grid; gap: var(--s2); }
+.run-said li { position: relative; padding-left: var(--s4); font: 500 1rem/1.35 var(--data); }
+.run-said li::before { content: "\201C"; position: absolute; left: 0; top: -1px; font: 800 1.25rem/1 var(--serif); color: var(--ink-2); }
+.run-said code, .built-intro code { font: 600 0.9375rem/1 var(--data); }
+.run-log { font: 600 0.875rem/1.3 var(--data); }
+.run-tests { grid-area: tests; display: grid; justify-items: end; align-content: start; text-align: right; }
+.run-n { font: 800 clamp(2.2rem, 4vw, 3rem)/0.9 var(--serif); letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
+.run-unit { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+@media (min-width: 900px) {
+  .run { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 6rem; grid-template-areas: "head said tests" "brief said tests"; column-gap: var(--s6); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

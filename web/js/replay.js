@@ -13,6 +13,7 @@ const FORECAST_MS = 1600;
 const LANDED_MS = 800;
 const SPEEDS = [1, 2];
 const TOP = 5;
+const ACTIONS = 20;
 const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
 
 let root = null;
@@ -132,6 +133,7 @@ function buildView() {
     stripToggle: el("button", { class: "btn btn-quiet strip-toggle", type: "button", "aria-controls": "replay-strip", onclick: toggleStrip }),
     strip: el("div", { class: "strip", id: "replay-strip" }),
     board: el("div", { class: "board", "aria-label": "Draft board" }),
+    feedNote: el("p", { class: "feed-note" }),
     head: el("h3", { class: "form-head" }),
     sub: el("p", { class: "form-sub" }),
     own: el("p", { class: "form-note", text: OWN_TURN }),
@@ -158,7 +160,7 @@ function buildView() {
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds)),
     el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.list, view.verdict, view.next),
     view.scratched,
-    view.board));
+    el("div", { class: "board-col" }, view.board, view.feedNote)));
 }
 
 function openGame(index) {
@@ -214,6 +216,8 @@ function renderStripToggle(open) {
 function renderBoard() {
   view.slots.clear();
   view.board.replaceChildren(...Object.keys(SIDE_NAMES).map(sideColumn));
+  const n = s.game.actions.length;
+  view.feedNote.textContent = n && n < ACTIONS ? `The data feed for this game has ${n} of ${ACTIONS} actions.` : "";
 }
 
 function sideColumn(side) {
@@ -250,7 +254,7 @@ function updateBoard(landed, current, fresh) {
       box.dataset.name = name;
       const t = name ? tile(name) : null;
       if (t && i === fresh && !reducedMotion()) t.classList.add("landing");
-      box.replaceChildren(...(t ? [t, slotMark(action)] : []));
+      box.replaceChildren(...(t ? [t, slotMark(action), slotPlayer(action)] : []));
     }
     li.classList.toggle("is-next", i === current && i >= landed);
   }
@@ -261,6 +265,10 @@ function slotMark(action) {
   const called = action.forecast.rank <= TOP;
   return el("span", { class: called ? "slot-mark is-called" : "slot-mark is-missed", title: called ? "Called in the top 5" : "Missed" },
     icon(called ? "check" : "cross"), el("span", { class: "visually-hidden", text: called ? "called" : "missed" }));
+}
+
+function slotPlayer(action) {
+  return action.player ? el("span", { class: "slot-player", text: action.player }) : "";
 }
 
 function teamName(teamId) {

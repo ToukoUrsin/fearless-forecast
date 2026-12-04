@@ -1,6 +1,7 @@
 // Plan: a live draft board for the next game of a series. Pick an opponent and its side, scratch the champions
 // burned in earlier games, then enter the real bans and picks in order; before each one the forecast shows its top 5.
 
+import { allChampions } from "./champions.js";
 import { CLOUD9, loadIndex, loadModel, loadSeries, loadTeams } from "./data.js";
 import { ORDER, locks, otherSide } from "./draft.js";
 import { rerank } from "./flip.js";
@@ -25,7 +26,7 @@ const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
 let root = null;
 let view = null;
 const s = {
-  teams: null, model: null, index: [], champIndex: new Map(), cloud9: null, team: null, side: "blue",
+  teams: null, model: null, index: [], names: [], champIndex: new Map(), cloud9: null, team: null, side: "blue",
   scratched: new Set(), draft: [], burnQuery: "", draftQuery: "", burnNote: "", draftNote: "", source: "", switched: "",
 };
 
@@ -59,6 +60,7 @@ async function start() {
     s.model = prepare(model);
     s.index = index;
     s.champIndex = new Map(teams.champions.map((c, i) => [c, i]));
+    s.names = allChampions(teams.champions);
     s.cloud9 = teams.teams.find((t) => cleanName(t.name) === CLOUD9) || null;
     const options = opponents();
     if (!options.length) {
@@ -90,10 +92,10 @@ function defaultOpponent(options) {
 function applyUrl(wanted) {
   s.team = opponents().find((t) => t.id === wanted.team) || s.team;
   s.side = wanted.side;
-  s.scratched = new Set(wanted.burn.map((name) => canonical(name, s.teams.champions)).filter(Boolean));
+  s.scratched = new Set(wanted.burn.map((name) => canonical(name, s.names)).filter(Boolean));
   s.draft = [];
   for (const name of wanted.draft) {
-    const champion = canonical(name, s.teams.champions);
+    const champion = canonical(name, s.names);
     if (!champion || s.draft.length >= ORDER.length || takenReason(champion)) break;
     s.draft.push(champion);
   }
@@ -238,7 +240,7 @@ function clearScratched() {
 function burnKey(e) {
   if (e.key !== "Enter") return;
   e.preventDefault();
-  const result = burnEnter(s.burnQuery, s.teams.champions, s.scratched);
+  const result = burnEnter(s.burnQuery, s.names, s.scratched);
   if (result.already) {
     s.burnNote = `${result.already} is already scratched.`;
     renderBurnSearch();
@@ -251,7 +253,7 @@ function burnKey(e) {
 function draftKey(e) {
   if (e.key !== "Enter") return;
   e.preventDefault();
-  const name = resolve(s.draftQuery, s.teams.champions);
+  const name = resolve(s.draftQuery, s.names);
   if (name) enter(name);
 }
 
@@ -361,7 +363,7 @@ function renderBurnSearch() {
 
 function results(query, button) {
   if (!query.trim()) return [];
-  const hits = searchHits(query, s.teams.champions);
+  const hits = searchHits(query, s.names);
   return hits.length
     ? hits.slice(0, SEARCH_LIMIT).map(button)
     : [el("p", { class: "empty", text: `No champion matches “${query.trim()}”.` })];

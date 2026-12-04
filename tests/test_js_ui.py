@@ -37,7 +37,25 @@ def test_search_lists_matches_with_the_exact_name_first():
     hits, nunu = js(["searchHits", "sion", CHAMPS], ["resolve", "nunu", CHAMPS])
     assert hits == ["Sion"]
     assert nunu == "Nunu & Willump"
-    assert js(["searchHits", "so", CHAMPS]) == [["Aurelion Sol", "Sona"]]
+    assert js(["searchHits", "lee", CHAMPS]) == [["Lee", "Lee Sin"]]
+
+
+def test_search_ranks_name_starts_then_word_starts_then_substrings():
+    names = ["Aurelion Sol", "Azir", "Kha'Zix", "Sona", "Xayah", "Zac"]
+    az, so, zi = js(["searchHits", "Az", names], ["searchHits", "so", names], ["searchHits", "zi", names])
+    assert az == ["Azir", "Kha'Zix"]
+    assert so == ["Sona", "Aurelion Sol"]
+    assert zi == ["Kha'Zix", "Azir"]
+
+
+def test_every_champion_can_be_found_even_if_the_data_never_saw_it():
+    seen = ["", "Ahri", "Kai'Sa", "Locke"]
+    names, = js(["allChampions", seen])
+    assert names == sorted(names, key=str.lower) and "" not in names
+    assert {"Teemo", "Nunu & Willump", "Bel'Veth", "Locke"} <= set(names)
+    assert names.count("Kai'Sa") == 1 and len(names) > 160
+    teemo, nunu, belveth = js(["resolve", "teemo", names], ["resolve", "nunu", names], ["burnEnter", "belveth", names, []])
+    assert teemo == "Teemo" and nunu == "Nunu & Willump" and belveth == {"add": "Bel'Veth"}
 
 
 def test_plan_url_round_trips_names_with_spaces_and_punctuation():

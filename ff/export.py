@@ -259,10 +259,18 @@ def draft_sides(game, seq):
     return {tm: "blue" if tm == seq[0]["team"] else "red" for tm in game.teams()}
 
 
-def action_doc(k, action, sides, forecasts, game_id):
+def pick_player(game, action):
+    """The name of the player who played a picked champion, from the game's roster; None for bans or if unknown."""
+    if action["type"] != PICK:
+        return None
+    return next((r["player_name"].strip() for r in game.roster
+                 if r["team_id"] == action["team"] and r["character_name"] == action["champ"]), None)
+
+
+def action_doc(k, action, sides, forecasts, game):
     return {"index": k, "type": "ban" if action["type"] == BAN else "pick",
             "team_id": action["team"], "side": sides.get(action["team"]), "champion": action["champ"],
-            "forecast": forecasts.get((game_id, k))}
+            "player": pick_player(game, action), "forecast": forecasts.get((game.game_id, k))}
 
 
 def game_doc(game, index, burned, forecasts):
@@ -271,7 +279,7 @@ def game_doc(game, index, burned, forecasts):
     teams = {sides[tm]: {"id": tm, "name": game.team_name(tm)} for tm in game.teams()}
     return {"game_id": game.game_id, "number": game.number, "started_at": day_to_iso(game.t), "patch": game.patch,
             "blue": teams.get("blue"), "red": teams.get("red"), "burned_before": burned[game.game_id],
-            "actions": [action_doc(k, a, sides, forecasts, game.game_id) for k, a in enumerate(seq)]}
+            "actions": [action_doc(k, a, sides, forecasts, game) for k, a in enumerate(seq)]}
 
 
 def series_doc(series_id, games, index, burned, forecasts, cloud9):

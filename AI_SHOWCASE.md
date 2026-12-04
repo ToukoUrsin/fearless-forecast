@@ -14,7 +14,7 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 ## 2. Turning the prototype into a pipeline (Junie)
 
-Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (54 tests by task 5).
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (57 tests by task 6).
 
 Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
@@ -42,6 +42,8 @@ Two fresh reviewers then judged the live app and the video, one as a LoL head co
 - Pressing Enter on a burned champion un-burned it. Burns now only add, and switching opponent clears the board.
 - The brief's two coaching questions now have their own panel: what the opponent bans and picks most, and what rises or falls in games 3+.
 - Plan's state moved into the URL, Replay slowed down so the forecast can be read before the answer lands, and test accounts were dropped from the rosters.
+
+Task 6 added a "How it was built" page (`web/built.html`) that quotes each Junie session, better champion search, and the player under every pick on the Replay board.
 
 ## 5. Checks that kept it honest (both)
 
