@@ -206,6 +206,17 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
 /* Replay picks: the player who played it, small, under the champion. */
 .slot-champ:has(.slot-player) { flex: 1; flex-wrap: wrap; row-gap: 0; padding-block: 3px; }
 .slot-player { flex-basis: 100%; font: 500 0.75rem/1.15 var(--data); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Plan picks: the player is a button; tapping it lists the team's open players to give the pick to instead. */
+.slot-player-btn {
+  text-align: left; min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+.slot-player-btn:hover, .slot-player-btn[aria-expanded="true"] { color: var(--ink); }
+.slot:has(.move-list) { align-items: start; }
+.slot:has(.move-list) .slot-no { padding-top: 8px; }
+.move-list { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--s1); padding-block: var(--s1); }
+.move-btn { min-height: 44px; padding-inline: var(--s2); font-size: 0.875rem; border: 1px solid var(--rule); }
+.move-btn:hover { border-color: var(--ink); }
 .feed-note { margin-top: var(--s3); font: italic 400 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
 .feed-note:empty { display: none; }
 
@@ -259,6 +270,9 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
 }
 .forecast-fold[open] > summary::before { transform: rotate(45deg); }
 .forecast-fold > summary:hover { color: var(--ink); }
+.how-fold > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.how-fold > summary:hover { color: var(--ink); }
+.how-fold > p { margin-top: var(--s1); }
 .unknown-note { color: var(--red); font-weight: 600; }
 .form-note { margin-top: calc(-1 * var(--s2)); font: italic 400 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
 
@@ -286,6 +300,9 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .decks-col { display: grid; gap: var(--s3); border-top: 3px solid var(--ink); padding-top: var(--s3); }
 .decks-summary { font: 500 1rem/1.35 var(--data); font-variant-numeric: tabular-nums; padding-bottom: var(--s3); border-bottom: 1px solid var(--rule); }
 .dry-count { color: var(--red); font-weight: 600; }
+.live-line { max-width: 34rem; margin-top: var(--s2); }
+.own-decks { display: grid; gap: var(--s3); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--ink); }
+.field-game select { min-width: 8rem; }
 .decks { display: grid; }
 .deck { display: grid; gap: var(--s2); padding-block: var(--s3); border-bottom: 1px solid var(--rule); }
 .deck-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }

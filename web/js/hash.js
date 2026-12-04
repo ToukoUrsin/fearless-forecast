@@ -1,7 +1,9 @@
-// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&series=<id>&burn=<names>
-// &draft=<names in order>, #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9. Lists are comma separated,
-// each name percent-encoded; vs is left out when the other side is Cloud9 Kia, series (the real series loaded, whose
-// form as of its start the board uses) when none is. No DOM, so node can test it.
+// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&series=<id>&game=<1-5>&burn=<names>
+// &draft=<names in order>&who=<action>:<player id>,..., #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9.
+// Lists are comma separated, each name percent-encoded; vs is left out when the other side is Cloud9 Kia, series (the
+// real series loaded, whose form as of game 3 the board uses) when none is, game when it is the one the board implies,
+// who (picks the coach gave to another player: action index, 0-based, and player id) when there are none. No DOM, so
+// node can test it.
 
 function decode(text) {
   try {
@@ -37,25 +39,37 @@ function query(pairs) {
 
 const encodeList = (names) => names.map(encodeURIComponent).join(",");
 
+export const GAMES = 5;
+
+function count(text, min, max = Infinity) {
+  const n = Number.parseInt(text, 10);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+// "7:p1,9:p2" -> [[7, "p1"], [9, "p2"]], skipping anything malformed.
+function pairs(raw) {
+  return list(raw).filter((x) => /^\d+:./.test(x))
+    .map((x) => [count(x.slice(0, x.indexOf(":")), 0, 19), x.slice(x.indexOf(":") + 1)])
+    .filter(([k]) => k !== null);
+}
+
 export function planFromHash(raw) {
   return {
     team: decode(raw.team || ""),
     side: raw.side === "red" ? "red" : "blue",
     vs: decode(raw.vs || ""),
     series: decode(raw.series || ""),
+    game: count(raw.game, 1, GAMES),
     burn: list(raw.burn),
     draft: list(raw.draft),
+    who: pairs(raw.who),
   };
 }
 
-export function planHash({ team, side, vs = "", series = "", burn, draft }) {
+export function planHash({ team, side, vs = "", series = "", game = null, burn, draft, who = [] }) {
   return `#plan${query([["team", encodeURIComponent(team)], ["side", side], ["vs", encodeURIComponent(vs)],
-    ["series", encodeURIComponent(series)], ["burn", encodeList(burn)], ["draft", encodeList(draft)]])}`;
-}
-
-function count(text, min) {
-  const n = Number.parseInt(text, 10);
-  return Number.isInteger(n) && n >= min ? n : null;
+    ["series", encodeURIComponent(series)], ["game", game], ["burn", encodeList(burn)], ["draft", encodeList(draft)],
+    ["who", encodeList(who.map(([k, id]) => `${k}:${id}`))]])}`;
 }
 
 export function replayFromHash(raw) {

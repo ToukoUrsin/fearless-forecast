@@ -108,6 +108,24 @@ def test_each_team_carries_its_latest_series_of_three_or_more_games(mini_games, 
     assert teams["Team C"]["latest_series"] is None
 
 
+def against_team_c(game):
+    """The game with Cloud9 Kia (T1) replaced by Team C (T3)."""
+    swap = {"T1": ("T3", "Team C")}
+    roster = [{**r, "team_id": swap[r["team_id"]][0], "team_name": swap[r["team_id"]][1]} if r["team_id"] in swap else r
+              for r in game.roster]
+    actions = [{**a, "team": swap.get(a["team"], (a["team"],))[0]} for a in game.actions]
+    return dataclasses.replace(game, roster=roster, actions=actions)
+
+
+def test_latest_series_prefers_one_against_cloud9_else_the_latest(late_series_games, mini_champs):
+    later = [against_team_c(g) if g.series_id == "s5" else g for g in late_series_games]
+    for games, expected in ((three_game_series(later), "s1"), (later, "s5")):
+        _, history = build_rows(games, mini_champs)
+        team_b = next(t for t in teams_doc(games, history)["teams"] if t["name"] == "Team B")
+        assert team_b["latest_series"]["series_id"] == expected
+        assert team_b["latest_series"]["cloud9"] is (expected == "s1")
+
+
 @pytest.mark.parametrize("scorer", ["next_pick", "mix_0.5", "usual_plus_meta"])
 def test_cloud9_ban_turns_carry_three_suggested_bans(mini_games, mini_champs, tiny_model, tmp_path, scorer):
     write_series(mini_games, mini_champs, tiny_model, tmp_path, scorer)
@@ -172,41 +190,63 @@ def test_why_facts_give_the_date_a_player_last_played_it(mini_games, mini_champs
         assert "days" not in fact and len(fact["last_on"]) == 10 and fact["last_on"] < started[:10]
 
 
+def snapshot_players(games, game, champs):
+    before = history_before(games, game, champs)
+    return [{"id": r["player_id"], "counts": before.pool_counts(r["player_id"]).astype(int).tolist()}
+            for r in game.roster]
+
+
 def snapshot(games, champs, tmp_path, series_id="s5"):
     write_snapshots(games, champs, {series_id}, tmp_path)
     return json.loads((tmp_path / "snapshots" / f"{series_id}.json").read_text())
 
 
-def test_plan_snapshot_holds_only_the_form_before_the_series(late_series_games, mini_champs, tmp_path):
-    games = late_series_games
-    start = next(g for g in games if g.series_id == "s5").t
-    doc = snapshot(games, mini_champs, tmp_path)
-    assert doc["series_id"] == "s5" and doc["as_of"] == day_to_iso(start) and doc["patch"] == "26.2"
-    before = History(mini_champs)
+def game_three(games, series_id="s5"):
+    return [g for g in games if g.series_id == series_id][2]
+
+
+def history_before(games, game, champs):
+    before = History(champs)
     for g in games:
-        if g.t < start:
+        if g.t < game.t:
             before.update(g)
+    return before
+
+
+def test_plan_snapshot_holds_the_form_replay_forecasts_game_three_from(late_series_games, mini_champs, tmp_path):
+    games = late_series_games
+    third = game_three(games)
+    doc = snapshot(games, mini_champs, tmp_path)
+    assert doc["series_id"] == "s5" and doc["game"] == 3 and doc["as_of"] == day_to_iso(third.t)
+    assert doc["patch"] == "26.2"
+    before = history_before(games, third, mini_champs)
+    roles, champion_roles = before.roles()
+    assert doc["champion_roles"] == champion_roles.tolist()
     teams = {t["id"]: t for t in doc["teams"]}
     assert set(teams) == {"T1", "T2"}
     for team in teams.values():
-        assert len(team["players"]) == 5
+        assert [p["id"] for p in team["players"]] == [r["player_id"] for r in third.roster
+                                                       if r["team_id"] == team["id"]]
         for p in team["players"]:
-            assert p["counts"] == before.pool_counts(p["id"]).astype(int).tolist()
-            assert all(d > 0 for d in p["days_since"]) and min(p["days_since"]) < NEVER
+            state = before.player(p["id"], third.t)
+            assert p["counts"] == state.counts.astype(int).tolist() and p["recent"] == state.recent.tolist()
+            assert p["days_since"] == state.last.tolist() and p["role"] == roles[p["id"]]
             assert sum(p["last20"]) == p["last20_games"] == len(before.plays[p["id"]])
-    assert np.allclose(doc["meta"]["recent"], before.recent_presence(start), atol=1e-4)
-    assert teams["T2"]["tendencies"]["games"] == 5
+    assert doc["meta"]["recent"] == before.recent_presence(third.t).tolist()
+    assert teams["T2"]["history"] == {k: v.tolist() for k, v in before.team("T2", third.t).items()}
 
 
-def test_plan_snapshot_differs_from_the_latest_form_that_includes_the_series(late_series_games, mini_champs,
-                                                                             tmp_path):
+def test_plan_snapshot_counts_games_one_and_two_but_not_game_three(late_series_games, mini_champs, tmp_path):
     _, history = build_rows(late_series_games, mini_champs)
     latest = teams_doc(late_series_games, history)
     assert snapshot_ids(latest) == {"s5"}
     doc = snapshot(late_series_games, mini_champs, tmp_path)
     now = {p["id"]: p["counts"] for t in latest["teams"] for p in t["players"]}
     then = {p["id"]: p["counts"] for t in doc["teams"] for p in t["players"]}
-    assert all(sum(now[pid]) == sum(counts) + 3 for pid, counts in then.items())
+    assert all(sum(now[pid]) == sum(counts) + 1 for pid, counts in then.items())
+    series_start = next(g for g in late_series_games if g.series_id == "s5")
+    start = {p["id"]: p["counts"] for p in snapshot_players(late_series_games, series_start, mini_champs)}
+    assert all(sum(counts) == sum(start[pid]) + 2 for pid, counts in then.items())
 
 
 def test_plan_snapshot_carries_the_similarity_columns_its_pools_read(late_series_games, mini_champs, tmp_path):
@@ -215,11 +255,8 @@ def test_plan_snapshot_carries_the_similarity_columns_its_pools_read(late_series
     sim = doc["similarity"]
     assert sim["columns"] == sorted(played) and len(sim["rows"]) == len(mini_champs)
     assert all(len(row) == len(played) for row in sim["rows"])
-    before = History(mini_champs)
-    for g in late_series_games[:5]:
-        before.update(g)
-    full = before.similarity()
-    assert np.allclose(np.array(sim["rows"]), full[:, sim["columns"]], atol=1e-3)
+    full = history_before(late_series_games, game_three(late_series_games), mini_champs).similarity()
+    assert np.array_equal(np.array(sim["rows"]), full[:, sim["columns"]])
 
 
 def test_snapshots_are_rewritten_for_the_series_asked_for_only(late_series_games, mini_champs, tmp_path):

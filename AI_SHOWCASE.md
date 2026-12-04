@@ -14,7 +14,7 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 ## 2. Turning the prototype into a pipeline (Junie)
 
-Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (104 tests by task 9).
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (118 tests by task 10).
 
 Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
@@ -54,6 +54,10 @@ The first ban suggestion scored 45.6% against 47.0% for a simple list. Task 8 co
 ## 5b. A third review, task 9 (Junie)
 
 The third pair of reviewers found that Plan, on a loaded real series, used form from after that series, so a reason could mention a game the coach could not have known about. Task 9 gives every loadable series a snapshot of form as of its start date. It also put one ban list on Cloud9's turn, named the team of every player in a reason, and added "Where it is reliable": top 1, 3 and 5 by draft phase and for champions beyond the 10 most present. The forecast beats the best simple ranking on every slice; its smallest edge is first bans (62.4% vs 59.3% top 5). The whole session was recorded in a terminal and is in the film.
+
+## 5c. A fourth review, task 10 (Junie)
+
+The fourth pair of reviewers caught the board giving picks to the wrong player: Varus went to LYON's top laner, and the next forecasts were for the wrong role. They also asked what the 54.7% is worth when the app has to guess the players. Task 10 asked Junie for a role rule shared by Python and the browser, a way to move a pick, and a second backtest scored with the guess. Junie learned roles from the rosters (the data names no roles), then tested its own first rule on the 2025 validation games and found that giving every champion its main role was worse than only doing it for champions played 60% or more in one role (95.5% right player vs 95.1%). On 2026 the guess names the right player 91.6% of the time, and the top 5 rate with it is 53.3% instead of 54.7%. Plan now uses form as of the start of the game being drafted and gives the same top 5 as Replay on every action of LYON's game 3, once one flex pick (Cassiopeia, played by the ADC) is moved to the right player. It also added Cloud9 Kia's own pool panel, a game number control and clearer draft input messages. Junie stopped twice before the list was done; the same session was continued with two short prompts, which are in the brief file and the log.
 
 ## 6. Checks that kept it honest (both)
 

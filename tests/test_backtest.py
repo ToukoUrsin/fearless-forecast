@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ff.backtest import (PHASES, RELIABILITY, STAPLES, best_naive, forecast_rows, is_staple, numbers, recall,
-                         reliability, slice_report, verdict)
+from ff.backtest import (PHASES, RELIABILITY, STAPLES, best_naive, forecast_rows, is_staple, live_assignment, numbers,
+                         recall, reliability, slice_report, verdict)
 from ff.features import BASELINES, COL, FEATURES, SHORTLIST, SKIP_REASONS, baseline_scores
 from ff.metrics import SLICES, interval, rank_counts, resample_rates
 
@@ -71,8 +71,8 @@ def test_bootstrap_resamples_whole_games_with_a_fixed_seed():
 
 def test_numbers_schema(mini_games, mini_champs, tiny_model):
     selection = {"chosen": "mix_0.5", "n": 7, "games": 2, "rates": {"mix_0.5": 50.0}}
-    rows, turns, staples = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
-    result = numbers(mini_games, rows, turns, staples, tiny_model, {"num_leaves": 4, "ban_selection": selection})
+    rows, turns, staples, live = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
+    result = numbers(mini_games, rows, turns, staples, live, tiny_model, {"num_leaves": 4, "ban_selection": selection})
     assert set(result) >= {"commit", "generated_at", "data", "test", "cloud9_opponents", "candidate_recall",
                            "settings"}
     assert result["data"]["actions"] == {"train": 0, "validation": 0, "test": 100}
@@ -98,6 +98,20 @@ def test_numbers_schema(mini_games, mini_champs, tiny_model):
     assert sum(slices[p]["n"] for p in PHASES) == 100
     assert slices["all"]["best_simple"]["top5"] == result["test"]["all"]["best_naive"]["top5"]
     assert set(staples) == {(r.game_id, r.k) for r in rows}
+    guessed = result["live_assignment"]
+    assert guessed["n"] == 100 and guessed["picks"] == 50 and len(guessed["ci95"]) == 2
+    assert 0 <= guessed["top5"] <= 100 and 0 <= guessed["true_player"] <= 100 and "role" in guessed["rule"]
+
+
+def test_live_assignment_scores_the_same_actions_with_guessed_players(mini_games, mini_champs, tiny_model):
+    rows, _, _, live = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
+    assert [(r.game_id, r.k, r.target) for r in live["rows"]] == [(r.game_id, r.k, r.target) for r in rows]
+    assert live["picks"] == 50 and 0 <= live["right"] <= live["picks"]
+
+
+def test_live_assignment_without_rows_has_no_rate(tiny_model):
+    empty = live_assignment({"rows": [], "picks": 0, "right": 0}, tiny_model)
+    assert empty["top5"] is None and empty["ci95"] is None and empty["true_player"] is None
 
 
 def reliability_rows(ks, games, staple_ks=()):

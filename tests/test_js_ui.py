@@ -80,8 +80,8 @@ def test_every_champion_can_be_found_even_if_the_data_never_saw_it():
 
 
 def test_plan_url_round_trips_names_with_spaces_and_punctuation():
-    state = {"team": "340", "side": "red", "vs": "", "series": "", "burn": ["Kai'Sa", "Nunu & Willump"],
-             "draft": ["Aurelion Sol", "Ahri"]}
+    state = {"team": "340", "side": "red", "vs": "", "series": "", "game": None,
+             "burn": ["Kai'Sa", "Nunu & Willump"], "draft": ["Aurelion Sol", "Ahri"], "who": []}
     hash_, = js(["planHash", state])
     assert hash_.startswith("#plan?team=340&side=red&burn=") and " " not in hash_ and "&W" not in hash_
     route, parsed = js(["route", hash_], ["plan", hash_])
@@ -91,17 +91,29 @@ def test_plan_url_round_trips_names_with_spaces_and_punctuation():
 
 
 def test_plan_url_keeps_the_loaded_series():
-    state = {"team": "340", "side": "blue", "vs": "47", "series": "2847 1", "burn": ["Ahri"], "draft": []}
+    state = {"team": "340", "side": "blue", "vs": "47", "series": "2847 1", "game": None, "burn": ["Ahri"],
+             "draft": [], "who": []}
     hash_, = js(["planHash", state])
     assert hash_ == "#plan?team=340&side=blue&vs=47&series=2847%201&burn=Ahri"
     assert js(["plan", hash_]) == [state]
 
 
+def test_plan_url_keeps_the_chosen_game_and_the_coachs_player_fixes():
+    state = {"team": "340", "side": "red", "vs": "", "series": "", "game": 4, "burn": [],
+             "draft": ["Ahri", "Sion"], "who": [[6, "23468"], [9, "p 2"]]}
+    hash_, = js(["planHash", state])
+    assert hash_ == "#plan?team=340&side=red&game=4&draft=Ahri,Sion&who=6%3A23468,9%3Ap%202"
+    assert js(["plan", hash_]) == [state]
+    bad, = js(["plan", "#plan?game=9&who=6,x:1,25:p,7:,-1:p,8:ok"])
+    assert bad["game"] is None and bad["who"] == [[8, "ok"]]
+
+
 def test_plan_url_defaults_and_bad_input():
     bare, junk, empty_lists = js(["plan", "#plan"], ["plan", "#plan?side=green&draft=%E0%A4%A,Ahri&x=1"],
                                  ["planHash", {"team": "7", "side": "blue", "burn": [], "draft": []}])
-    assert bare == {"team": "", "side": "blue", "vs": "", "series": "", "burn": [], "draft": []}
-    assert junk == {"team": "", "side": "blue", "vs": "", "series": "", "burn": [], "draft": ["Ahri"]}
+    blank = {"team": "", "side": "blue", "vs": "", "series": "", "game": None, "burn": [], "draft": [], "who": []}
+    assert bare == blank
+    assert junk == {**blank, "draft": ["Ahri"]}
     assert empty_lists == "#plan?team=7&side=blue"
 
 
@@ -276,21 +288,20 @@ def test_a_reason_naming_the_other_teams_player_says_the_team():
     assert several == "Their next-pick favourite; one of the 3 open comfort picks of Inspired (Team Liquid)"
 
 
-def test_a_loaded_series_shows_no_reason_from_a_game_on_or_after_its_start(late_series_games, mini_champs,
-                                                                          tmp_path):
+def test_a_loaded_series_shows_no_reason_from_game_three_or_later(late_series_games, mini_champs, tmp_path):
     write_snapshots(late_series_games, mini_champs, {"s5"}, tmp_path)
     doc = json.loads((tmp_path / "snapshots" / "s5.json").read_text())
     reasons, = js(["snapshotReasons", doc])
-    start = doc["as_of"][:10]
+    third = [g for g in late_series_games if g.series_id == "s5"][2]
     named = [r for r in reasons if {"player", "opp_player"} & set(r["facts"])]
     assert named and len(reasons) == 2 * len(mini_champs)
     for r in named:
         fact = r["facts"].get("player") or r["facts"]["opp_player"]
-        assert fact["last_on"] < start
+        assert fact["last_on"] <= doc["as_of"][:10]
     assert all(r["facts"]["opp_player"]["team"] == "Rival" for r in named if "opp_player" in r["facts"])
     players = [p for t in doc["teams"] for p in t["players"]]
     assert all(d > 0 for p in players for d in p["days_since"])
-    before = [g for g in late_series_games if g.series_id != "s5"]
+    before = [g for g in late_series_games if g.t < third.t]
     pools = js(*[["deck", p, mini_champs, []] for p in players])
     for p, pool in zip(players, pools):
         games = [r["character_name"] for g in before for r in g.roster if r["player_id"] == p["id"]]
@@ -331,6 +342,62 @@ def test_reliability_table_reads_numbers_json_and_says_where_it_loses():
     assert level == ("All actions: the forecast is only level with the best simple ranking within the noise at top 1, "
                      "top 3 and top 5.")
     assert nothing == ""
+
+
+def test_draft_enter_says_why_a_name_was_not_entered():
+    reasons = {"Sion": "scratched", "Ahri": "picked in this game"}
+    exact, taken, unknown, partial_taken, several, alias = js(
+        ["draftEnter", "kaisa", CHAMPS, reasons], ["draftEnter", "ahri", CHAMPS, reasons],
+        ["draftEnter", "asdf", CHAMPS, reasons], ["draftEnter", "si", CHAMPS, reasons],
+        ["draftEnter", "so", CHAMPS, {}], ["draftEnter", "asol", CHAMPS, {}])
+    assert exact == {"enter": "Kai'Sa"} and alias == {"enter": "Aurelion Sol"}
+    assert taken == {"note": "Ahri is picked in this game: pick another."}
+    assert unknown == {"note": "No champion called asdf"}
+    assert partial_taken == {"note": "Sion is scratched: type more of the name or pick another."}
+    assert several == {}
+
+
+def test_new_short_names_find_the_champion():
+    names, = js(["allChampions", ["Ahri"]])
+    wanted = {"ks": "K'Sante", "lb": "LeBlanc", "tk": "Tahm Kench", "asol": "Aurelion Sol", "mf": "Miss Fortune",
+              "tf": "Twisted Fate", "j4": "Jarvan IV", "gp": "Gangplank", "kog": "Kog'Maw", "rek": "Rek'Sai",
+              "ww": "Warwick", "xin": "Xin Zhao"}
+    assert dict(zip(wanted, js(*[["resolve", a, names] for a in wanted]))) == wanted
+    assert js(*[["draftEnter", a, names, {}] for a in wanted]) == [{"enter": v} for v in wanted.values()]
+
+
+def test_a_coach_fix_moves_a_pick_to_another_open_player():
+    players = [{"id": f"p{i}", "name": f"P{i}", "role": i, "counts": [0, 0], "recent": [0, 0]} for i in range(5)]
+    players[0]["counts"] = [3, 0]
+    players[0]["recent"] = [1.0, 0]
+    draft = [None] * 6 + [0]
+    guessed, fixed, taken = js(["locks", players, draft, "blue", None, [0, 3]],
+                               ["locks", players, draft, "blue", None, [0, 3], [[6, "p4"]]],
+                               ["locks", players, draft + [None, None, 1], "blue", None, [3, 3], [[9, "p3"]]])
+    assert guessed == [["P0", 0]]
+    assert fixed == [["P4", 0]]
+    assert taken == [["P3", 0], ["P0", 1]]
+
+
+def test_a_cloud9_ban_turn_is_scored_on_the_suggested_bans_only():
+    suggestion = [{"champion": "Ahri"}, {"champion": "Sion"}, {"champion": "Sona"}]
+    called, missed, plain, none = js(
+        ["actionResult", {"champion": "Sion", "forecast": {"rank": 40, "ban_suggestion": suggestion}}, 5],
+        ["actionResult", {"champion": "Lee", "forecast": {"rank": 1, "ban_suggestion": suggestion}}, 5],
+        ["actionResult", {"champion": "Lee", "forecast": {"rank": 2}}, 5],
+        ["actionResult", {"champion": "Lee", "forecast": None}, 5])
+    assert called == {"kind": "called", "text": "Called, a suggested ban"}
+    assert missed == {"kind": "missed", "text": "Missed, not a suggested ban"}
+    assert plain == {"kind": "called", "text": "Called, ranked 2nd"} and none["kind"] == "none"
+
+
+def test_proof_line_for_players_guessed_live():
+    line, missing, empty = js(
+        ["liveLine", {"top5": 61.23, "ci95": [59.1, 63.4], "true_player": 93.0}], ["liveLine", None],
+        ["liveLine", {"top5": None}])
+    assert line == ("With players guessed as the app does live: 61.2% (95% interval 59.1-63.4); the guess named the "
+                    "player who really played the pick 93.0% of the time.")
+    assert missing == empty == ""
 
 
 def test_why_line_names_the_date_not_days_ago():

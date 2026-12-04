@@ -1,7 +1,7 @@
 // Replay: a real 2026 Cloud9 Kia draft plays action by action; before each lock the forecast shows its top 5.
 // The step (how many actions have landed) is in the URL; the panel always shows the action about to happen.
 
-import { banWhy, chosenScorer, describeScorer, selectionNote, suggestionRate } from "./bans.js";
+import { actionResult, banWhy, chosenScorer, describeScorer, selectionNote, suggestionRate } from "./bans.js";
 import { CLOUD9, loadIndex, loadNumbers, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
 import { parseHash, replayFromHash, replayHash } from "./hash.js";
@@ -152,6 +152,7 @@ function buildView() {
     suggest: el("div", { class: "suggest" }),
     suggestList: el("ol", { class: "suggest-list", "aria-label": "Suggested bans" }),
     suggestNote: el("p", { class: "tally-note" }),
+    suggestHow: el("p", { class: "tally-note" }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
     status: el("p", { class: "visually-hidden", "aria-live": "polite" }),
     called: el("strong", { class: "tally-n" }),
@@ -166,7 +167,8 @@ function buildView() {
     el("span", { class: "tally-figure" }, view.called, el("span", { class: "tally-of", text: " of " }), view.counted),
     el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
   view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
-  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote);
+  view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote,
+    el("details", { class: "how-fold" }, el("summary", { class: "col-head", text: "How these 3 are chosen" }), view.suggestHow));
   view.fold = forecastFold(view.list, OWN_BANS);
   renderSuggestNote();
   renderStripToggle(false);
@@ -295,8 +297,12 @@ function updateBoard(landed, animate) {
 
 function resultText(action) {
   if (!action.forecast) return `${action.champion}: no forecast, it was already off the board.`;
+  const result = actionResult(action, TOP);
+  if (action.forecast.ban_suggestion) {
+    return result.kind === "called" ? `Called: ${action.champion} was a suggested ban.` : `Missed: ${action.champion} was not a suggested ban.`;
+  }
   const rank = ordinal(action.forecast.rank);
-  return action.forecast.rank <= TOP ? `Called: ${action.champion}, ranked ${rank}.` : `Missed: ${action.champion} was ranked ${rank}.`;
+  return result.kind === "called" ? `Called: ${action.champion}, ranked ${rank}.` : `Missed: ${action.champion} was ranked ${rank}.`;
 }
 
 // The result of the action that just landed, in a line under its board slot.
@@ -304,15 +310,15 @@ function setSlotResult(li, action) {
   const old = li.querySelector(".slot-result");
   if (old) old.remove();
   if (!action) return;
-  const kind = !action.forecast ? "none" : action.forecast.rank <= TOP ? "called" : "missed";
-  const text = !action.forecast ? "No forecast" : `${kind === "called" ? "Called" : "Missed"}, ranked ${ordinal(action.forecast.rank)}`;
+  const { kind, text } = actionResult(action, TOP);
   li.append(el("span", { class: `slot-result is-${kind}`, "aria-hidden": "true", text }));
 }
 
 function slotMark(action) {
   if (!action.forecast) return "";
-  const called = action.forecast.rank <= TOP;
-  return el("span", { class: called ? "slot-mark is-called" : "slot-mark is-missed", title: called ? "Called in the top 5" : "Missed" },
+  const result = actionResult(action, TOP);
+  const called = result.kind === "called";
+  return el("span", { class: called ? "slot-mark is-called" : "slot-mark is-missed", title: result.text },
     icon(called ? "check" : "cross"), el("span", { class: "visually-hidden", text: called ? "called" : "missed" }));
 }
 
@@ -342,7 +348,7 @@ function renderForecast(action, index) {
 }
 
 // Cloud9 Kia's ban turns: the 3 suggested bans, a check on any the opponent picked later in the game; the forecast
-// of what Cloud9 Kia would ban folds away behind a closed disclosure.
+// of what Cloud9 Kia would ban folds away behind a closed disclosure and is not scored (the suggested bans are).
 function renderSuggestion(suggestion) {
   view.suggest.hidden = !suggestion;
   setFolded(view.fold, Boolean(suggestion));
@@ -355,11 +361,13 @@ function renderSuggestion(suggestion) {
     el("span", { class: "runner-why", text: banWhy(x.why, s.game.started_at, chosenScorer(s.numbers)) }))));
 }
 
-// What the exported suggestion is (numbers.json names its scorer; nothing is claimed before it loads), why, and its rate.
+// The suggestion's 2026 rate in one visible line; what it is (numbers.json names its scorer; nothing is claimed
+// before it loads) and why, behind the closed "How these 3 are chosen".
 function renderSuggestNote() {
   const what = s.numbers ? describeScorer(chosenScorer(s.numbers)) : "";
-  view.suggestNote.textContent = [what, selectionNote(s.numbers), "A check marks one the opponent did pick later in this game.",
-    suggestionRate(s.numbers)].filter(Boolean).join(" ");
+  view.suggestNote.textContent = ["A check marks one the opponent did pick later in this game.", suggestionRate(s.numbers)]
+    .filter(Boolean).join(" ");
+  view.suggestHow.textContent = [what, selectionNote(s.numbers)].filter(Boolean).join(" ");
 }
 
 function renderDone() {

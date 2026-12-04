@@ -67,6 +67,20 @@ export function suggestBans(model, state, side, scorer, k = SUGGEST) {
   return order.slice(0, k).map((c) => ({ index: c, champion: model.champions[c], p: scorer === NEXT_PICK ? scores[c] : null }));
 }
 
+// How a replayed action is scored: {kind: "called" | "missed" | "none", text}. On Cloud9 Kia's ban turns the list
+// shown is the suggested bans, so the real ban is called when it is one of them; elsewhere when the forecast ranked
+// it in the top `top`; "none" when there was no forecast (the champion was already off the board).
+export function actionResult(action, top) {
+  const f = action.forecast;
+  if (!f) return { kind: "none", text: "No forecast" };
+  if (f.ban_suggestion) {
+    const called = f.ban_suggestion.some((x) => x.champion === action.champion);
+    return { kind: called ? "called" : "missed", text: called ? "Called, a suggested ban" : "Missed, not a suggested ban" };
+  }
+  const called = f.rank <= top;
+  return { kind: called ? "called" : "missed", text: `${called ? "Called" : "Missed"}, ranked ${ordinal(f.rank)}` };
+}
+
 // What the suggestion is, in plain words.
 export function describeScorer(scorer) {
   if (scorer === NEXT_PICK) return "The 3 champions the forecast says the opponent would most likely pick next.";

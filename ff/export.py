@@ -14,6 +14,7 @@ from ff.bans import later_picks, ranked, suggest
 from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, team_ids
 from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, History, action_states, build_rows,
                          draft_sequence, make_row)
+from ff.roles import NO_ROLE
 from ff.train import MODEL_PATH, SETTINGS_PATH, TEST_START, predict
 
 WEB_DATA = ROOT / "web" / "data"
@@ -36,7 +37,8 @@ REAL_SERIES_GAMES = 3
 
 
 def rounded(values, digits=3):
-    return [round(float(v), digits) for v in values]
+    """Floats rounded to digits; digits None keeps them exact (what Replay's forecasts were computed from)."""
+    return [float(v) if digits is None else round(float(v), digits) for v in values]
 
 
 def compact_tree(node):
@@ -93,12 +95,12 @@ def comfort_counts(history, player_id):
     return np.bincount(np.array([c for _, c in window], dtype=int), minlength=history.n), len(window)
 
 
-def player_doc(history, player_id, name, t):
+def player_doc(history, player_id, name, t, roles, digits=3):
     state = history.player(player_id, t)
     last20, games = comfort_counts(history, player_id)
-    return {"id": player_id, "name": name, "counts": [int(c) for c in state.counts],
-            "recent": rounded(state.recent), "days_since": rounded(state.last),
-            "last20": last20.tolist(), "last20_games": games}
+    return {"id": player_id, "name": name, "role": roles.get(player_id, NO_ROLE),
+            "counts": [int(c) for c in state.counts], "recent": rounded(state.recent, digits),
+            "days_since": rounded(state.last, digits), "last20": last20.tolist(), "last20_games": games}
 
 
 def banned_recently(history, team_id, t):
@@ -158,13 +160,14 @@ def tendencies(drafts):
 
 
 def latest_series(games, team_id, index, burned, cloud9):
-    """The team's latest series of REAL_SERIES_GAMES or more games against any team: who it was against, the
-    team's side in game 3 and the champions picked in games 1-2 (scratched before game 3)."""
+    """The team's latest series of REAL_SERIES_GAMES or more games against Cloud9 Kia, else against any team: who
+    it was against, the team's side in game 3 and the champions picked in games 1-2 (scratched before game 3)."""
     by_series = series_games(g for g in games if team_id in g.teams())
     long = [gs for gs in by_series.values() if len(gs) >= REAL_SERIES_GAMES]
     if not long:
         return None
-    series = max(long, key=lambda gs: gs[0].t)
+    against = [gs for gs in long if (set(gs[REAL_SERIES_GAMES - 1].teams()) - {team_id}) & cloud9]
+    series = max(against or long, key=lambda gs: gs[0].t)
     third = series[REAL_SERIES_GAMES - 1]
     other = next((tm for tm in third.teams() if tm != team_id), None)
     return {"series_id": third.series_id, "event": third.event, "started_at": day_to_iso(series[0].t),
@@ -174,19 +177,20 @@ def latest_series(games, team_id, index, burned, cloud9):
             "burned": burned[third.game_id]}
 
 
-def form_doc(history, games, team_id, eligible, t):
-    """A team's form at time t from games (all of them before t): its players' pools, its habits, the bans against
-    it and its 2026 tendencies."""
+def form_doc(history, games, team_id, players, t, roles, digits=3):
+    """A team's form at time t from games (all of them before t): its players' pools and roles (players: [(id,
+    name)], roles: {player_id: role}), its habits, the bans against it and its 2026 tendencies."""
     return {"id": team_id,
-            "players": [player_doc(history, pid, name, t) for pid, name in latest_players(games, team_id, eligible)],
-            "history": {k: rounded(v) for k, v in history.team(team_id, t).items()},
+            "players": [player_doc(history, pid, name, t, roles, digits) for pid, name in players],
+            "history": {k: rounded(v, digits) for k, v in history.team(team_id, t).items()},
             "banned_30d": banned_recently(history, team_id, t).tolist(),
             "tendencies": tendencies(team_drafts(games, team_id, history.index, TEST_START))}
 
 
-def team_doc(history, games, team_id, league, eligible, burned):
+def team_doc(history, games, team_id, league, eligible, burned, roles):
     last = next(g for g in reversed(games) if team_id in g.teams())
-    return {**form_doc(history, games, team_id, eligible, games[-1].t), "name": last.team_name(team_id),
+    players = latest_players(games, team_id, eligible)
+    return {**form_doc(history, games, team_id, players, games[-1].t, roles), "name": last.team_name(team_id),
             "league": league,
             "latest_series": latest_series(games, team_id, history.index, burned, team_ids(games, CLOUD9))}
 
@@ -196,9 +200,11 @@ def teams_doc(games, history):
     meta = {**history.meta(patch), "recent": history.recent_presence(t)}
     eligible = eligible_players(games)
     burned = burned_before(games)
+    player_roles, champion_roles = history.roles()
     return {"as_of": day_to_iso(t), "patch": patch, "patch_games": int(history.patch_games[patch]),
             "champions": history.champs, "meta": {k: rounded(v, 4) for k, v in meta.items()},
-            "teams": [team_doc(history, games, tid, lg, eligible, burned)
+            "champion_roles": champion_roles.tolist(),
+            "teams": [team_doc(history, games, tid, lg, eligible, burned, player_roles)
                       for tid, lg in sorted(league_teams(games).items())]}
 
 
@@ -209,35 +215,42 @@ def series_games(games):
     return by_series
 
 
-def similarity_columns(sim, players):
+def similarity_columns(sim, players, digits=3):
     """The similarity matrix's columns for the champions in these players' pools: every entry the browser's pool
     affinity reads for them (a player's share is 0 on any other champion)."""
     cols = sorted({c for p in players for c, n in enumerate(p["counts"]) if n})
-    return {"columns": cols, "rows": [rounded(row[cols]) for row in sim]}
+    return {"columns": cols, "rows": [rounded(row[cols], digits) for row in sim]}
+
+
+def roster_players(game, team_id):
+    return [(r["player_id"], r["player_name"]) for r in game.roster if r["team_id"] == team_id]
 
 
 def snapshot_doc(history, before, series):
-    """What Plan needs to forecast game 3 of a real series as of the series start, from the games before it only
-    (before; history holds exactly those): both teams' form, the meta, and the similarity columns their pools use."""
-    t, third = series[0].t, series[REAL_SERIES_GAMES - 1]
-    eligible = eligible_players(before)
-    teams = [form_doc(history, before, tm, eligible, t) for tm in third.teams()]
-    meta = {**history.meta(third.patch), "recent": history.recent_presence(t)}
-    return {"series_id": third.series_id, "as_of": day_to_iso(t), "patch": third.patch,
-            "patch_games": int(history.patch_games[third.patch]), "meta": {k: rounded(v, 4) for k, v in meta.items()},
-            "teams": teams,
-            "similarity": similarity_columns(history.similarity(), [p for tm in teams for p in tm["players"]])}
+    """What Plan needs to forecast game 3 of a real series as Replay does, from the games before game 3 only
+    (before, games 1-2 included; history holds exactly those): both teams' form with game 3's players, the meta,
+    the roles and the similarity columns their pools use. Exact values, so Plan's forecasts equal Replay's."""
+    third = series[REAL_SERIES_GAMES - 1]
+    player_roles, champion_roles = history.roles()
+    teams = [form_doc(history, before, tm, roster_players(third, tm), third.t, player_roles, None)
+             for tm in third.teams()]
+    meta = {**history.meta(third.patch), "recent": history.recent_presence(third.t)}
+    return {"series_id": third.series_id, "game": third.number, "as_of": day_to_iso(third.t), "patch": third.patch,
+            "patch_games": int(history.patch_games[third.patch]),
+            "meta": {k: rounded(v, None) for k, v in meta.items()}, "teams": teams,
+            "champion_roles": champion_roles.tolist(),
+            "similarity": similarity_columns(history.similarity(), [p for tm in teams for p in tm["players"]], None)}
 
 
 def write_snapshots(games, champs, ids, out_dir):
-    """snapshots/{series_id}.json for each series in ids, each from the history before the series' first game."""
+    """snapshots/{series_id}.json for each series in ids, each from the history before the series' game 3."""
     for old in out_dir.glob("snapshots/*.json"):
         old.unlink()
     by_series, history = series_games(games), History(champs)
     for i, game in enumerate(games):
-        if game.series_id in ids and game is by_series[game.series_id][0]:
-            write_json(out_dir / "snapshots" / f"{game.series_id}.json",
-                       snapshot_doc(history, games[:i], by_series[game.series_id]))
+        series = by_series[game.series_id]
+        if game.series_id in ids and len(series) >= REAL_SERIES_GAMES and game is series[REAL_SERIES_GAMES - 1]:
+            write_json(out_dir / "snapshots" / f"{game.series_id}.json", snapshot_doc(history, games[:i], series))
         history.update(game)
 
 

@@ -35,6 +35,16 @@ export function reliabilityRows(reliability) {
   }));
 }
 
+// numbers.json "live_assignment" as Proof's one line under the headline, or "" when it is missing: the 2026 top-5
+// rate with each pick's player guessed by the app's live rule, its 95% interval, and how often the guess was right.
+export function liveLine(live) {
+  if (!live || live.top5 === null || live.top5 === undefined) return "";
+  const range = live.ci95 ? ` (95% interval ${live.ci95[0].toFixed(1)}-${live.ci95[1].toFixed(1)})` : "";
+  const right = live.true_player === null || live.true_player === undefined ? ""
+    : `; the guess named the player who really played the pick ${live.true_player.toFixed(1)}% of the time`;
+  return `With players guessed as the app does live: ${live.top5.toFixed(1)}%${range}${right}.`;
+}
+
 function tops(ks) {
   const names = ks.map((k) => `top ${k}`);
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];

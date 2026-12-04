@@ -28,6 +28,8 @@ Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its o
 
 **Where it is reliable:** at top 1, 3 and 5, the forecast beats the best simple ranking in every draft phase and beyond the staples (actions whose champion was not among the 10 most present of the last 14 days), with the 95% interval of the gap above zero each time. The edge is smallest on first bans (top 5 62.4% vs 59.3%, +1.6 to +4.7 points), and beyond the staples it is right in the top 5 only 40.0% of the time (vs 31.4%). The table is on the Proof screen and in numbers.json under "reliability".
 
+**Players guessed live:** the backtest uses the player who really took each pick. In Plan the app has to guess: a pick goes to the open player in the champion's role (roles learned from earlier rosters), else to the open player who played it most recently, else to the closest pool. Scored again with that guess, the 2026 top 5 rate is **53.3%** (95% interval 52.1-54.5) instead of 54.7%, and the guess named the right player for 91.6% of 4,520 picks. The coach can move any pick to another player. In numbers.json under "live_assignment".
+
 **Data counts:** 1,736 games read from the feed; 5 skipped for fewer than 18 draft actions and 0 for an unknown team; 1,731 used. In 2026: 455 read, 452 used.
 
 ### Ban suggestion
@@ -85,13 +87,13 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 - Players with little history (new rosters, academy call-ups) are forecast mostly from meta and their team's habits.
 - The model does not see scrims, solo queue or patch notes. A champion that has been buffed but not yet played in pro games is invisible to it.
 - The data ends in October 2026. Rosters for 2027 will differ.
-- The raw GRID files are not in this repo. The licence allows non-commercial use only, and this is a non-commercial demo. The app serves only the draft records it shows (bans, picks, players, dates) and model outputs; Cloud9 confirmed on the hackathon forum that showing draft records is fine.
+- The raw GRID files are not in this repo. The licence allows non-commercial use only, and this is a non-commercial demo. The app serves only the draft records it shows (bans, picks, players, dates) and model outputs; Cloud9 confirmed on the [hackathon forum](https://cloud9.devpost.com/forum_topics/45930-hosting-a-public-demo-with-aggregate-stats-derived-from-grid-data-allowed) that showing draft records is fine.
 
 ## JetBrains tools
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from nine task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from ten task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - **Qodana (JetBrains' code quality platform)** checked the Python code: 11 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).

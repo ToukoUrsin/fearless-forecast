@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: nine task briefs, what Junie reported back, and the tests after each.">
+  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: ten task briefs, what Junie reported back, and the tests after each.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,7 +30,7 @@
     <section class="screen" aria-labelledby="built-title">
       <header class="screen-head">
         <h1 id="built-title" class="built-title">How it was built</h1>
-        <p class="screen-meta">Nine tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
+        <p class="screen-meta">Ten tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
       </header>
 
       <ol class="runs">
@@ -160,10 +160,24 @@
           <p class="run-tests"><span class="run-n">104</span><span class="run-unit">tests</span>
             <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-9.log" rel="noopener">task-9.log</a></p>
         </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 10</span>
+            <h2 class="run-title">The right player, the same forecast as Replay</h2>
+          </header>
+          <p class="run-brief">Give each pick to the right player, let the coach move it, and measure the forecast with the app's own guess; Plan form as of the game.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>With players guessed this way, the 2026 test top 5 is 53.3% (95% interval 52.1–54.5), against 54.7% with the real players. The guess named the right player for 91.6% of 4,520 picks.</li>
+            <li>I picked 60% on the 2025 validation games only (95.5% right player, against 95.1% with every champion's main role and 94.5% with no roles).</li>
+            <li>On the LYON series, Plan gives the same top 5 in the same order as Replay for every action of game 3. That holds once the pick on Cassiopeia is moved to Tactical, the player who played it.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">118</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-10.log" rel="noopener">task-10.log</a></p>
+        </li>
       </ol>
 
       <p class="built-intro">Each task ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model: Junie read the spec and design notes, wrote the code, ran the full test suite on a clean remote machine and reported back. Claude Code reviewed every result before committing it, and deployed the app. Read
-        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the nine briefs</a>,
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the ten briefs</a>,
         <a href="https://github.com/ToukoUrsin/fearless-forecast/tree/main/docs/junie-logs" rel="noopener">Junie's session logs</a> and
         <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md" rel="noopener">AI_SHOWCASE.md</a> on GitHub.</p>
     </section>

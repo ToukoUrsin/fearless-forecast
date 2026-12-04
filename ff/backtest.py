@@ -10,8 +10,10 @@ import numpy as np
 from ff.bans import SUGGEST, ban_report, ban_turns
 from ff.data import BUILD, CLOUD9, ROOT, champion_list, load_all, team_ids
 from ff.features import (BASELINES, PLAYER_HALF_LIFE, RECENT_DAYS, SHORTLIST, SKIP_REASONS, TEAM_HALF_LIFE,
-                         build_rows, draft_sequence, skip_reason)
-from ff.metrics import KS, RESAMPLES, SEED, SLICES, hit_fraction, hit_rates, interval, resample_rates, slice_rows
+                         action_states, build_rows, draft_sequence, make_row, skip_reason)
+from ff.metrics import (KS, RESAMPLES, SEED, SLICES, hit_fraction, hit_rates, interval, percent, resample_rates,
+                        slice_rows)
+from ff.roles import MAIN_SHARE, LiveGuess
 from ff.train import MODEL_PATH, SETTINGS_PATH, TRAIN_START, model_counts, split_of
 
 NUMBERS_PATH = BUILD / "numbers.json"
@@ -28,6 +30,9 @@ RELIABILITY = {
     **{name: lambda r, staple, lo=lo, hi=hi: lo <= r.k + 1 <= hi for name, (lo, hi) in PHASES.items()},
     "beyond_staples": lambda r, staple: not staple,
 }
+LIVE_RULE = (f"each pick goes to the open player in the champion's role (roles learned from earlier rosters; a champion "
+             f"has one when {MAIN_SHARE:.0%} or more of its games were in it), else to the open player who played it "
+             f"most recently, else to the one whose pool is most similar")
 
 
 def git_commit():
@@ -163,20 +168,38 @@ def ban_suggestion(turns, cloud9, selection):
 
 
 def forecast_rows(games, champs, model, scorer, start=TRAIN_START):
-    """Feature rows of games from start on, the chosen ban scorer on every ban turn of a test game, and for every
-    test action whether its real champion was a staple ({(game_id, k): bool})."""
-    turns, staples = [], {}
+    """Feature rows of games from start on, the chosen ban scorer on every ban turn of a test game, for every test
+    action whether its real champion was a staple ({(game_id, k): bool}), and the test actions again with each pick's
+    player guessed as the app does live ({rows, picks, right}: right = picks given to the player who played it)."""
+    turns, staples, live = [], {}, {"rows": [], "picks": 0, "right": 0}
 
     def visit(history, game, states):
         if split_of(game.t) == "test":
             turns.extend(ban_turns(model, history, game, states, (scorer,)))
             staples.update({(game.game_id, s.k): is_staple(s) for s in states})
+            guess = LiveGuess(history, game)
+            live["rows"].extend(make_row(s) for s in action_states(history, game, guess))
+            live["picks"] += guess.picks
+            live["right"] += guess.right
 
     rows, _ = build_rows(games, champs, start, visit=visit)
-    return rows, turns, staples
+    return rows, turns, staples, live
 
 
-def numbers(games, rows, turns, staples, model, settings):
+def live_assignment(live, model):
+    """The test top-5 rate with every pick's player guessed by the app's live rule instead of taken from the rosters,
+    its 95% interval over games, and how often the rule gave a pick to the player who really played it."""
+    rows, picks = live["rows"], live["picks"]
+    entry = {"n": len(rows), "top5": None, "ci95": None, "picks": picks,
+             "true_player": round(100 * live["right"] / picks, 1) if picks else None, "rule": LIVE_RULE}
+    if not rows:
+        return entry
+    hits = [hit_fraction(*c, INTERVAL_K) for c in model_counts(model, rows)]
+    samples, = resample_rates([r.game_id for r in rows], [hits])
+    return {**entry, "top5": percent(hits), "ci95": interval(samples)}
+
+
+def numbers(games, rows, turns, staples, live, model, settings):
     settings = dict(settings)
     selection = settings.pop("ban_selection")
     test = [r for r in rows if split_of(r.t) == "test"]
@@ -192,6 +215,7 @@ def numbers(games, rows, turns, staples, model, settings):
         "test": slice_report(test, counts),
         "cloud9_opponents": slice_report([test[i] for i in opponents], [counts[i] for i in opponents]),
         "reliability": reliability(test, counts, staples),
+        "live_assignment": live_assignment(live, model),
         "ban_suggestion": ban_suggestion(turns, cloud9, selection),
         "candidate_recall": {"train+validation": recall([r for r in rows if split_of(r.t) != "test"]),
                              "test": recall(test)},
@@ -208,8 +232,8 @@ def main():
     games, champs = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
     settings = json.loads(SETTINGS_PATH.read_text())
-    rows, turns, staples = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
-    result = numbers(games, rows, turns, staples, model, settings)
+    rows, turns, staples, live = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
+    result = numbers(games, rows, turns, staples, live, model, settings)
     NUMBERS_PATH.write_text(json.dumps(result, indent=2) + "\n")
     shutil.copyfile(NUMBERS_PATH, ROOT_NUMBERS)
 

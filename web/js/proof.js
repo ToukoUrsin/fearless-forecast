@@ -4,7 +4,7 @@
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
-import { KS, reliabilityRows, reliabilityVerdict } from "./reliability.js";
+import { KS, liveLine, reliabilityRows, reliabilityVerdict } from "./reliability.js";
 import { LOAD_FAILED, el, icon, notice } from "./ui.js";
 
 const REPO = "https://github.com/ToukoUrsin/fearless-forecast";
@@ -87,8 +87,8 @@ function ci(range, format = (r) => `${r[0].toFixed(1)}-${r[1].toFixed(1)}`) {
 }
 
 // The headline: how many points the forecast's top 5 beats the best simple ranking by, over all actions in scope,
-// each figure with its 95% interval.
-function headline(row) {
+// each figure with its 95% interval; under them, live: the rate with players guessed as the app does live ("" none).
+function headline(row, live) {
   const diff = Math.round((row.model.top5 - row.best_naive.top5) * 10) / 10;
   const range = row.ci95 || {};
   return el("div", { class: "headline" },
@@ -101,7 +101,8 @@ function headline(row) {
     el("dl", { class: "figures" },
       figure("Forecast", `${row.model.top5.toFixed(1)}%`, range.model_top5),
       figure("Best simple ranking", `${row.best_naive.top5.toFixed(1)}%`, range.best_naive_top5),
-      figure("Actions", row.n.toLocaleString("en-GB"))));
+      figure("Actions", row.n.toLocaleString("en-GB"))),
+    live ? el("p", { class: "tally-note live-line", text: live }) : null);
 }
 
 function figure(label, value, range) {
@@ -114,7 +115,8 @@ function render() {
   const shortlist = numbers.settings.shortlist;
   const head = heading();
   head.classList.add("has-tally");
-  head.append(headline(slices.all),
+  const live = scope === "test" ? liveLine(numbers.live_assignment) : "";
+  head.append(headline(slices.all, live),
     el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." }));
   root.replaceChildren(head,
     reliabilityBlock(numbers.reliability),

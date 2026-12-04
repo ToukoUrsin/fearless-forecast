@@ -7,6 +7,7 @@ import numpy as np
 
 from ff.data import BAN, DRAFT_TYPES, PICK
 from ff.metrics import rank_counts
+from ff.roles import ROLES, infer_roles
 
 PLAYER_HALF_LIFE = 45.0
 TEAM_HALF_LIFE = 30.0
@@ -111,6 +112,7 @@ class History:
         self.burned = collections.defaultdict(set)
         self.presence = []
         self.pool_products = np.zeros((self.n, self.n))
+        self.lineups = []
 
     def _zeros(self):
         return np.zeros(self.n)
@@ -148,8 +150,13 @@ class History:
         d = np.sqrt(np.diag(self.pool_products)) + 1e-9
         return self.pool_products / d[:, None] / d[None, :]
 
+    def roles(self):
+        """({player_id: role}, per-champion role) learned from the lineups seen so far (ff/roles.py)."""
+        return infer_roles(self.lineups, self.n)
+
     def update(self, game):
         self._add_pools(game)
+        self._add_lineups(game)
         for r in game.roster:
             c = self.index[r["character_name"]]
             self.plays[r["player_id"]].append((game.t, c))
@@ -167,6 +174,12 @@ class History:
             if norm > 0:
                 self.pool_products += np.outer(counts / norm, counts / norm)
 
+    def _add_lineups(self, game):
+        for tm in game.teams():
+            rows = [r for r in game.roster if r["team_id"] == tm]
+            if len(rows) == ROLES:
+                self.lineups.append(([r["player_id"] for r in rows], [self.index[r["character_name"]] for r in rows]))
+
     def _add_action(self, game, teams, action):
         c = self.index[action["champ"]]
         self.patch_pres[game.patch][c] += 1
@@ -180,8 +193,9 @@ class History:
             self.banned_against[other].append((game.t, c))
 
 
-def action_states(history, game):
-    """The state before each draft action of a game whose champion is still available."""
+def action_states(history, game, assign=None):
+    """The state before each draft action of a game whose champion is still available. A pick takes its player
+    off the open players: the one who really played it (rosters), or assign(team_id, champion, open player ids)'s."""
     seq = draft_sequence(game, history.index)
     if not is_forecastable(game, seq):
         return
@@ -205,8 +219,10 @@ def action_states(history, game):
                               [players[p] for p in roster[op] if p not in assigned],
                               meta, team_state[tm], team_state[op], n_burned, sim)
         used.add(c)
-        if a["type"] == PICK and c in owner:
-            assigned.add(owner[c])
+        if a["type"] == PICK:
+            player = owner.get(c) if assign is None else assign(tm, c, [p for p in roster[tm] if p not in assigned])
+            if player is not None:
+                assigned.add(player)
 
 
 def rival_pick_state(state, slot):
