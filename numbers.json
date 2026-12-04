@@ -1,7 +1,7 @@
 {
-  "commit": "19e4537ec7428f41fa15b46695268d2fc5969b47",
+  "commit": "356d041f75bd9cb46044fcfef36ba9433c55b952",
   "worktree_clean": true,
-  "generated_at": "2026-12-04T02:04:02+00:00",
+  "generated_at": "2026-12-04T04:06:55+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -14,6 +14,24 @@
       "train": 11991,
       "validation": 7895,
       "test": 9032
+    },
+    "feed": {
+      "all": {
+        "games_read": 1736,
+        "skipped": {
+          "fewer_than_18_actions": 5,
+          "unknown_team": 0
+        },
+        "games_used": 1731
+      },
+      "test": {
+        "games_read": 455,
+        "skipped": {
+          "fewer_than_18_actions": 3,
+          "unknown_team": 0
+        },
+        "games_used": 452
+      }
     }
   },
   "test": {
@@ -60,6 +78,21 @@
           "top3": "usual_plus_meta",
           "top5": "usual_plus_meta"
         }
+      },
+      "difference_top5": 9.2,
+      "ci95": {
+        "model_top5": [
+          53.5,
+          55.7
+        ],
+        "best_naive_top5": [
+          44.4,
+          46.5
+        ],
+        "difference_top5": [
+          8.2,
+          10.1
+        ]
       }
     },
     "picks": {
@@ -285,6 +318,21 @@
           "top3": "usual_plus_meta",
           "top5": "usual_plus_meta"
         }
+      },
+      "difference_top5": 10.1,
+      "ci95": {
+        "model_top5": [
+          53.9,
+          57.6
+        ],
+        "best_naive_top5": [
+          43.5,
+          47.6
+        ],
+        "difference_top5": [
+          8.4,
+          11.9
+        ]
       }
     },
     "picks_g3+": {
@@ -422,6 +470,21 @@
           "top3": "usual_plus_meta",
           "top5": "usual_plus_meta"
         }
+      },
+      "difference_top5": 10.8,
+      "ci95": {
+        "model_top5": [
+          47.4,
+          55.0
+        ],
+        "best_naive_top5": [
+          36.5,
+          44.2
+        ],
+        "difference_top5": [
+          7.2,
+          14.5
+        ]
       }
     },
     "picks": {
@@ -647,6 +710,21 @@
           "top3": "usual_plus_meta",
           "top5": "usual_plus_meta"
         }
+      },
+      "difference_top5": 9.6,
+      "ci95": {
+        "model_top5": [
+          49.2,
+          58.8
+        ],
+        "best_naive_top5": [
+          37.5,
+          50.8
+        ],
+        "difference_top5": [
+          2.5,
+          16.2
+        ]
       }
     },
     "picks_g3+": {
@@ -740,6 +818,118 @@
       }
     }
   },
+  "ban_suggestion": {
+    "suggested": 3,
+    "hit": "a ban turn is a hit when at least one of the 3 suggested champions was picked by the opponent later in that game",
+    "scorer": "usual_plus_meta",
+    "selection": {
+      "chosen": "usual_plus_meta",
+      "n": 3945,
+      "games": 395,
+      "rates": {
+        "next_pick": 45.1,
+        "all_picks": 46.0,
+        "mix_0.25": 48.6,
+        "mix_0.5": 47.0,
+        "mix_0.75": 46.2,
+        "usual_plus_meta": 49.5
+      }
+    },
+    "all": {
+      "n": 4512,
+      "games": 452,
+      "model": {
+        "rate": 47.0,
+        "ci95": [
+          44.7,
+          49.3
+        ]
+      },
+      "best_simple": {
+        "rate": 47.0,
+        "ci95": [
+          44.7,
+          49.3
+        ],
+        "baseline": "usual_plus_meta"
+      },
+      "recent_presence": {
+        "rate": 35.6,
+        "ci95": [
+          33.5,
+          37.6
+        ]
+      },
+      "real_ban_in_top3": {
+        "rate": 31.4,
+        "ci95": [
+          30.0,
+          32.7
+        ]
+      },
+      "difference": {
+        "points": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "simple": {
+        "patch_presence": 34.7,
+        "recent_presence": 35.6,
+        "usual": 44.1,
+        "usual_plus_meta": 47.0,
+        "opp_players": 32.1
+      }
+    },
+    "cloud9": {
+      "n": 388,
+      "games": 78,
+      "model": {
+        "rate": 45.9,
+        "ci95": [
+          37.3,
+          53.6
+        ]
+      },
+      "best_simple": {
+        "rate": 45.9,
+        "ci95": [
+          37.3,
+          53.6
+        ],
+        "baseline": "usual_plus_meta"
+      },
+      "recent_presence": {
+        "rate": 33.2,
+        "ci95": [
+          25.8,
+          39.9
+        ]
+      },
+      "real_ban_in_top3": {
+        "rate": 25.8,
+        "ci95": [
+          21.2,
+          30.6
+        ]
+      },
+      "difference": {
+        "points": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "simple": {
+        "patch_presence": 31.8,
+        "recent_presence": 33.2,
+        "usual": 35.3,
+        "usual_plus_meta": 45.9,
+        "opp_players": 22.7
+      }
+    }
+  },
   "candidate_recall": {
     "train+validation": 98.5,
     "test": 97.4
@@ -782,6 +972,7 @@
       "player": 45.0,
       "team": 30.0
     },
-    "ties": "a tied champion counts as a fractional hit (random tie-break)"
+    "ties": "a tied champion counts as a fractional hit (random tie-break)",
+    "intervals": "95% bootstrap percentile intervals, 1000 resamples of whole games, seed 2026"
   }
 }
