@@ -141,7 +141,7 @@ function gameNumber() {
 function update() {
   const game = gameNumber();
   view.title.textContent = `Before game ${game}`;
-  view.meta.textContent = `${cleanName(s.team.name)} vs ${CLOUD9} · form as of ${formatDate(s.teams.as_of)} · patch ${s.teams.patch}`;
+  view.meta.textContent = `${cleanName(s.team.name)} vs ${CLOUD9} · latest form, games up to ${formatDate(s.teams.as_of)} · patch ${s.teams.patch}`;
   for (const b of view.sides.children) b.setAttribute("aria-pressed", String(b.dataset.side === s.side));
   renderLoad();
   renderSearch();
