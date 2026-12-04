@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from pathlib import Path
 
@@ -39,6 +40,16 @@ def make_game(spec, league):
 def mini_games():
     league = json.loads((FIXTURES / "mini_league.json").read_text())
     return [make_game(spec, league) for spec in league["games"]]
+
+
+@pytest.fixture
+def late_series_games(mini_games):
+    """The fixture plus s5: a 3-game Team B vs Cloud9 Kia series from day 14, replaying s1's two games and s2's."""
+    first, base = mini_games[0].t, [g for g in mini_games if g.series_id in ("s1", "s2")]
+    late = [dataclasses.replace(g, t=first + 14 + 0.05 * i, number=i + 1, game_id=f"s5-{i + 1}", series_id="s5",
+                                patch="26.2", roster=[{**r, "series_id": "s5"} for r in g.roster])
+            for i, g in enumerate(base)]
+    return mini_games + late
 
 
 @pytest.fixture

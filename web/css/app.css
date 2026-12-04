@@ -246,7 +246,20 @@ button.tile:disabled { cursor: default; background: transparent; border-color: v
 .suggest-item { display: grid; gap: 2px; padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
 .suggest-name { display: flex; align-items: center; gap: var(--s2); }
 .suggest-item .runner-why { margin: 0; }
-.forecast-head { margin-top: var(--s2); }
+/* On Cloud9 Kia's ban turns the forecast of its own ban folds behind a closed disclosure under the suggestion. */
+.forecast-slot { display: grid; }
+.forecast-fold[hidden] { display: none; }
+.forecast-fold > summary {
+  display: flex; align-items: center; gap: var(--s2); min-height: 44px; cursor: pointer; list-style: none;
+}
+.forecast-fold > summary::-webkit-details-marker { display: none; }
+.forecast-fold > summary::before {
+  content: ""; width: 0.45em; height: 0.45em; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform 150ms var(--ease-out); flex: none;
+}
+.forecast-fold[open] > summary::before { transform: rotate(45deg); }
+.forecast-fold > summary:hover { color: var(--ink); }
+.unknown-note { color: var(--red); font-weight: 600; }
 .form-note { margin-top: calc(-1 * var(--s2)); font: italic 400 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
 
 /* Skeleton: the board's shape before data arrives */
@@ -345,6 +358,22 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .figure-n { font: 600 1.125rem/1.2 var(--data); font-variant-numeric: tabular-nums; }
 .figure-line { font: 600 1rem/1.35 var(--data); font-variant-numeric: tabular-nums; }
 .ban-proof { display: grid; gap: var(--s3); border-top: 3px solid var(--ink); padding-top: var(--s3); max-width: 46rem; }
+/* Where it is reliable: one compact table under the headline. */
+.reliability { display: grid; gap: var(--s3); border-top: 3px solid var(--ink); padding-top: var(--s3); max-width: 52rem; }
+.rel-scroll { overflow-x: auto; }
+.rel-table { width: 100%; border-collapse: collapse; font: 500 0.9375rem/1.25 var(--data); font-variant-numeric: tabular-nums; }
+.rel-table th, .rel-table td { padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.rel-table thead th { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.rel-table tbody th { font-weight: 600; }
+.rel-table .is-all th, .rel-table .is-all td { border-bottom: 2px solid var(--ink); }
+.rel-name, .rel-main, .rel-gap { display: block; }
+.rel-table .games { display: block; font-weight: 500; }
+.rel-vs { color: var(--ink-2); font-weight: 500; }
+.rel-gap { font-weight: 600; }
+.rel-cell.is-wins .rel-gap { color: var(--green); }
+.rel-cell.is-loses .rel-gap { color: var(--red); }
+.rel-cell.is-ties .rel-gap { color: var(--ink-2); }
+@media (max-width: 480px) { .rel-table { font-size: 0.875rem; } .rel-table .ci { font-size: 0.75rem; } }
 .ban-table { width: 100%; border-collapse: collapse; font: 500 1rem/1.25 var(--data); }
 .ban-table th, .ban-table td { padding: var(--s2) var(--s3) var(--s2) 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
 .ban-table thead th { font: 500 0.8125rem/1.2 var(--data); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }

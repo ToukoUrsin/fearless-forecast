@@ -1,19 +1,22 @@
 // Plan: a live draft board for the next game of a series. Pick an opponent and its side, scratch the champions
 // burned in earlier games, then enter the real bans and picks in order; before each one the forecast shows its top 5.
+// A fresh board reads the latest form (teams.json); a loaded real series reads the form as of its start
+// (snapshots/{series_id}.json), so nothing from that series or after it reaches the forecasts, reasons or pools.
 
 import {
   banWhy, chosenScorer, describeScorer, nextPickSlot, rivalState, selectionNote, suggestBans, suggestionRate,
 } from "./bans.js";
 import { allChampions } from "./champions.js";
-import { CLOUD9, loadModel, loadNumbers, loadTeams } from "./data.js";
+import { CLOUD9, loadModel, loadNumbers, loadSnapshot, loadTeams } from "./data.js";
 import { ORDER, locks, otherSide } from "./draft.js";
 import { rerank } from "./flip.js";
 import { parseHash, planFromHash, planHash } from "./hash.js";
-import { prepare, rank, whyFacts, whyLine } from "./model.js";
+import { prepare, rank, snapshotSim, whyFacts, whyLine } from "./model.js";
 import { comfortOf, deck } from "./pool.js";
-import { burnEnter, canonical, resolve, searchHits } from "./search.js";
+import { burnEnter, canonical, resolve, searchHits, unknownNote } from "./search.js";
 import {
-  LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, cleanName, el, formatDate, icon, notice, runnerItems, runnerRow, tile,
+  LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, cleanName, el, forecastFold, formatDate, icon, notice, runnerItems,
+  runnerRow, setFolded, tile,
 } from "./ui.js";
 
 const SEARCH_LIMIT = 24;
@@ -23,31 +26,33 @@ const SMALL_COLUMN = 10;
 const LEAGUES = [["LCS", "LCS 2026"], ["LEC", "LEC 2026"]];
 const COMFORT_LINE = "Comfort picks: champions a player played at least twice in their own last 20 games, with how many of those games. Runs dry: 2 or fewer comfort picks still open.";
 const SHIFT_COLUMNS = [["g1", "Game 1s"], ["g3", "Game 3"], ["g45", "Games 4-5"]];
+const OWN_BANS = `What ${CLOUD9} usually bans here (forecast)`;
+const SNAPSHOT_FAILED = "The form before this series did not load. Check your connection and try again.";
 
 let root = null;
 let view = null;
 const s = {
   teams: null, model: null, numbers: null, names: [], champIndex: new Map(), cloud9: null, team: null, side: "blue",
   vs: "", scratched: new Set(), draft: [], burnQuery: "", draftQuery: "", burnNote: "", draftNote: "", source: "",
-  switched: "",
+  switched: "", latest: null, series: "", snapshot: null, snapshots: new Map(),
 };
 
 export async function mount(section) {
   root = section;
   if (view) {
-    hashChanged();
+    await hashChanged();
     return;
   }
   await start();
 }
 
 // Back, forward or an edited link: restore the board the URL describes. A bare #plan keeps the board shown.
-export function hashChanged() {
+export async function hashChanged() {
   if (!view) return;
   const { route, raw } = parseHash(location.hash);
   if (route !== "plan") return;
   if (raw.team && location.hash !== planHash(urlState())) {
-    applyUrl(planFromHash(raw));
+    await applyUrl(planFromHash(raw));
     update();
   } else {
     writeHash();
@@ -60,6 +65,7 @@ async function start() {
     const [teams, model] = await Promise.all([loadTeams(), loadModel()]);
     s.teams = teams;
     s.model = prepare(model);
+    s.latest = { as_of: teams.as_of, patch: teams.patch, patch_games: teams.patch_games, meta: teams.meta, sim: s.model.sim, teams: null };
     loadNumbers().then((numbers) => { s.numbers = numbers; if (view) update(); }).catch(() => {});
     s.champIndex = new Map(teams.champions.map((c, i) => [c, i]));
     s.names = allChampions(teams.champions);
@@ -72,7 +78,7 @@ async function start() {
     s.team = defaultOpponent(options);
     buildView(options);
     const { route, raw } = parseHash(location.hash);
-    if (route === "plan" && raw.team) applyUrl(planFromHash(raw));
+    if (route === "plan" && raw.team) await applyUrl(planFromHash(raw));
     update();
   } catch {
     view = null;
@@ -105,9 +111,47 @@ function knownRival(id) {
   return Boolean(id) && (s.teams.teams.some((t) => t.id === id) || Boolean(other && other.id === id));
 }
 
+// The form the board reads: as of the loaded series' start, else the latest. {as_of, patch, patch_games, meta, sim,
+// teams}; teams (the snapshot's, by id) is null for the latest form, which keeps each team's own.
+function form() {
+  return s.snapshot || s.latest;
+}
+
+// A team as the board reads it: with its form as of the loaded series' start (null if the snapshot lacks it, so no
+// later form slips in), else as in teams.json.
+function formed(team, id) {
+  if (!s.snapshot) return team;
+  const f = s.snapshot.teams.get(id);
+  return f ? { ...team, ...f } : null;
+}
+
+async function fetchSnapshot(id) {
+  if (!s.snapshots.has(id)) {
+    const doc = await loadSnapshot(id);
+    s.snapshots.set(id, { ...doc, sim: snapshotSim(doc.similarity), teams: new Map(doc.teams.map((t) => [t.id, t])) });
+  }
+  return s.snapshots.get(id);
+}
+
+// Read the form as of a real series' start (id: the opponent's latest series), or the latest form (id ""). False
+// when the snapshot did not load; the board then keeps the latest form.
+async function useSeries(id) {
+  try {
+    s.snapshot = id ? await fetchSnapshot(id) : null;
+    s.series = id;
+    return true;
+  } catch {
+    s.snapshot = null;
+    s.series = "";
+    return false;
+  }
+}
+
 // URL state -> board: unknown names are dropped, and the draft stops at the first action that could not happen.
-function applyUrl(wanted) {
+async function applyUrl(wanted) {
   s.team = opponents().find((t) => t.id === wanted.team) || s.team;
+  const latest = s.team.latest_series;
+  await useSeries(latest && wanted.series === latest.series_id ? wanted.series : "");
   s.side = wanted.side;
   s.vs = wanted.vs !== s.team.id && knownRival(wanted.vs) ? wanted.vs : "";
   s.scratched = new Set(wanted.burn.map((name) => canonical(name, s.names)).filter(Boolean));
@@ -122,7 +166,7 @@ function applyUrl(wanted) {
 }
 
 function urlState() {
-  return { team: s.team.id, side: s.side, vs: s.vs, burn: [...s.scratched].sort(), draft: s.draft };
+  return { team: s.team.id, side: s.side, vs: s.vs, series: s.series, burn: [...s.scratched].sort(), draft: s.draft };
 }
 
 // push: a new browser history entry, so Back steps back through the board; otherwise the URL is only corrected.
@@ -158,6 +202,7 @@ function buildView(options) {
     loadNote: el("p", { class: "field-note", "aria-live": "polite" }),
     burnLabel: el("span", { class: "col-head", id: "plan-burn-label" }),
     burn: searchInput("plan-burn", "Type a champion, Enter to scratch", (e) => { s.burnQuery = e.target.value; s.burnNote = ""; renderBurnSearch(); }, burnKey),
+    burnUnknown: el("p", { class: "field-note unknown-note", id: "plan-burn-unknown", "aria-live": "polite" }),
     burnNote: el("p", { class: "field-note", "aria-live": "polite" }),
     burnResults: el("div", { class: "results" }),
     scratchHead: el("p", { class: "col-head" }),
@@ -171,7 +216,6 @@ function buildView(options) {
     suggest: el("div", { class: "suggest" }),
     suggestList: el("ol", { class: "runners suggest-list", "aria-label": "3 suggested bans, tap one to enter it" }),
     suggestNote: el("p", { class: "tally-note" }),
-    forecastHead: el("p", { class: "col-head forecast-head" }),
     nextGame: el("button", { class: "btn btn-primary", type: "button", onclick: startNextGame }),
     draftLabel: el("span", { class: "col-head", id: "plan-draft-label" }),
     draftSearch: searchInput("plan-draft", "Type the real champion, Enter", (e) => { s.draftQuery = e.target.value; s.draftNote = ""; renderDraftSearch(); }, draftKey),
@@ -189,6 +233,8 @@ function buildView(options) {
   };
   head.append(view.meta);
   view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote);
+  view.fold = forecastFold(view.runners, OWN_BANS);
+  view.burn.setAttribute("aria-describedby", "plan-burn-unknown");
   view.board.replaceChildren(...["blue", "red"].map((side) => {
     const slots = { ban: [], pick: [] };
     ORDER.forEach((a) => {
@@ -203,19 +249,19 @@ function buildView(options) {
       el("div", { class: "field" }, el("label", { class: "col-head", for: "plan-team", text: "Opponent" }), view.team, view.switched),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "plan-side", text: "Opponent side" }), view.sides),
       el("div", { class: "field" }, el("span", { class: "col-head", text: "Real games" }), view.load, view.loadNote)),
-    el("section", { class: "scratch-box", "aria-labelledby": "plan-burn-label" },
-      el("label", { class: "field search", for: "plan-burn" }, view.burnLabel,
-        el("span", { class: "search-box" }, icon("search"), view.burn)),
-      view.burnNote, view.burnResults,
-      el("div", { class: "scratch-head" }, view.scratchHead, view.clear), view.scratched),
     el("div", { class: "plan-board" },
       el("section", { class: "board-col", "aria-label": "This game's draft" }, view.board),
       el("aside", { class: "form", "aria-labelledby": "plan-next" },
         view.next, view.nextSub, view.own,
         el("label", { class: "field search", for: "plan-draft" }, view.draftLabel,
           el("span", { class: "search-box" }, icon("search"), view.draftSearch)),
-        view.draftNote, view.draftResults, view.suggest, view.forecastHead, view.runners,
+        view.draftNote, view.draftResults, view.suggest, view.fold.node,
         el("div", { class: "draft-actions" }, view.nextGame, view.undo, view.reset), view.forecastNote)),
+    el("section", { class: "scratch-box", "aria-labelledby": "plan-burn-label" },
+      el("label", { class: "field search", for: "plan-burn" }, view.burnLabel,
+        el("span", { class: "search-box" }, icon("search"), view.burn)),
+      view.burnUnknown, view.burnNote, view.burnResults,
+      el("div", { class: "scratch-head" }, view.scratchHead, view.clear), view.scratched),
     el("div", { class: "plan-grid" },
       el("section", { class: "decks-col", "aria-labelledby": "decks-title" },
         el("h3", { class: "form-head", id: "decks-title", text: "What they can still play" }),
@@ -226,7 +272,8 @@ function buildView(options) {
 
 function chooseTeam(id) {
   s.team = s.teams.teams.find((t) => t.id === id);
-  s.vs = "";
+  s.vs = s.series = "";
+  s.snapshot = null;
   s.scratched = new Set();
   s.draft = [];
   s.burnNote = s.draftNote = s.source = "";
@@ -258,19 +305,24 @@ function removeScratch(name) {
   update(true);
 }
 
+// A fresh start: nothing scratched, and the latest form again.
 function clearScratched() {
   s.scratched.clear();
-  s.source = s.burnNote = "";
+  s.source = s.burnNote = s.series = "";
+  s.snapshot = null;
   update(true);
 }
 
-// Enter in the scratch box only adds: an exact name, else the only match; with several matches the list stays.
+// Enter in the scratch box only adds: an exact name or alias, else the only match; with several matches the list
+// stays, with none the box says so.
 function burnKey(e) {
   if (e.key !== "Enter") return;
   e.preventDefault();
   const result = burnEnter(s.burnQuery, s.names, s.scratched);
   if (result.already) {
     s.burnNote = `${result.already} is already scratched.`;
+    renderBurnSearch();
+  } else if (result.unknown) {
     renderBurnSearch();
   } else if (result.add) {
     addScratch(result.add);
@@ -337,7 +389,7 @@ function gameNumber() {
 function update(push = false) {
   const game = gameNumber();
   view.title.textContent = `Game ${game} draft`;
-  view.meta.textContent = `${cleanName(s.team.name)} on ${s.side} side vs ${rival().name} · latest form, games up to ${formatDate(s.teams.as_of)} · patch ${s.teams.patch}`;
+  view.meta.textContent = `${cleanName(s.team.name)} on ${s.side} side vs ${rival().name} · ${formLine()} · patch ${form().patch}`;
   for (const b of view.sides.children) b.setAttribute("aria-pressed", String(b.dataset.side === s.side));
   view.switched.textContent = s.switched;
   view.burnLabel.textContent = `Scratched before game ${game}`;
@@ -348,8 +400,15 @@ function update(push = false) {
   renderBoard(sides);
   renderNext(sides, game);
   renderDecks(sides);
-  renderHabits();
+  renderHabits(sides);
   writeHash(push);
+}
+
+// The one line that says which form the board reads, without its full stop.
+function formLine() {
+  return s.snapshot
+    ? `Form as of ${formatDate(s.snapshot.as_of)}, before this series`
+    : `Latest form, games up to ${formatDate(s.teams.as_of)}`;
 }
 
 function seriesLabel(latest) {
@@ -366,23 +425,29 @@ function renderLoad() {
     : `No series of 3 or more games with ${cleanName(s.team.name)} in the data yet.`);
 }
 
-// The opponent's latest series of 3+ games against any team: its games 1-2 picks scratched, its game 3 side, and
-// the real other team on the board.
-function loadRealSeries() {
+// The opponent's latest series of 3+ games against any team: its games 1-2 picks scratched, its game 3 side, the
+// real other team on the board, and both teams' form as of the series start.
+async function loadRealSeries() {
   const latest = s.team.latest_series;
   if (!latest) return;
+  view.load.disabled = true;
+  if (!(await useSeries(latest.series_id))) {
+    s.source = SNAPSHOT_FAILED;
+    update();
+    return;
+  }
   s.scratched = new Set(latest.burned.map((name) => canonical(name, s.names)).filter(Boolean));
   s.side = latest.side;
   s.vs = latest.cloud9 || !latest.other ? "" : latest.other.id;
   s.draft = [];
   s.burnNote = s.draftNote = s.switched = "";
-  s.source = `Scratched the picks of games 1-2 and cleared the board for game 3: ${seriesLabel(latest)}. `
-    + `The forecasts use form up to the last game in the data (${formatDate(s.teams.as_of)}), which can include this series.`;
+  s.source = `Scratched the picks of games 1-2 and cleared the board for game 3: ${seriesLabel(latest)}.`;
   update(true);
 }
 
 function renderBurnSearch() {
   view.burnNote.textContent = s.burnNote;
+  view.burnUnknown.textContent = unknownNote(s.burnQuery, s.names);
   view.burnResults.replaceChildren(...results(s.burnQuery, (name) => {
     const on = s.scratched.has(name);
     return tile(name, { tag: "button", type: "button", scratched: on, onclick: () => addScratch(name),
@@ -390,12 +455,9 @@ function renderBurnSearch() {
   }));
 }
 
+// The matches as buttons; none when nothing matches (the box's inline line says so).
 function results(query, button) {
-  if (!query.trim()) return [];
-  const hits = searchHits(query, s.names);
-  return hits.length
-    ? hits.slice(0, SEARCH_LIMIT).map(button)
-    : [el("p", { class: "empty", text: `No champion matches “${query.trim()}”.` })];
+  return searchHits(query, s.names).slice(0, SEARCH_LIMIT).map(button);
 }
 
 function renderScratched() {
@@ -413,10 +475,10 @@ function renderScratched() {
 function sideTeams() {
   const draft = s.draft.map((name) => s.champIndex.get(name));
   const sideOf = (team, name, side) => ({ team, side, name,
-    locked: team ? locks(team.players, draft, side, s.model.sim) : new Map() });
-  const opp = sideOf(s.team, cleanName(s.team.name), s.side);
+    locked: team ? locks(team.players, draft, side, form().sim) : new Map() });
+  const opp = sideOf(formed(s.team, s.team.id), cleanName(s.team.name), s.side);
   const other = rival();
-  const own = sideOf(other.team, other.name, otherSide(s.side));
+  const own = sideOf(formed(other.team, other.team ? other.team.id : s.vs), other.name, otherSide(s.side));
   return { [opp.side]: opp, [own.side]: own, opp, own };
 }
 
@@ -451,7 +513,7 @@ function renderNext(sides, game) {
       : `All ${ORDER.length} actions of game ${game} are in. Undo last or reset the game to change it.`;
     view.own.hidden = true;
     view.suggest.hidden = true;
-    view.forecastHead.hidden = true;
+    setFolded(view.fold, false);
     view.draftLabel.textContent = "Enter the real champion";
     view.draftResults.replaceChildren();
     rerank(view.runners, [], runnerRow);
@@ -461,7 +523,8 @@ function renderNext(sides, game) {
   const action = ORDER[k];
   const acting = sides[action.side];
   const other = acting === sides.opp ? sides.own : sides.opp;
-  const suggesting = action.type === "ban" && acting === sides.own && acting.team === s.cloud9 && Boolean(s.cloud9);
+  const suggesting = action.type === "ban" && acting === sides.own && Boolean(s.cloud9 && acting.team)
+    && acting.team.id === s.cloud9.id;
   view.next.textContent = suggesting ? `${CLOUD9} ban: suggested` : `Next: ${acting.name} ${action.type}`;
   view.nextSub.textContent = `Action ${k + 1} of ${ORDER.length} · ${SIDE_NAMES[action.side]}`;
   view.own.hidden = acting !== sides.own;
@@ -470,12 +533,16 @@ function renderNext(sides, game) {
   renderDraftSearch();
   const state = boardState(k, acting, other, game);
   view.suggest.hidden = !suggesting;
-  view.forecastHead.hidden = !suggesting;
-  view.forecastHead.textContent = `Forecast: what ${acting.name} would ban`;
+  setFolded(view.fold, suggesting);
   if (suggesting) renderSuggestion(state, acting, other);
-  const runners = withWhy(state, acting, other, rank(s.model, state));
+  const runners = withWhy(state, acting, other, rank(model(), state));
   rerank(view.runners, runnerItems(runners).map((item) => ({ ...item, onpick: () => enter(item.champion) })), runnerRow);
-  view.forecastNote.textContent = `Computed in your browser from games up to ${formatDate(s.teams.as_of)}. Tap a champion to enter it.`;
+  view.forecastNote.textContent = `${formLine()}. Computed in your browser. Tap a champion to enter it.`;
+}
+
+// The forecast model with the similarity of the form the board reads.
+function model() {
+  return { ...s.model, sim: form().sim };
 }
 
 // Cloud9 Kia's ban turn: the 3 bans of the scorer chosen on validation (numbers.json), with reasons.
@@ -484,9 +551,9 @@ function renderSuggestion(state, acting, other) {
   const rivalPick = rivalState(state, nextPickSlot(state.k, other.side));
   const closed = (c) => !s.teams.champions[c] || Boolean(takenReason(s.teams.champions[c]));
   const players = other.team ? other.team.players.filter((p) => !other.locked.has(p)).map((p) => ({ ...p, name: cleanName(p.name) })) : [];
-  const suggested = withWhy(rivalPick, other, acting, suggestBans(s.model, state, other.side, scorer)).map((r, i) => {
+  const suggested = withWhy(rivalPick, other, acting, suggestBans(model(), state, other.side, scorer), true).map((r, i) => {
     const comfort = comfortOf(players, r.index, closed);
-    return comfort ? { ...r, why: banWhy({ rank: i + 1, comfort }, s.teams.as_of, scorer) } : r;
+    return comfort ? { ...r, why: banWhy({ rank: i + 1, comfort: { ...comfort, team: other.name } }, form().as_of, scorer) } : r;
   });
   rerank(view.suggestList, runnerItems(suggested).map((item) => ({ ...item, onpick: () => enter(item.champion) })), runnerRow);
   view.suggestNote.textContent = [describeScorer(scorer), selectionNote(s.numbers), suggestionRate(s.numbers)]
@@ -510,7 +577,7 @@ function openPlayers(side) {
 
 function habits(side) {
   if (side.team) return side.team.history;
-  const zero = s.model.champions.map(() => 0);
+  const zero = s.teams.champions.map(() => 0);
   return { bans: zero, picks: zero, banned_against: zero };
 }
 
@@ -520,28 +587,34 @@ function boardState(k, acting, other, game) {
     k, is_ban: ORDER[k].type === "ban", game, n_burned: s.scratched.size,
     unavailable: [...s.scratched, ...s.draft].map((c) => s.champIndex.get(c)).filter((c) => c !== undefined),
     own: openPlayers(acting), opp: openPlayers(other),
-    meta: s.teams.meta, team_own: habits(acting), team_opp: habits(other),
+    meta: form().meta, team_own: habits(acting), team_opp: habits(other),
   };
 }
 
-function withWhy(state, acting, other, runners) {
-  const team = (side) => ({ name: side.name, banned: side.team ? side.team.banned_30d : s.model.champions.map(() => 0) });
-  const context = {
-    as_of: s.teams.as_of, patch: s.teams.patch, patch_games: s.teams.patch_games, own: team(acting), opp: team(other),
-  };
-  return runners.map((r) => ({ ...r, why: whyLine(whyFacts(state, context, r.index), s.teams.as_of) }));
+// Each runner with its one-line reason. theirs: the state's acting team is not the one on the turn (a ban suggestion
+// reads the opponent's next pick), so its players are named with their team.
+function withWhy(state, acting, other, runners, theirs = false) {
+  const f = form();
+  const team = (side) => ({ name: side.name, banned: side.team ? side.team.banned_30d : s.teams.champions.map(() => 0) });
+  const context = { as_of: f.as_of, patch: f.patch, patch_games: f.patch_games, own: team(acting), opp: team(other) };
+  return runners.map((r) => {
+    const facts = whyFacts(state, context, r.index);
+    if (theirs && facts.player) facts.player = { ...facts.player, team: acting.name };
+    return { ...r, why: whyLine(facts, f.as_of) };
+  });
 }
 
 function renderDecks(sides) {
   const champs = s.teams.champions;
   const closed = (c) => Boolean(takenReason(champs[c]));
-  const decks = s.team.players.map((p) => deck(p, champs, closed, sides.opp.locked.get(p)));
+  const players = sides.opp.team ? sides.opp.team.players : [];
+  const decks = players.map((p) => deck(p, champs, closed, sides.opp.locked.get(p)));
   renderDecksSummary(decks);
   if (!decks.length) {
     view.decks.replaceChildren(el("p", { class: "empty", text: `No ${cleanName(s.team.name)} player has 3 or more 2026 games in the data.` }));
     return;
   }
-  view.decks.replaceChildren(...s.team.players.map((p, i) => deckCard(p, decks[i])));
+  view.decks.replaceChildren(...players.map((p, i) => deckCard(p, decks[i])));
 }
 
 function deckCard(player, d) {
@@ -583,11 +656,13 @@ function plural(n, word) {
   return `${n} ${n === 1 ? word : `${word}s`}`;
 }
 
-function renderHabits() {
+function renderHabits(sides) {
   const team = cleanName(s.team.name);
-  const t = s.team.tendencies;
+  const t = sides.opp.team.tendencies;
   view.habitsTitle.textContent = `How ${team} drafts`;
-  view.habitsSub.textContent = `From their ${t.games} drafts in 2026, up to ${formatDate(s.teams.as_of)}.`;
+  view.habitsSub.textContent = s.snapshot
+    ? `From their ${t.games} drafts in 2026 before this series (${formatDate(s.snapshot.as_of)}).`
+    : `From their ${t.games} drafts in 2026, up to ${formatDate(s.teams.as_of)}.`;
   view.habits.replaceChildren(
     el("div", { class: "habit" },
       el("h4", { class: "habit-q", text: `What does ${team} ban and pick most?` }),

@@ -97,6 +97,19 @@ def test_readme_ban_selection_matches_numbers_json():
         assert "the app's suggestion is the opponent's usual picks plus the current meta" in readme()
 
 
+def test_readme_reliability_line_matches_numbers_json():
+    slices = numbers()["reliability"]["slices"]
+    first, beyond = slices["first_bans"], slices["beyond_staples"]
+    assert all(v == "wins" for s in slices.values() for v in s["verdict"].values())
+    assert min(slices, key=lambda name: slices[name]["difference"]["top5"]) == "first_bans"
+    text = readme()
+    assert "beats the best simple ranking in every draft phase and beyond the staples" in text
+    assert (f"(top 5 {first['model']['top5']:.1f}% vs {first['best_simple']['top5']:.1f}%, "
+            f"{points(first['ci95']['difference']['top5'])} points)") in text
+    assert (f"right in the top 5 only {beyond['model']['top5']:.1f}% of the time "
+            f"(vs {beyond['best_simple']['top5']:.1f}%)") in text
+
+
 def test_readme_headline_matches_numbers_json():
     text = readme()
     s = numbers()["test"]["all"]

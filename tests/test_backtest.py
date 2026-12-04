@@ -2,7 +2,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ff.backtest import best_naive, forecast_rows, numbers, recall, slice_report
+from ff.backtest import (PHASES, RELIABILITY, STAPLES, best_naive, forecast_rows, is_staple, numbers, recall,
+                         reliability, slice_report, verdict)
 from ff.features import BASELINES, COL, FEATURES, SHORTLIST, SKIP_REASONS, baseline_scores
 from ff.metrics import SLICES, interval, rank_counts, resample_rates
 
@@ -70,8 +71,8 @@ def test_bootstrap_resamples_whole_games_with_a_fixed_seed():
 
 def test_numbers_schema(mini_games, mini_champs, tiny_model):
     selection = {"chosen": "mix_0.5", "n": 7, "games": 2, "rates": {"mix_0.5": 50.0}}
-    rows, turns = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
-    result = numbers(mini_games, rows, turns, tiny_model, {"num_leaves": 4, "ban_selection": selection})
+    rows, turns, staples = forecast_rows(mini_games, mini_champs, tiny_model, "mix_0.5")
+    result = numbers(mini_games, rows, turns, staples, tiny_model, {"num_leaves": 4, "ban_selection": selection})
     assert set(result) >= {"commit", "generated_at", "data", "test", "cloud9_opponents", "candidate_recall",
                            "settings"}
     assert result["data"]["actions"] == {"train": 0, "validation": 0, "test": 100}
@@ -91,6 +92,60 @@ def test_numbers_schema(mini_games, mini_champs, tiny_model):
     assert all(set(t.hits) == {"mix_0.5"} for t in turns)
     assert set(bans["all"]) >= {"model", "best_simple", "recent_presence", "real_ban_in_top3", "difference"}
     assert all(len(bans["all"][k]["ci95"]) == 2 for k in ("model", "best_simple", "recent_presence"))
+    slices = result["reliability"]["slices"]
+    assert list(slices) == list(RELIABILITY)
+    assert slices["all"]["n"] == 100 and slices["all"]["model"] == result["test"]["all"]["model"]
+    assert sum(slices[p]["n"] for p in PHASES) == 100
+    assert slices["all"]["best_simple"]["top5"] == result["test"]["all"]["best_naive"]["top5"]
+    assert set(staples) == {(r.game_id, r.k) for r in rows}
+
+
+def reliability_rows(ks, games, staple_ks=()):
+    """Rows at actions ks (0-based) of the given games; a simple ranking that always hits at rank 4."""
+    rows = [SimpleNamespace(k=k, game_id=g, baselines={b: (3, 0) if b == "usual" else (99, 0) for b in BASELINES})
+            for g in games for k in ks]
+    staples = {(r.game_id, r.k): r.k in staple_ks for r in rows}
+    return rows, staples
+
+
+def test_reliability_slices_by_draft_phase_and_staples():
+    rows, staples = reliability_rows([0, 5, 6, 11, 12, 15, 16, 19], ["a", "b", "c"], staple_ks=(0, 6))
+    counts = [(0, 0)] * len(rows)
+    report = reliability(rows, counts, staples)
+    slices = report["slices"]
+    assert report["phases"] == {"first_bans": [1, 6], "first_picks": [7, 12], "second_bans": [13, 16],
+                                 "second_picks": [17, 20]}
+    assert {name: s["n"] for name, s in slices.items()} == {
+        "all": 24, "first_bans": 6, "first_picks": 6, "second_bans": 6, "second_picks": 6, "beyond_staples": 18}
+    assert slices["all"]["model"] == {"top1": 100.0, "top3": 100.0, "top5": 100.0}
+    assert slices["all"]["best_simple"]["top5"] == 100.0 and slices["all"]["best_simple"]["top3"] == 0.0
+    assert slices["all"]["best_simple"]["baseline"]["top5"] == "usual"
+    assert slices["all"]["difference"] == {"top1": 100.0, "top3": 100.0, "top5": 0.0}
+    assert slices["all"]["verdict"] == {"top1": "wins", "top3": "wins", "top5": "ties"}
+    assert set(slices["all"]["ci95"]) == {"model", "best_simple", "difference"}
+    assert slices["all"]["ci95"]["difference"]["top5"] == [0.0, 0.0]
+
+
+def test_reliability_keeps_empty_slices_without_intervals():
+    rows, staples = reliability_rows([0, 1], ["a"])
+    slices = reliability(rows, [(9, 0)] * 2, staples)["slices"]
+    assert slices["first_picks"] == {"n": 0, "model": {"top1": None, "top3": None, "top5": None},
+                                     "best_simple": slices["first_picks"]["best_simple"]}
+    assert slices["first_bans"]["verdict"] == {"top1": "ties", "top3": "ties", "top5": "loses"}
+
+
+def test_verdict_reads_the_interval_of_the_difference():
+    assert verdict([0.5, 3.0]) == "wins" and verdict([-3.0, -0.1]) == "loses" and verdict([-1.0, 2.0]) == "ties"
+    assert verdict([0.0, 2.0]) == "ties"
+
+
+def test_a_staple_is_a_top_10_champion_of_the_last_14_days():
+    recent = np.array([20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 11, 10, 0], float)
+    staple = [is_staple(SimpleNamespace(meta={"recent": recent}, target=c)) for c in range(len(recent))]
+    assert STAPLES == 10
+    assert staple == [True] * 11 + [False, False]
+    nothing = SimpleNamespace(meta={"recent": np.zeros(13)}, target=0)
+    assert is_staple(nothing) is False
 
 
 def test_shortlist_recall_is_the_share_of_real_choices_on_the_shortlist():

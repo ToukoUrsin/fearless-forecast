@@ -9,12 +9,37 @@ import { ORDER, locks } from "../web/js/draft.js";
 import {
   parseHash, planFromHash, planHash, proofFromHash, proofHash, replayFromHash, replayHash,
 } from "../web/js/hash.js";
-import { whyLine } from "../web/js/model.js";
+import { playerName, snapshotSim, whyFacts, whyLine } from "../web/js/model.js";
 import { comfortOf, deck } from "../web/js/pool.js";
-import { burnEnter, canonical, resolve, searchHits } from "../web/js/search.js";
+import { reliabilityRows, reliabilityVerdict } from "../web/js/reliability.js";
+import { burnEnter, canonical, resolve, searchHits, unknownNote } from "../web/js/search.js";
+
+// Every reason Plan can show from a series snapshot (ff/export.py snapshot_doc): for each champion, the facts of a
+// pick by the first team and of a ban by it (naming the second team's players), with the lines they read as.
+function snapshotReasons(doc) {
+  const [own, opp] = doc.teams;
+  const players = (t) => t.players.map((p) => ({ name: p.name, counts: p.counts, recent: p.recent, last: p.days_since }));
+  const context = { as_of: doc.as_of, patch: doc.patch, patch_games: doc.patch_games,
+    own: { name: "Own", banned: own.banned_30d }, opp: { name: "Rival", banned: opp.banned_30d } };
+  const out = [];
+  for (const is_ban of [false, true]) {
+    const state = { is_ban, own: players(own), opp: players(opp), meta: doc.meta };
+    for (let c = 0; c < doc.meta.pres.length; c++) {
+      const facts = whyFacts(state, context, c);
+      out.push({ facts, line: whyLine(facts, doc.as_of) });
+    }
+  }
+  return out;
+}
 
 const CALLS = {
   burnEnter: (query, champions, scratched) => burnEnter(query, champions, new Set(scratched)),
+  unknownNote,
+  playerName,
+  snapshotReasons,
+  snapshotSim: (similarity) => snapshotSim(similarity).map((row) => [...row]),
+  reliabilityRows,
+  reliabilityVerdict: (reliability) => reliabilityVerdict(reliabilityRows(reliability)),
   resolve,
   searchHits,
   canonical,

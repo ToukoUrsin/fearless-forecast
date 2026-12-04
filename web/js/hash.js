@@ -1,6 +1,7 @@
-// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&burn=<names>&draft=<names in order>,
-// #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9. Lists are comma separated, each name
-// percent-encoded; vs is left out when the other side is Cloud9 Kia. No DOM, so node can test it.
+// Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&series=<id>&burn=<names>
+// &draft=<names in order>, #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9. Lists are comma separated,
+// each name percent-encoded; vs is left out when the other side is Cloud9 Kia, series (the real series loaded, whose
+// form as of its start the board uses) when none is. No DOM, so node can test it.
 
 function decode(text) {
   try {
@@ -41,14 +42,15 @@ export function planFromHash(raw) {
     team: decode(raw.team || ""),
     side: raw.side === "red" ? "red" : "blue",
     vs: decode(raw.vs || ""),
+    series: decode(raw.series || ""),
     burn: list(raw.burn),
     draft: list(raw.draft),
   };
 }
 
-export function planHash({ team, side, vs = "", burn, draft }) {
+export function planHash({ team, side, vs = "", series = "", burn, draft }) {
   return `#plan${query([["team", encodeURIComponent(team)], ["side", side], ["vs", encodeURIComponent(vs)],
-    ["burn", encodeList(burn)], ["draft", encodeList(draft)]])}`;
+    ["series", encodeURIComponent(series)], ["burn", encodeList(burn)], ["draft", encodeList(draft)]])}`;
 }
 
 function count(text, min) {

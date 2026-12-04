@@ -133,9 +133,21 @@ export function usualPlusMeta(model, state) {
   return usual.map((v, c) => v / u + recent[c] / r);
 }
 
+// A Plan snapshot's similarity columns ({columns, rows}, see ff/export.py similarity_columns) as a full n x n
+// matrix, 0 in every other column: the snapshot's players have no games on those champions, so no affinity reads them.
+export function snapshotSim(similarity) {
+  const n = similarity.rows.length;
+  return similarity.rows.map((row) => {
+    const full = new Float64Array(n);
+    similarity.columns.forEach((c, i) => { full[c] = row[i]; });
+    return full;
+  });
+}
+
 // Why a champion is a runner. Facts have the shape ff/export.py Reasons.facts writes for the replays:
-// {player | opp_player: {name, games, last_on, recent}, patch: {patch, share, games}, banned: {team, n}};
-// last_on is the ISO date (YYYY-MM-DD) the player last played the champion.
+// {player | opp_player: {name, games, last_on, recent, team?}, patch: {patch, share, games}, banned: {team, n}};
+// last_on is the ISO date (YYYY-MM-DD) the player last played the champion; team is set when the player is not on
+// the acting team.
 const WHY_MAX_CHARS = 60;
 const WHY_SECOND_MIN = 0.4;
 const MIN_PATCH_GAMES = 10;
@@ -159,10 +171,16 @@ export function whyFacts(state, context, c) {
   const team = state.is_ban ? context.opp : context.own;
   const player = bestPlayer(state.is_ban ? state.opp : state.own, c, context.as_of);
   const facts = {};
-  if (player) facts[state.is_ban ? "opp_player" : "player"] = player;
+  if (player && state.is_ban) facts.opp_player = { ...player, team: context.opp.name };
+  else if (player) facts.player = player;
   if (team && team.banned[c] > 0) facts.banned = { team: team.name, n: team.banned[c] };
   if (state.meta.pres[c] > 0) facts.patch = { patch: context.patch, share: state.meta.pres[c], games: context.patch_games };
   return facts;
+}
+
+// "Blaber (Cloud9 Kia)" for a player of the other team, "Blaber" for the acting team's own.
+export function playerName(f) {
+  return f.team ? `${f.name} (${f.team})` : f.name;
 }
 
 function times(n) {
@@ -179,9 +197,9 @@ const WHY = {
   player: {
     named: true,
     strength: (f) => f.recent / 1.5,
-    say: (f, asOf) => `${f.name} played it ${times(f.games)}, last on ${shortDate(f.last_on, asOf)}`,
+    say: (f, asOf) => `${playerName(f)} played it ${times(f.games)}, last on ${shortDate(f.last_on, asOf)}`,
   },
-  opp_player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${f.name} plays it` },
+  opp_player: { named: true, strength: (f) => f.recent / 1.5, say: (f) => `${playerName(f)} plays it` },
   banned: { strength: (f) => f.n / 3, say: (f) => `banned against ${f.team} ${times(f.n)} in 30 days` },
   patch: {
     strength: (f) => (f.games >= MIN_PATCH_GAMES ? 0.9 * f.share : 0),

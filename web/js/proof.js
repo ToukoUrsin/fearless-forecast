@@ -4,6 +4,7 @@
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
+import { KS, reliabilityRows, reliabilityVerdict } from "./reliability.js";
 import { LOAD_FAILED, el, icon, notice } from "./ui.js";
 
 const REPO = "https://github.com/ToukoUrsin/fearless-forecast";
@@ -116,6 +117,7 @@ function render() {
   head.append(headline(slices.all),
     el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." }));
   root.replaceChildren(head,
+    reliabilityBlock(numbers.reliability),
     el("div", { class: "pills segmented", role: "group", "aria-label": "Which drafts" },
       Object.entries(SCOPES).map(([key, label]) => el("button", {
         class: "pill", type: "button", "aria-pressed": String(key === scope), onclick: () => chooseScope(key),
@@ -140,6 +142,31 @@ function gamesThree(row) {
   const diff = Math.round((row.model.top5 - row.best_naive.top5) * 10) / 10;
   return el("p", { class: "figure-line" }, `Games 3+: ${row.model.top5.toFixed(1)}% vs ${row.best_naive.top5.toFixed(1)}%, ${signed(diff)} points`,
     ci(row.ci95.difference_top5, pointsRange));
+}
+
+const VERDICT_TEXT = { wins: "ahead", ties: "level", loses: "behind" };
+
+// Where it is reliable: on every 2026 action, each draft phase and beyond the staples, the forecast's top-1/3/5
+// against the best simple ranking, with the 95% interval of the gap. Always all teams, whatever the toggle says.
+function reliabilityBlock(reliability) {
+  const rows = reliabilityRows(reliability);
+  if (!rows.length) return "";
+  const cell = (c) => el("td", { class: `rel-cell is-${c.verdict}` },
+    el("span", { class: "rel-main" }, el("strong", { text: c.forecast }), el("span", { class: "rel-vs", text: ` vs ${c.simple}` })),
+    el("span", { class: "rel-gap", text: `${c.difference} ${VERDICT_TEXT[c.verdict]}` }),
+    el("span", { class: "ci", text: c.range }));
+  return el("section", { class: "reliability", "aria-labelledby": "reliability-title" },
+    el("h3", { class: "form-head", id: "reliability-title", text: "Where it is reliable" }),
+    el("p", { class: "form-sub", text: "Every 2026 action, all teams: the forecast's hit rate (%) vs the best simple ranking's, the gap in points and its 95% interval." }),
+    el("div", { class: "rel-scroll" }, el("table", { class: "rel-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "visually-hidden", text: "Actions" })),
+        ...KS.map((k) => el("th", { scope: "col", text: `Top ${k}` })))),
+      el("tbody", {}, rows.map((row) => el("tr", { class: row.key === "all" ? "is-all" : "" },
+        el("th", { scope: "row" }, el("span", { class: "rel-name", text: row.name }),
+          el("span", { class: "games", text: [row.detail, `n = ${row.n.toLocaleString("en-GB")}`].filter(Boolean).join(" · ") })),
+        ...row.cells.map(cell)))))),
+    el("p", { class: "figure-line", text: reliabilityVerdict(rows) }),
+    el("p", { class: "form-sub", text: `Beyond the staples: ${reliability.staples}. The best simple ranking is ${reliability.best_simple}, so it is flattered. ${reliability.verdict[0].toUpperCase()}${reliability.verdict.slice(1)}.` }));
 }
 
 function dataLine(feed) {

@@ -3,7 +3,7 @@
 // ff/bans.py. No DOM, so node can test it.
 
 import { ORDER } from "./draft.js";
-import { availableMask, chances, usualPlusMeta, whyLine } from "./model.js";
+import { availableMask, chances, playerName, usualPlusMeta, whyLine } from "./model.js";
 import { ordinal } from "./ui.js";
 
 export const SUGGEST = 3;
@@ -112,10 +112,14 @@ function lead(rank, scorer) {
 }
 
 // The reason line for a suggested ban. facts: the runner facts of model.js whyLine, plus rank (1-based, in the
-// suggestion) and comfort ({name, open}: the open player it is a comfort pick of). scorer: the suggestion's scorer.
+// suggestion) and comfort ({name, open, team?}: the open player it is a comfort pick of; team when the player is
+// not on the banning team). scorer: the suggestion's scorer.
 export function banWhy(facts, asOf, scorer = NEXT_PICK) {
   if (!facts.comfort) return whyLine(facts, asOf);
-  const { name, open } = facts.comfort;
-  const pool = open === 1 ? `${name}'s last open comfort pick` : `one of ${name}'s ${open} open comfort picks`;
+  const { open, team } = facts.comfort;
+  const who = playerName(facts.comfort);
+  const pool = team
+    ? (open === 1 ? `the last open comfort pick of ${who}` : `one of the ${open} open comfort picks of ${who}`)
+    : (open === 1 ? `${who}'s last open comfort pick` : `one of ${who}'s ${open} open comfort picks`);
   return `${lead(facts.rank, scorer)}; ${pool}`;
 }

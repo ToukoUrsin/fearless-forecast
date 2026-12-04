@@ -4,9 +4,10 @@ import json
 import numpy as np
 import pytest
 
-from ff.export import (COMFORT_WINDOW, burned_before, comfort_counts, draft_shift, draft_sides, model_doc, teams_doc,
-                       write_series)
-from ff.features import FEATURES, SHORTLIST, History, build_rows
+from ff.data import day_to_iso
+from ff.export import (COMFORT_WINDOW, burned_before, comfort_counts, draft_shift, draft_sides, model_doc,
+                       snapshot_ids, teams_doc, write_series, write_snapshots)
+from ff.features import FEATURES, NEVER, SHORTLIST, History, build_rows
 
 
 def walk(node, x):
@@ -169,6 +170,88 @@ def test_why_facts_give_the_date_a_player_last_played_it(mini_games, mini_champs
     assert facts
     for started, fact in facts:
         assert "days" not in fact and len(fact["last_on"]) == 10 and fact["last_on"] < started[:10]
+
+
+def snapshot(games, champs, tmp_path, series_id="s5"):
+    write_snapshots(games, champs, {series_id}, tmp_path)
+    return json.loads((tmp_path / "snapshots" / f"{series_id}.json").read_text())
+
+
+def test_plan_snapshot_holds_only_the_form_before_the_series(late_series_games, mini_champs, tmp_path):
+    games = late_series_games
+    start = next(g for g in games if g.series_id == "s5").t
+    doc = snapshot(games, mini_champs, tmp_path)
+    assert doc["series_id"] == "s5" and doc["as_of"] == day_to_iso(start) and doc["patch"] == "26.2"
+    before = History(mini_champs)
+    for g in games:
+        if g.t < start:
+            before.update(g)
+    teams = {t["id"]: t for t in doc["teams"]}
+    assert set(teams) == {"T1", "T2"}
+    for team in teams.values():
+        assert len(team["players"]) == 5
+        for p in team["players"]:
+            assert p["counts"] == before.pool_counts(p["id"]).astype(int).tolist()
+            assert all(d > 0 for d in p["days_since"]) and min(p["days_since"]) < NEVER
+            assert sum(p["last20"]) == p["last20_games"] == len(before.plays[p["id"]])
+    assert np.allclose(doc["meta"]["recent"], before.recent_presence(start), atol=1e-4)
+    assert teams["T2"]["tendencies"]["games"] == 5
+
+
+def test_plan_snapshot_differs_from_the_latest_form_that_includes_the_series(late_series_games, mini_champs,
+                                                                             tmp_path):
+    _, history = build_rows(late_series_games, mini_champs)
+    latest = teams_doc(late_series_games, history)
+    assert snapshot_ids(latest) == {"s5"}
+    doc = snapshot(late_series_games, mini_champs, tmp_path)
+    now = {p["id"]: p["counts"] for t in latest["teams"] for p in t["players"]}
+    then = {p["id"]: p["counts"] for t in doc["teams"] for p in t["players"]}
+    assert all(sum(now[pid]) == sum(counts) + 3 for pid, counts in then.items())
+
+
+def test_plan_snapshot_carries_the_similarity_columns_its_pools_read(late_series_games, mini_champs, tmp_path):
+    doc = snapshot(late_series_games, mini_champs, tmp_path)
+    played = {c for t in doc["teams"] for p in t["players"] for c, n in enumerate(p["counts"]) if n}
+    sim = doc["similarity"]
+    assert sim["columns"] == sorted(played) and len(sim["rows"]) == len(mini_champs)
+    assert all(len(row) == len(played) for row in sim["rows"])
+    before = History(mini_champs)
+    for g in late_series_games[:5]:
+        before.update(g)
+    full = before.similarity()
+    assert np.allclose(np.array(sim["rows"]), full[:, sim["columns"]], atol=1e-3)
+
+
+def test_snapshots_are_rewritten_for_the_series_asked_for_only(late_series_games, mini_champs, tmp_path):
+    (tmp_path / "snapshots").mkdir()
+    (tmp_path / "snapshots" / "old.json").write_text("{}")
+    snapshot(late_series_games, mini_champs, tmp_path)
+    assert [p.name for p in (tmp_path / "snapshots").glob("*.json")] == ["s5.json"]
+
+
+def test_reasons_naming_the_other_teams_player_say_the_team(late_series_games, mini_champs, tiny_model, tmp_path):
+    write_series(late_series_games, mini_champs, tiny_model, tmp_path, "next_pick")
+    names = {"T1": "Cloud9 Kia", "T2": "Team B", "T3": "Team C"}
+    seen = {"opp_player": 0, "player": 0, "suggested": 0}
+    for path in (tmp_path / "series").glob("*.json"):
+        for game in json.loads(path.read_text())["games"]:
+            for a in game["actions"]:
+                if not a["forecast"]:
+                    continue
+                other = next(t for t in (game["blue"]["id"], game["red"]["id"]) if t != a["team_id"])
+                for r in a["forecast"]["top5"]:
+                    if "opp_player" in r["why"]:
+                        seen["opp_player"] += 1
+                        assert r["why"]["opp_player"]["team"] == names[other]
+                    if "player" in r["why"]:
+                        seen["player"] += 1
+                        assert "team" not in r["why"]["player"]
+                for x in a["forecast"].get("ban_suggestion") or []:
+                    for key in ("player", "comfort"):
+                        if key in x["why"]:
+                            seen["suggested"] += 1
+                            assert x["why"][key]["team"] == names[other]
+    assert all(seen.values())
 
 
 def test_board_sides_follow_the_draft_order_not_the_roster_label(mini_games):

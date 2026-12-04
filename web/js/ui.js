@@ -107,6 +107,25 @@ export function runnerItems(top) {
   return top.map((r, i) => ({ key: r.champion, champion: r.champion, p: r.p, why: r.why, top: best, rank: i + 1 }));
 }
 
+// The forecast list in a slot that folds it behind a closed disclosure (summary: its title) when another list is the
+// one to act on. {node, details, list}; setFolded moves the list in and out.
+export function forecastFold(list, summary) {
+  const details = el("details", { class: "forecast-fold" }, el("summary", { class: "col-head", text: summary }));
+  return { node: el("div", { class: "forecast-slot" }, details, list), details, list };
+}
+
+// folded: the list goes into the disclosure, closed; otherwise it shows openly and the disclosure is hidden.
+export function setFolded(fold, folded) {
+  const inside = fold.list.parentNode === fold.details;
+  if (folded && !inside) {
+    fold.details.open = false;
+    fold.details.append(fold.list);
+  } else if (!folded && inside) {
+    fold.node.append(fold.list);
+  }
+  fold.details.hidden = !folded;
+}
+
 export function notice(message, retry) {
   return el("div", { class: "notice", role: "alert" },
     el("p", { text: message }),

@@ -26,6 +26,8 @@ Top 1: 18.5%, top 3: 41.1% (all actions). Each simple ranking is scored on its o
 | Games 3+ of a series | 53.9-57.6% | 43.5-47.6% | +8.4 to +11.9 |
 | Actions by Cloud9 Kia's opponents | 47.4-55.0% | 36.5-44.2% | +7.2 to +14.5 |
 
+**Where it is reliable:** at top 1, 3 and 5, the forecast beats the best simple ranking in every draft phase and beyond the staples (actions whose champion was not among the 10 most present of the last 14 days), with the 95% interval of the gap above zero each time. The edge is smallest on first bans (top 5 62.4% vs 59.3%, +1.6 to +4.7 points), and beyond the staples it is right in the top 5 only 40.0% of the time (vs 31.4%). The table is on the Proof screen and in numbers.json under "reliability".
+
 **Data counts:** 1,736 games read from the feed; 5 skipped for fewer than 18 draft actions and 0 for an unknown team; 1,731 used. In 2026: 455 read, 452 used.
 
 ### Ban suggestion
@@ -74,7 +76,7 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 - **Real:** all drafts, rosters and results come from the GRID data released for this hackathon (LCK, LEC and LTA 2025; LEC and LCS 2026). Every percentage is measured on real 2026 drafts the model never trained on.
 - **Synthetic:** the unit-test fixtures in `tests/fixtures` are hand-written and are not GRID data.
-- **Simulated:** on the Plan screen you choose which champions are burned. Its forecasts are computed for that hypothetical state using each team's form as of the last game in the data (October 2026).
+- **Simulated:** on the Plan screen you choose which champions are burned. Its forecasts are computed for that hypothetical state using each team's form as of the last game in the data (October 2026), or, after loading games 1-2 of a real series, as of that series' start.
 
 ## Limits
 
@@ -83,13 +85,13 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 - Players with little history (new rosters, academy call-ups) are forecast mostly from meta and their team's habits.
 - The model does not see scrims, solo queue or patch notes. A champion that has been buffed but not yet played in pro games is invisible to it.
 - The data ends in October 2026. Rosters for 2027 will differ.
-- The GRID data is not in this repo and is not redistributed. The licence allows non-commercial use only, and this is a non-commercial demo. The app ships only derived draft records and model outputs.
+- The raw GRID files are not in this repo. The licence allows non-commercial use only, and this is a non-commercial demo. The app serves only the draft records it shows (bans, picks, players, dates) and model outputs; Cloud9 confirmed on the hackathon forum that showing draft records is fine.
 
 ## JetBrains tools
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from eight task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from nine task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - **Qodana (JetBrains' code quality platform)** checked the Python code: 8 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).

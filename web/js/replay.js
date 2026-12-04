@@ -7,7 +7,8 @@ import { reducedMotion, rerank } from "./flip.js";
 import { parseHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
 import {
-  LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, el, formatDate, icon, notice, ordinal, runnerItems, runnerRow, tile,
+  LOAD_FAILED, SIDE_NAMES, boardSide, boardSlot, el, forecastFold, formatDate, icon, notice, ordinal, runnerItems,
+  runnerRow, setFolded, tile,
 } from "./ui.js";
 
 // At 1x each action takes 2.4 s: its forecast shows, then the real champion lands and the next forecast follows.
@@ -16,6 +17,7 @@ const SPEEDS = [1, 2];
 const TOP = 5;
 const ACTIONS = 20;
 const OWN_TURN = `${CLOUD9}'s own turn, forecast as an opponent would see it`;
+const OWN_BANS = `What ${CLOUD9} usually bans here (forecast)`;
 
 let root = null;
 let view = null;
@@ -150,7 +152,6 @@ function buildView() {
     suggest: el("div", { class: "suggest" }),
     suggestList: el("ol", { class: "suggest-list", "aria-label": "Suggested bans" }),
     suggestNote: el("p", { class: "tally-note" }),
-    forecastHead: el("p", { class: "col-head forecast-head" }),
     list: el("ol", { class: "runners", "aria-label": "Top 5 forecast" }),
     status: el("p", { class: "visually-hidden", "aria-live": "polite" }),
     called: el("strong", { class: "tally-n" }),
@@ -166,6 +167,7 @@ function buildView() {
     el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
   view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
   view.suggest.append(el("p", { class: "col-head", text: "Suggested bans" }), view.suggestList, view.suggestNote);
+  view.fold = forecastFold(view.list, OWN_BANS);
   renderSuggestNote();
   renderStripToggle(false);
   renderSpeed();
@@ -174,8 +176,8 @@ function buildView() {
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs, view.totals),
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds)),
-    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.suggest, view.forecastHead,
-      view.list, view.status, view.next),
+    el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.suggest, view.fold.node,
+      view.status, view.next),
     view.scratched,
     el("div", { class: "board-col" }, view.board, view.feedNote)));
 }
@@ -330,7 +332,7 @@ function renderForecast(action, index) {
   view.sub.textContent = `Action ${index + 1} of ${s.game.actions.length} · ${SIDE_NAMES[action.side] || "side unknown"}`;
   view.own.hidden = !isCloud9(action.team_id);
   view.next.replaceChildren();
-  renderSuggestion(suggestion, team);
+  renderSuggestion(suggestion);
   if (!action.forecast) {
     rerank(view.list, [], runnerRow);
     view.next.replaceChildren(el("p", { class: "verdict is-none", text: `No forecast: ${action.champion} was already off the board.` }));
@@ -339,12 +341,12 @@ function renderForecast(action, index) {
   rerank(view.list, runnerItems(action.forecast.top5.map((r) => ({ ...r, why: whyLine(r.why, s.game.started_at) }))), runnerRow);
 }
 
-// Cloud9 Kia's ban turns: the 3 suggested bans, a check on any the opponent picked later in the game.
-function renderSuggestion(suggestion, team) {
+// Cloud9 Kia's ban turns: the 3 suggested bans, a check on any the opponent picked later in the game; the forecast
+// of what Cloud9 Kia would ban folds away behind a closed disclosure.
+function renderSuggestion(suggestion) {
   view.suggest.hidden = !suggestion;
-  view.forecastHead.hidden = !suggestion;
+  setFolded(view.fold, Boolean(suggestion));
   if (!suggestion) return;
-  view.forecastHead.textContent = `Forecast: what ${team} would ban`;
   view.suggestList.replaceChildren(...suggestion.map((x) => el("li", { class: x.picked_later ? "suggest-item is-called" : "suggest-item" },
     el("span", { class: "suggest-name" }, tile(x.champion), x.picked_later
       ? el("span", { class: "slot-mark is-called", title: "Picked later by the opponent" }, icon("check"),

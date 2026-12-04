@@ -9,8 +9,8 @@ import numpy as np
 
 from ff.bans import SUGGEST, ban_report, ban_turns
 from ff.data import BUILD, CLOUD9, ROOT, champion_list, load_all, team_ids
-from ff.features import (BASELINES, PLAYER_HALF_LIFE, SHORTLIST, SKIP_REASONS, TEAM_HALF_LIFE, build_rows,
-                         draft_sequence, skip_reason)
+from ff.features import (BASELINES, PLAYER_HALF_LIFE, RECENT_DAYS, SHORTLIST, SKIP_REASONS, TEAM_HALF_LIFE,
+                         build_rows, draft_sequence, skip_reason)
 from ff.metrics import KS, RESAMPLES, SEED, SLICES, hit_fraction, hit_rates, interval, resample_rates, slice_rows
 from ff.train import MODEL_PATH, SETTINGS_PATH, TRAIN_START, model_counts, split_of
 
@@ -21,6 +21,13 @@ INTERVAL_SLICES = ("all", "all_g3+")
 INTERVAL_K = 5
 BAN_HIT = (f"a ban turn is a hit when at least one of the {SUGGEST} suggested champions was picked by the opponent "
            "later in that game")
+STAPLES = 10
+PHASES = {"first_bans": (1, 6), "first_picks": (7, 12), "second_bans": (13, 16), "second_picks": (17, 20)}
+RELIABILITY = {
+    "all": lambda r, staple: True,
+    **{name: lambda r, staple, lo=lo, hi=hi: lo <= r.k + 1 <= hi for name, (lo, hi) in PHASES.items()},
+    "beyond_staples": lambda r, staple: not staple,
+}
 
 
 def git_commit():
@@ -100,24 +107,76 @@ def data_summary(games, rows):
             "feed": {"all": feed_counts(games), "test": feed_counts([g for g in games if split_of(g.t) == "test"])}}
 
 
+def is_staple(state):
+    """Whether the real champion is among the STAPLES most present champions (picks and bans, all leagues) of the
+    last RECENT_DAYS; champions tied with the last of them count as staples too."""
+    recent = state.meta["recent"]
+    cut = np.sort(recent)[::-1][STAPLES - 1]
+    return bool(recent[state.target] > 0 and recent[state.target] >= cut)
+
+
+def verdict(difference):
+    """wins / loses when the 95% interval of the difference is above / below zero, else ties."""
+    lo, hi = difference
+    return "wins" if lo > 0 else "loses" if hi < 0 else "ties"
+
+
+def reliability_entry(rows, counts):
+    """Top-1/3/5 for the forecast and the best simple ranking (per k, chosen after the fact as in the headline), with
+    95% intervals over games for each and for their difference."""
+    baselines = {b: hit_rates([r.baselines[b] for r in rows]) for b in BASELINES}
+    best = best_naive(baselines)
+    entry = {"n": len(rows), "model": hit_rates(counts), "best_simple": best}
+    if not rows:
+        return entry
+    keys = [f"top{k}" for k in KS]
+    model = [[hit_fraction(*c, k) for c in counts] for k in KS]
+    simple = [[hit_fraction(*r.baselines[best["baseline"][key]], k) for r in rows] for k, key in zip(KS, keys)]
+    differences = [np.subtract(m, s) for m, s in zip(model, simple)]
+    samples = resample_rates([r.game_id for r in rows], model + simple + differences)
+    spans = [dict(zip(keys, map(interval, samples[i:i + len(KS)]))) for i in range(0, len(samples), len(KS))]
+    entry["difference"] = {key: round(entry["model"][key] - best[key], 1) for key in keys}
+    entry["ci95"] = dict(zip(("model", "best_simple", "difference"), spans))
+    entry["verdict"] = {key: verdict(spans[2][key]) for key in keys}
+    return entry
+
+
+def reliability(rows, counts, staples):
+    """Where the forecast is reliable: all actions, each draft phase, and actions beyond the staples.
+    staples: {(game_id, k): whether the real champion was a staple}."""
+    slices = {}
+    for name, keep in RELIABILITY.items():
+        idx = [i for i, r in enumerate(rows) if keep(r, staples[(r.game_id, r.k)])]
+        slices[name] = reliability_entry([rows[i] for i in idx], [counts[i] for i in idx])
+    return {"phases": {name: list(span) for name, span in PHASES.items()},
+            "staples": f"the real champion was not among the {STAPLES} most present champions (picks and bans, all "
+                        f"leagues) of the previous {RECENT_DAYS:g} days; ties with the {STAPLES}th count as staples",
+            "best_simple": "whichever simple ranking scored best on that slice at that k, chosen after the fact, as "
+                           "in the headline",
+            "verdict": "wins or loses when the 95% interval of the difference is above or below zero, else ties",
+            "slices": slices}
+
+
 def ban_suggestion(turns, cloud9, selection):
     return {"suggested": SUGGEST, "hit": BAN_HIT, "scorer": selection["chosen"], "selection": selection,
             "all": ban_report(turns), "cloud9": ban_report([t for t in turns if t.team in cloud9])}
 
 
 def forecast_rows(games, champs, model, scorer, start=TRAIN_START):
-    """Feature rows of games from start on, and the chosen ban scorer on every ban turn of a test game."""
-    turns = []
+    """Feature rows of games from start on, the chosen ban scorer on every ban turn of a test game, and for every
+    test action whether its real champion was a staple ({(game_id, k): bool})."""
+    turns, staples = [], {}
 
     def visit(history, game, states):
         if split_of(game.t) == "test":
             turns.extend(ban_turns(model, history, game, states, (scorer,)))
+            staples.update({(game.game_id, s.k): is_staple(s) for s in states})
 
     rows, _ = build_rows(games, champs, start, visit=visit)
-    return rows, turns
+    return rows, turns, staples
 
 
-def numbers(games, rows, turns, model, settings):
+def numbers(games, rows, turns, staples, model, settings):
     settings = dict(settings)
     selection = settings.pop("ban_selection")
     test = [r for r in rows if split_of(r.t) == "test"]
@@ -132,6 +191,7 @@ def numbers(games, rows, turns, model, settings):
         "data": data_summary(games, rows),
         "test": slice_report(test, counts),
         "cloud9_opponents": slice_report([test[i] for i in opponents], [counts[i] for i in opponents]),
+        "reliability": reliability(test, counts, staples),
         "ban_suggestion": ban_suggestion(turns, cloud9, selection),
         "candidate_recall": {"train+validation": recall([r for r in rows if split_of(r.t) != "test"]),
                              "test": recall(test)},
@@ -148,8 +208,8 @@ def main():
     games, champs = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
     settings = json.loads(SETTINGS_PATH.read_text())
-    rows, turns = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
-    result = numbers(games, rows, turns, model, settings)
+    rows, turns, staples = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
+    result = numbers(games, rows, turns, staples, model, settings)
     NUMBERS_PATH.write_text(json.dumps(result, indent=2) + "\n")
     shutil.copyfile(NUMBERS_PATH, ROOT_NUMBERS)
 

@@ -14,7 +14,7 @@ So the question changed to forecasting every ban and pick **during** the draft. 
 
 ## 2. Turning the prototype into a pipeline (Junie)
 
-Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (87 tests by task 8).
+Junie got one brief ([docs/junie-tasks.md](docs/junie-tasks.md), task 1) plus the project rules in [.junie/AGENTS.md](.junie/AGENTS.md). From those it built `ff/` (data, features, train, backtest, export), a Makefile and 33 unit tests with hand-written fixtures (104 tests by task 9).
 
 Two of its changes made the measurement honest:
 - **A leak in the prototype.** The champion-similarity matrix was built once from every player pool before 2026, so 2025 training rows had seen later games. Junie rebuilt it game by game and added a test that fails on the old approach (39 of 60 fixture rows change when a later game is added).
@@ -50,6 +50,10 @@ Task 6 added a "How it was built" page (`web/built.html`) that quotes each Junie
 A second pair of AI reviewers asked first for advice, not only a forecast: what should Cloud9 ban? Task 7 added a ban suggestion with its own backtest and 95% bootstrap intervals on every headline number. It also fixed series loading for every opponent and player assignment, and added per-game call counts to Replay.
 
 The first ban suggestion scored 45.6% against 47.0% for a simple list. Task 8 compared four scorers on 2025 validation games only. The simple list (the opponent's usual picks plus the current meta) won, 49.5% against 48.6% for the best mix with the model. So the app now says plainly that its suggested bans come from that simple list. We report that rather than tune on 2026.
+
+## 5b. A third review, task 9 (Junie)
+
+The third pair of reviewers found that Plan, on a loaded real series, used form from after that series, so a reason could mention a game the coach could not have known about. Task 9 gives every loadable series a snapshot of form as of its start date. It also put one ban list on Cloud9's turn, named the team of every player in a reason, and added "Where it is reliable": top 1, 3 and 5 by draft phase and for champions beyond the 10 most present. The forecast beats the best simple ranking on every slice; its smallest edge is first bans (62.4% vs 59.3% top 5). The whole session was recorded in a terminal and is in the film.
 
 ## 6. Checks that kept it honest (both)
 
