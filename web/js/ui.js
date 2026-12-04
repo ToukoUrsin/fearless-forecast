@@ -32,14 +32,8 @@ export function icon(name) {
   return t.content.firstChild;
 }
 
-export function hue(name) {
-  let h = 7;
-  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return h % 360;
-}
-
 export function tile(name, { scratched = false, tag = "span", ...attrs } = {}) {
-  const node = el(tag, { class: scratched ? "tile is-scratched" : "tile", style: `--h:${hue(name)}`, ...attrs }, name);
+  const node = el(tag, { class: scratched ? "tile is-scratched" : "tile", ...attrs }, name);
   if (scratched) node.append(el("span", { class: "visually-hidden", text: " (scratched)" }));
   return node;
 }

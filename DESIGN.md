@@ -16,7 +16,7 @@ Raise from the gate-board challenger (kept discipline): rows rerank IN PLACE. Wh
 - Rules not boxes: structure by 1px rules and whitespace. No cards, no shadows except the floating runner tooltip (0 6px 18px rgba(22,21,15,.14)). Radius 4px on chips/tiles, 999px only on small toggle pills.
 - Spacing scale 4/8/12/16/24/32/48/72.
 - Percent bars: a thin 3px ink bar under each runner, width = probability relative to the top runner. No gradients.
-- Champion tile: name in Barlow SC 600 on a 4px-radius tile whose fill is a light tint (L 92%) of a hue hashed from the name, text ink. No Riot art.
+- Champion tile: name in Barlow SC 600 on a 4px-radius neutral tile (paper fill, 1px Rule border, ink text). Colour only carries meaning: green called, red missed or scratched. No Riot art.
 - Selection ::selection background #B3261E color #F5F2EA; focus ring 2px Ink offset 2px; scrollbar thin, thumb Rule.
 
 ## Screens (one thing per screen)

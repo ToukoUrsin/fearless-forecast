@@ -36,3 +36,15 @@ Read DESIGN.md and the web app in web/. Improve the Replay and Plan screens (kee
 3. At widths below 900 px put the "Next" forecast block directly below the game controls and above the Scratched strip and the board, so the moving result is on the first phone screen.
 4. Plan screen: show the scratched count and a one-line summary at the top of "What they can still play", e.g. "2 of 5 players are running dry" when it applies.
 Run the full test suite with: drun -- sh scripts/ci.sh and fix until green. Check the pages at 390 px and 1440 px in a headless browser (intercept requests to serve web/ from disk; do not start a server on a fixed port). Do not git commit.
+
+## Task 4: polish from a design review
+
+Read DESIGN.md and the web app in web/. Polish pass from a design review of the live screenshots at 1440 px and 390 px. Keep the visual direction ("The Form Guide"), edit web/ only (and ff/export.py only if truly needed):
+1. Replay, "Scratched before game N" strip: chips there must be neutral (paper/rule border, Ink-2 text, no pastel fill) with one thin red strike line, so 20 names read calmly; on desktop it should fit in about two tidy lines; on phones collapse it to "N scratched" with a show/hide toggle (button, keyboard accessible).
+2. Champion chips everywhere: the pastel fills currently carry no meaning. Use one neutral chip style; keep colour only for meaning (green called, red missed/scratched, blue/red side rules).
+3. Replay board: empty rows (actions not yet taken) show a faint em dash placeholder; tighten row height (about 32-34 px) so all 5 bans and 5 picks of both sides fit above the fold at 1440x900 together with the controls if possible.
+4. Replay header: the big tally and its caption must read as one unit with the "The draft, called" title (align baselines/tops; caption about 15 px). At 390 px stack the tally under the title, left aligned, full width, so neither the title nor the caption wraps awkwardly ("top 5" must not sit alone on a line).
+5. Proof: chart spans the full content width at all widths; add 0/25/50/75% axis tick labels; add a headline figure in the display numerals at the top of the screen: "+<diff> points" over the best simple ranking (top 5, all actions), computed from numbers.json (never hard-coded); at 390 px the two toggles become one full-width two-segment control.
+6. Plan 1440: align the Opponent, Opponent side and Real games controls to one baseline; widen the scratch search input to the row width. Player deck game counts (e.g. "10g") darker (Ink-2, not lighter) for contrast.
+7. Masthead: about 25% smaller wordmark on the Plan and Proof routes (Replay keeps the big one); at 390 px the strap line fits on one line (shorten strap at narrow widths to "What they can still play, and lock next." only below 480 px).
+Check contrast stays WCAG AA. Run the full test suite with: drun -- sh scripts/ci.sh and fix until green. Check all three screens at 390 px and 1440 px in a headless browser (intercept requests to serve web/ from disk; do not start a server on a fixed port) and look at the screenshots yourself before finishing. Do not git commit.

@@ -90,7 +90,7 @@ function buildView(options) {
   };
   head.append(view.meta);
   root.replaceChildren(head,
-    el("div", { class: "controls" },
+    el("div", { class: "controls controls-top" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Opponent" }), view.team),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "plan-side", text: "Opponent side" }), view.sides),
       el("div", { class: "field" }, el("span", { class: "col-head", text: "Real games" }), view.load, view.loadNote)),

@@ -21,6 +21,7 @@ async function show() {
   const moving = current !== null;
   if (current && modules[current] && modules[current].pause) modules[current].pause();
   current = name;
+  document.body.dataset.route = name;
   for (const section of document.querySelectorAll("[data-screen]")) section.hidden = section.dataset.screen !== name;
   for (const link of document.querySelectorAll("[data-nav]")) {
     if (link.dataset.nav === name) link.setAttribute("aria-current", "page");

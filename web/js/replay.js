@@ -89,8 +89,10 @@ function buildView() {
     back: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step back", onclick: () => step(-1) }, icon("back")),
     play: el("button", { class: "btn btn-primary btn-play", type: "button", onclick: togglePlay }),
     fwd: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step forward", onclick: () => step(1) }, icon("forward")),
+    scratched: el("section", { class: "scratched", "aria-label": "Scratched champions" }),
     stripHead: el("p", { class: "col-head" }),
-    strip: el("div", { class: "strip" }),
+    stripToggle: el("button", { class: "btn btn-quiet strip-toggle", type: "button", "aria-controls": "replay-strip", onclick: toggleStrip }),
+    strip: el("div", { class: "strip", id: "replay-strip" }),
     board: el("div", { class: "board", "aria-label": "Draft board" }),
     head: el("h3", { class: "form-head" }),
     sub: el("p", { class: "form-sub" }),
@@ -104,16 +106,18 @@ function buildView() {
     slots: new Map(),
   };
   head.classList.add("has-tally");
-  head.append(view.meta, el("p", { class: "tally" },
+  head.append(el("p", { class: "tally" },
     el("span", { class: "tally-figure" }, view.called, el("span", { class: "tally-of", text: " of " }), view.counted),
-    view.tallyLine, view.tallyNote));
+    el("span", { class: "tally-caption" }, view.tallyLine, view.tallyNote)), view.meta);
+  view.scratched.append(el("div", { class: "scratched-head" }, view.stripHead, view.stripToggle), view.strip);
+  renderStripToggle(false);
   root.replaceChildren(el("div", { class: "replay-layout" }, head,
     el("div", { class: "controls" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs),
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd)),
     el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.list, view.verdict, view.next),
-    el("section", { class: "scratched", "aria-label": "Scratched champions" }, view.stripHead, view.strip),
+    view.scratched,
     view.board));
 }
 
@@ -143,12 +147,27 @@ function renderMeta() {
   view.meta.textContent = `${teams} · ${s.series.event} · ${formatDate(g.started_at)} · patch ${g.patch}`;
 }
 
+// On phones a long scratch list folds to "N scratched" behind a show/hide toggle (CSS decides when it folds).
 function renderScratched() {
   const burned = s.game.burned_before;
-  view.stripHead.textContent = burned.length ? `Scratched before game ${s.game.number} (${burned.length})` : "Scratched";
+  view.scratched.classList.toggle("has-burned", burned.length > 0);
+  view.stripHead.replaceChildren(...(burned.length
+    ? [el("span", { class: "label-wide", text: `Scratched before game ${s.game.number} (${burned.length})` }),
+      el("span", { class: "label-narrow", text: `${burned.length} scratched` })]
+    : ["Scratched"]));
   view.strip.replaceChildren(...(burned.length
     ? burned.map((c) => tile(c, { scratched: true }))
     : [el("p", { class: "empty", text: "Nothing scratched yet: game 1 opens with every champion." })]));
+}
+
+function toggleStrip() {
+  renderStripToggle(!view.scratched.classList.contains("is-open"));
+}
+
+function renderStripToggle(open) {
+  view.scratched.classList.toggle("is-open", open);
+  view.stripToggle.setAttribute("aria-expanded", String(open));
+  view.stripToggle.replaceChildren(open ? "Hide" : "Show", el("span", { class: "visually-hidden", text: " scratched champions" }));
 }
 
 function renderBoard() {
@@ -262,7 +281,7 @@ function renderTally(landed, animate) {
   setFigure(view.called, called, animate);
   setFigure(view.counted, counted.length, animate);
   view.called.classList.toggle("is-called", Boolean(last && last.forecast.rank <= TOP));
-  view.tallyLine.textContent = opp ? "opponent actions called in the top 5" : "actions called in the top 5";
+  view.tallyLine.textContent = opp ? "opponent actions called in the top\u00a05" : "actions called in the top\u00a05";
   view.tallyNote.textContent = opp ? `${opp.name.trim()} bans and picks, game ${s.game.number}` : `Both teams, game ${s.game.number}`;
 }
 
