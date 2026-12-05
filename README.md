@@ -4,6 +4,8 @@ A draft-prep tool for Cloud9's League of Legends coaches: in a Fearless series i
 
 **Live:** https://hk-cloud9.fly.dev
 
+**Demo video (2:02):** https://www.youtube.com/watch?v=YTKUOYZRNaQ
+
 ## The number
 
 On every 2026 LEC and LCS draft action, including LCS Promotion (9,032 bans and picks in 452 games, none seen in training), the champion the team actually chose was in the forecast's top 5 **54.7%** of the time. The best simple ranking we could build scored **45.5%**. That ranking is the team's usual bans or its players' most-played champions, blended with what has been picked or banned across all leagues in the last 14 days.

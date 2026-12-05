@@ -54,3 +54,7 @@ Yes: https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md
 
 ## AI tools used
 Junie CLI (JetBrains) driving Claude Opus 5.5; Claude Code (Claude Opus 5.5). No LLM runs in the app.
+
+## Video
+
+https://www.youtube.com/watch?v=YTKUOYZRNaQ (public, 2:02)
