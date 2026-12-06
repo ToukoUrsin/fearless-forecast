@@ -1,9 +1,11 @@
 // Proof: the measured top-5 hit rate on held-out 2026 drafts, model against the best naive baseline, with 95%
-// intervals, and the ban suggestion's own backtest. The "Cloud9 Kia's opponents" toggle is in the URL.
+// intervals, the series prep lists (when numbers.json has them) and the ban suggestion's own backtest. The "Cloud9
+// Kia's opponents" toggle is in the URL.
 
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
+import { GROUPS, prepRows, prepVerdict } from "./prep.js";
 import { KS, liveLine, reliabilityRows, reliabilityVerdict } from "./reliability.js";
 import { LOAD_FAILED, el, icon, notice } from "./ui.js";
 
@@ -120,6 +122,7 @@ function render() {
     el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." }));
   root.replaceChildren(head,
     reliabilityBlock(numbers.reliability),
+    prepBlock(numbers.series),
     el("div", { class: "pills segmented", role: "group", "aria-label": "Which drafts" },
       Object.entries(SCOPES).map(([key, label]) => el("button", {
         class: "pill", type: "button", "aria-pressed": String(key === scope), onclick: () => chooseScope(key),
@@ -169,6 +172,35 @@ function reliabilityBlock(reliability) {
         ...row.cells.map(cell)))))),
     el("p", { class: "figure-line", text: reliabilityVerdict(rows) }),
     el("p", { class: "form-sub", text: `Beyond the staples: ${reliability.staples}. The best simple ranking is ${reliability.best_simple}, so it is flattered. ${reliability.verdict[0].toUpperCase()}${reliability.verdict.slice(1)}.` }));
+}
+
+// Series prep lists (numbers.json "series"): before game 1, a list of the K champions each team most likely picks in
+// each game; how many of its real picks were on it, against the best simple list. Hidden until the numbers exist.
+function prepBlock(series) {
+  const groups = GROUPS.map(([key, label]) => ({ label, rows: prepRows(series, key) })).filter((g) => g.rows.length);
+  if (!groups.length) return "";
+  const k = series.headline_k;
+  return el("section", { class: "reliability prep-proof", "aria-labelledby": "prep-proof-title" },
+    el("h3", { class: "form-head", id: "prep-proof-title", text: "Series prep lists" }),
+    el("p", { class: "form-sub", text: `Before game 1 of every 2026 series, a list of the ${k} champions each team is most likely to pick in each game. A hit is a real pick on that game's list. Against the best simple list for each row, chosen after the fact, which flatters it.` }),
+    ...groups.map((g) => prepTable(g.label, g.rows)));
+}
+
+function prepTable(label, rows) {
+  return el("div", { class: "prep-group" },
+    el("p", { class: "col-head", text: label }),
+    el("div", { class: "rel-scroll" }, el("table", { class: "rel-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "visually-hidden", text: "Games" })),
+        el("th", { scope: "col", text: "Forecast" }), el("th", { scope: "col", text: "Best simple list" }),
+        el("th", { scope: "col", text: "Gap" }))),
+      el("tbody", {}, rows.map((r) => el("tr", { class: r.key === "all" ? "is-all" : "" },
+        el("th", { scope: "row" }, el("span", { class: "rel-name", text: r.name }),
+          el("span", { class: "games", text: `${r.n.toLocaleString("en-GB")} team-games · ${r.series} series` })),
+        el("td", {}, el("strong", { text: `${r.forecast}%` })),
+        el("td", {}, el("span", { class: "rel-main", text: `${r.simple}%` }), el("span", { class: "games", text: r.simpleName })),
+        el("td", { class: `rel-cell is-${r.verdict}` }, el("span", { class: "rel-gap", text: `${r.difference} ${r.word}` }),
+          el("span", { class: "ci", text: r.range }))))))),
+    el("p", { class: "figure-line", text: prepVerdict(rows) }));
 }
 
 function dataLine(feed) {

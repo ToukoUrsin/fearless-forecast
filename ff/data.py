@@ -147,6 +147,14 @@ def build_games(series, game_rows, rosters, actions):
     return games
 
 
+def series_games(games):
+    """{series_id: its games}, each list in the order given (start time for build_games' output)."""
+    by_series = collections.defaultdict(list)
+    for g in games:
+        by_series[g.series_id].append(g)
+    return by_series
+
+
 def team_ids(games, name):
     return {r["team_id"] for g in games for r in g.roster if r["team_name"] == name}
 

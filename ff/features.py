@@ -94,6 +94,14 @@ def is_forecastable(game, seq):
     return skip_reason(game, seq) is None
 
 
+def draft_sides(game, seq):
+    """{team_id: side}. Blue always bans first, so the draft order decides; the roster's side label often
+    disagrees with it in the GRID data and is only the fallback for games without a draft."""
+    if not seq or seq[0]["team"] not in game.teams():
+        return {tm: game.side(tm) for tm in game.teams()}
+    return {tm: "blue" if tm == seq[0]["team"] else "red" for tm in game.teams()}
+
+
 class History:
     """Everything known before the next game: player pools, team habits, patch meta, Fearless burns."""
 

@@ -11,9 +11,9 @@ import lightgbm as lgb
 import numpy as np
 
 from ff.bans import later_picks, ranked, suggest
-from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, team_ids
+from ff.data import BAN, BUILD, CLOUD9, PICK, ROOT, day_to_iso, load_all, series_games, team_ids
 from ff.features import (FEATURES, PLAYER_HALF_LIFE, SHORTLIST, TEAM_HALF_LIFE, History, action_states, build_rows,
-                         draft_sequence, make_row)
+                         draft_sequence, draft_sides, make_row)
 from ff.roles import NO_ROLE
 from ff.train import MODEL_PATH, SETTINGS_PATH, TEST_START, predict
 
@@ -208,13 +208,6 @@ def teams_doc(games, history):
                       for tid, lg in sorted(league_teams(games).items())]}
 
 
-def series_games(games):
-    by_series = collections.defaultdict(list)
-    for g in games:
-        by_series[g.series_id].append(g)
-    return by_series
-
-
 def similarity_columns(sim, players, digits=3):
     """The similarity matrix's columns for the champions in these players' pools: every entry the browser's pool
     affinity reads for them (a player's share is 0 on any other champion)."""
@@ -353,14 +346,6 @@ def forecast(row, scores, champs, reasons):
     top = [{"champion": champs[row.shortlist[i]], "p": round(float(probs[i]), 3),
             "why": reasons.facts(row, row.shortlist[i])} for i in order[:TOP]]
     return {"top5": top, "rank": rank}
-
-
-def draft_sides(game, seq):
-    """{team_id: side}. Blue always bans first, so the draft order decides; the roster's side label often
-    disagrees with it in the GRID data and is only the fallback for games without a draft."""
-    if not seq or seq[0]["team"] not in game.teams():
-        return {tm: game.side(tm) for tm in game.teams()}
-    return {tm: "blue" if tm == seq[0]["team"] else "red" for tm in game.teams()}
 
 
 def pick_player(game, action):

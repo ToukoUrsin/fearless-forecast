@@ -2,9 +2,12 @@
 // The step (how many actions have landed) is in the URL; the panel always shows the action about to happen.
 
 import { actionResult, banWhy, chosenScorer, describeScorer, isScored, selectionNote, suggestionRate } from "./bans.js";
-import { CLOUD9, loadIndex, loadNumbers, loadReplayTotals, loadSeries, opponentOf, replayable } from "./data.js";
+import {
+  CLOUD9, loadIndex, loadNumbers, loadReplayTotals, loadSeries, loadSnapshot, loadTeams, opponentOf, replayable,
+} from "./data.js";
 import { reducedMotion, rerank } from "./flip.js";
-import { parseHash, replayFromHash, replayHash } from "./hash.js";
+import { planState, playerIds } from "./handoff.js";
+import { parseHash, planHash, replayFromHash, replayHash } from "./hash.js";
 import { whyLine } from "./model.js";
 import { openingStep } from "./rules.js";
 import {
@@ -25,6 +28,7 @@ let view = null;
 let timer = null;
 const s = {
   choices: [], totals: null, numbers: null, series: null, game: null, gameIndex: 0, pos: 0, playing: false, speed: 1,
+  players: null,
 };
 
 export async function mount(section) {
@@ -119,6 +123,12 @@ async function openSeries(id, number, step = null) {
   stop();
   const series = await loadSeries(id);
   s.series = series;
+  s.players = null;
+  loadPlayers(series).then((players) => {
+    if (s.series !== series) return;
+    s.players = players;
+    if (view) renderPlanLink();
+  }).catch(() => {});
   if (!view) buildView();
   view.picker.value = id;
   openGame(Math.max(0, series.games.findIndex((g) => g.number === number)), step);
@@ -142,6 +152,7 @@ function buildView() {
     fwd: el("button", { class: "btn btn-icon", type: "button", "aria-label": "Step forward", onclick: () => step(1) }, icon("forward")),
     speeds: el("div", { class: "pills speed", role: "group", "aria-label": "Speed" },
       SPEEDS.map((x) => el("button", { class: "pill", type: "button", "data-speed": x, onclick: () => setSpeed(x) }, `${x}x`))),
+    toPlan: el("a", { class: "btn btn-quiet to-plan", href: "#plan", hidden: true }, icon("out"), "Open in Plan"),
     scratched: el("section", { class: "scratched", "aria-label": "Scratched champions" }),
     stripHead: el("p", { class: "col-head" }),
     stripToggle: el("button", { class: "btn btn-quiet strip-toggle", type: "button", "aria-controls": "replay-strip", onclick: toggleStrip }),
@@ -179,7 +190,8 @@ function buildView() {
     el("div", { class: "controls" },
       el("label", { class: "field" }, el("span", { class: "col-head", text: "Series" }), view.picker),
       el("div", { class: "field" }, el("span", { class: "col-head", id: "replay-games", text: "Game" }), view.tabs, view.totals),
-      el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds)),
+      el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.back, view.play, view.fwd, view.speeds),
+      view.toPlan),
     el("aside", { class: "form", "aria-label": "Forecast" }, view.head, view.sub, view.own, view.suggest, view.fold.node,
       view.status, view.next),
     view.scratched,
@@ -277,7 +289,29 @@ function render(animate) {
   else renderForecast(s.game.actions[landed], landed);
   renderTally(landed, animate);
   updateTransport();
+  renderPlanLink();
   writeHash();
+}
+
+// The real players' ids for "Open in Plan": from the form Plan reads for this series (the opponent's latest series
+// snapshot) when there is one, else from the latest rosters in teams.json.
+async function loadPlayers(series) {
+  const teams = await loadTeams();
+  const opp = series.cloud9 ? series.teams.find((t) => t.name.trim() !== CLOUD9) : null;
+  const team = opp && teams.teams.find((t) => t.id === opp.id);
+  const latest = team && team.latest_series;
+  const doc = latest && latest.series_id === series.series_id ? await loadSnapshot(series.series_id) : teams;
+  return playerIds(doc.teams);
+}
+
+// The board as it stands, in Plan, with every pick on the player who really played it, so Plan's top 5 for each
+// action is Replay's. Shown on Cloud9 Kia series once the player ids have loaded.
+function renderPlanLink() {
+  const opp = opponent();
+  view.toPlan.hidden = !opp || !s.players;
+  if (view.toPlan.hidden) return;
+  const pos = Math.min(s.pos, s.game.actions.length);
+  view.toPlan.href = planHash(planState({ series: s.series, game: s.game, pos, team: opp.id, players: s.players }));
 }
 
 function updateBoard(landed, animate) {

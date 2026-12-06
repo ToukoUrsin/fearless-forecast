@@ -1,21 +1,22 @@
-// Hash router: #replay (default), #plan, #proof, each optionally with ?state (see hash.js). Each screen's module
+// Hash router: #series (default), #replay, #plan, #proof, each optionally with ?state (see hash.js). Each screen's module
 // loads the first time it is shown; a hash change within a screen goes to its hashChanged.
 
 import { parseHash } from "./hash.js";
 
 const SCREENS = {
+  series: () => import("./series.js"),
   replay: () => import("./replay.js"),
   plan: () => import("./plan.js"),
   proof: () => import("./proof.js"),
 };
-const TITLES = { replay: "Replay", plan: "Plan", proof: "Proof" };
+const TITLES = { series: "Series", replay: "Replay", plan: "Plan", proof: "Proof" };
 
 let current = null;
 const modules = {};
 
 function routeName() {
   const { route } = parseHash(location.hash);
-  return SCREENS[route] ? route : "replay";
+  return SCREENS[route] ? route : "series";
 }
 
 async function show() {

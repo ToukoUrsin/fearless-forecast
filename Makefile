@@ -4,14 +4,15 @@ export DATA_DIR
 
 PIPELINE = ff/__init__.py ff/data.py ff/features.py ff/metrics.py ff/roles.py
 
-.PHONY: all data train backtest export test
+.PHONY: all data train series backtest export test
 
-all: data train backtest export
+all: data train series backtest export
 
 data: build/drafts.jsonl
 train: build/model.txt
+series: build/series.json
 backtest: build/numbers.json
-export: web/data/model.json
+export: web/data/model.json web/data/forecast_index.json
 
 build/drafts.jsonl: ff/data.py
 	rm -f $@
@@ -20,11 +21,17 @@ build/drafts.jsonl: ff/data.py
 build/model.txt: build/drafts.jsonl $(PIPELINE) ff/train.py
 	$(PYTHON) -m ff.train
 
-build/numbers.json: build/model.txt $(PIPELINE) ff/train.py ff/bans.py ff/backtest.py
+build/series.json: build/model.txt $(PIPELINE) ff/train.py ff/backtest.py ff/series.py ff/series_backtest.py
+	$(PYTHON) -m ff.series_backtest
+
+build/numbers.json: build/model.txt build/series.json $(PIPELINE) ff/train.py ff/bans.py ff/backtest.py
 	$(PYTHON) -m ff.backtest
 
 web/data/model.json: build/model.txt numbers.json $(PIPELINE) ff/train.py ff/bans.py ff/export.py
 	$(PYTHON) -m ff.export
+
+web/data/forecast_index.json: build/series.json web/data/model.json ff/forecast_export.py
+	$(PYTHON) -m ff.forecast_export
 
 test:
 	$(PYTHON) -m pytest -q

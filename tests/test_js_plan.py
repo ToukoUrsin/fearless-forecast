@@ -166,3 +166,28 @@ def test_plan_matches_replay_on_every_action_of_lyon_game_three():
     assert same(plan_forecasts(*LYON, 3, cassiopeia), replay) == []
     unfixed = same(plan_forecasts(*LYON, 3), replay)
     assert unfixed and min(unfixed) > cassiopeia[0][0]
+
+
+def handoff_forecasts(paths, game, team, guess=False):
+    return js("handoff", *paths, game, team, *(["guess"] if guess else []))
+
+
+def test_open_in_plan_carries_the_real_players_so_plan_matches_replay(late_series_games, mini_champs, tiny_model,
+                                                                     tmp_path):
+    games = [fresh_picks(g) if g.game_id == "s5-3" else g for g in late_series_games]
+    history = write_series(games, mini_champs, tiny_model, tmp_path, "next_pick")
+    write_json(tmp_path / "model.json", model_doc(tiny_model, mini_champs, history.similarity()))
+    write_snapshots(games, mini_champs, {"s5"}, tmp_path)
+    paths = [tmp_path / "model.json", tmp_path / "snapshots" / "s5.json", tmp_path / "series" / "s5.json"]
+    game, replay = replay_forecasts(paths[2], 3)
+    for team in (game["blue"]["id"], game["red"]["id"]):
+        assert same(handoff_forecasts(paths, 3, team), replay) == []
+
+
+@pytest.mark.skipif(not all(p.exists() for p in LYON), reason="run the pipeline (make all) to export the LYON series")
+def test_open_in_plan_on_the_flagship_replay_game_agrees_on_every_action():
+    game, replay = replay_forecasts(LYON[2], 3)
+    lyon = next(t["id"] for t in (game["blue"], game["red"]) if t["name"].strip() != "Cloud9 Kia")
+    assert sum(r is not None for r in replay) >= 10
+    assert same(handoff_forecasts(LYON, 3, lyon), replay) == []
+    assert same(handoff_forecasts(LYON, 3, lyon, guess=True), replay)

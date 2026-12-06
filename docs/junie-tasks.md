@@ -165,3 +165,49 @@ Read docs/junie-tasks.md (task 10) and the code in web/ and tests/. A fifth pair
 8. Tests for every item; run `drun -- sh scripts/ci.sh`; check Replay and Plan at 390 px and 1440 px in headless Chromium (serve web/ by intercepting requests; do not start a server). Do not commit. Leave no helper scripts in the repo.
 
 Report back what changed per item and the test count.
+
+## Task 12: Series Forecast (experiment first)
+
+Run with the Junie CLI (claude-opus-5-5), log in docs/junie-logs/task-12.log.
+
+Read SPEC.md, docs/junie-tasks.md and ff/*.py first. Goal: before game 1 of a real Fearless series, play the rest of the series many times with our measured model drafting for BOTH teams, and give a prep list per game: the champions each team is most likely to pick in game g. Then measure it honestly on 2026 series it never saw. This task is the experiment only: no web changes.
+
+1. ff/series.py
+   - simulate(history, series, model, n_sims, temperature, rng): history = everything known before game 1 of the series (exactly as build_rows has it at that point; nothing from this series). Teams and their 5 players come from game 1's rosters (lineups are announced before a series); the same 5 play every simulated game. Simulate up to 5 games (Bo5); game 1 side = real game 1 side, then sides alternate (say so in a docstring; the real side choice is not known before the series).
+   - Each action: build the same feature rows the forecast uses (make_row / action_states logic) for the acting team on the simulated board, score the shortlist with the model, sample one available champion with probability softmax(score / temperature). Bans and picks follow the real 20-action order. A pick goes to a player by the app's live rule (ff/roles.py LiveGuess). Fearless: every champion picked in an earlier simulated game is unavailable for both teams. Player pools and team habits stay as of the series start.
+   - Returns, per simulated game g (1-5) and per team, the share of simulations in which the team picked each champion in game g, and the share in which each champion was already burned before game g.
+   - Make it fast: precompute everything that does not change inside a series once; vectorise; use multiprocessing over series. Target: the full test-window run below in under 30 minutes on an 8-CPU machine.
+2. Temperature: choose it on the validation window only (series starting 2025-08-01 to 2025-12-31), by the mean log-loss of "was champion c picked by team T in game g" over played games, from a small grid (e.g. 0.5, 0.75, 1, 1.5, 2). Model trained exactly as now (train window), as the existing backtest does for validation choices; the final model (all 2025) is used for the test window.
+3. ff/series_backtest.py writes build/series.json, and backtest merges it into numbers.json under "series". For every 2026 (test window) series with at least 2 forecastable games, for each of its two teams, for each game g that was really played: prep list = the K champions with the highest predicted share for that team in game g, K in (10, 15, 20). Hit = share of the team's 5 real picks in game g that are on the list. Report by game slice: game 1, game 2, games 3+, all; also only the opponents of Cloud9 Kia; with n (team-games) and number of series.
+   Baselines, built from the same pre-series history, scored the same way:
+   - usual: each of the team's 5 players' recency-weighted pool (the own_rw feature), summed per champion, top K, ignoring burns;
+   - usual_meta: the existing "usual_plus_meta" simple ranking computed at game 1, ignoring burns;
+   - simple_sim: the same simulator, but the policy samples from the usual_plus_meta scores (proportional) instead of the model, so the simple ranking also gets the Fearless burns;
+   - usual_burn: usual, with each champion's score multiplied by (1 - its burned-before-g share from simple_sim).
+   The headline compares the forecast against the best baseline per slice and K, chosen after the fact. 95% bootstrap intervals over whole series (reuse ff/metrics resample code, same seed), for the forecast, the best baseline and the difference, with the wins/ties/loses verdict as in reliability.
+   Also log-loss and the mean rank of real picks for forecast vs simple_sim.
+4. Also export, for every Cloud9 Kia series in the test window, build/series_c9/<series_id>.json: per game, per team, the top 20 champions with their shares, burned-before shares, and the real picks. (The web app will read these later; do not touch web/ yet.)
+5. Tests (synthetic fixtures): Fearless rule inside the simulation (no champion twice across games), shares sum to 5 per team-game, no information from the series itself leaks into history, determinism with a fixed seed, baseline scoring.
+6. Run everything on a remote machine: `drun --guest performance-8x -- sh scripts/ci.sh` (it clones the GRID data there). The box has no GRID data and must not run training or simulation. Do not commit. Leave no helper scripts in the repo.
+
+Report: the series table (forecast vs each baseline, K=15, games 3+, with intervals and verdict), the chosen temperature, run time, and the test count.
+
+## Task 13: the Series screen (done in PyCharm, Junie in JetBrains Air)
+
+Read DESIGN.md, PRODUCT.md, SPEC.md, the earlier tasks here, web/js/*.js and ff/series_backtest.py (its c9_doc() is the data schema). Task 12 is still running in this same working tree: do NOT edit ff/series.py, ff/series_backtest.py, ff/backtest.py, ff/export.py, ff/features.py, ff/data.py, ff/train.py, Makefile or tests/test_series.py. Work in web/, a new ff/forecast_export.py and new tests.
+
+Goal: the coach opens the app before a Bo5 and sees the whole Fearless series ahead: for each game, the champions the opponent is most likely to pick, which ones will already be gone, and what Cloud9 Kia can take away early. Every number comes from the files the pipeline writes; nothing is invented or computed live in a way that pretends to be new.
+
+1. ff/forecast_export.py: read build/series_c9/<series_id>.json (written by Task 12) and write web/data/forecast/<series_id>.json (same content, trimmed to what the screen needs) and web/data/forecast_index.json (series_id, event, date, teams, games played; reuse web/data/series_index.json for names and dates). Until Task 12's run copies build/series_c9 back, develop against a small hand-made fixture tests/fixtures/series_c9_sample.json in exactly the c9_doc() shape.
+2. New screen "Series", route #series?id=&team=opp|c9 . Nav: Series · Replay · Plan · Proof. #series becomes the default first screen, opening on Cloud9 Kia's most recent test-window series with at least 3 played games (a fixed rule, not hand-picked).
+   - Head: "Before game 1: the rest of the series, played N times" (N = sims from the file), the opponent, event and date, a series picker.
+   - Grid: one column per simulated game (1 to 5, as many as the file has). Each column: the selected team's 15 most likely picks for that game, in order: champion tile, "picks it in 62% of runs", the 3px ink bar, and when burned_before > 0 a scratch mark with "gone before game g in 41% of runs". Opponent by default; a two-word toggle switches to Cloud9 Kia.
+   - It moves on load (the one authored moment): the columns fill left to right, then the real picks of each played game land on their column like the Replay landing: green "called" when on the 15, the missed ones listed under the column in red; a tally per column ("4 of 5 on the list") and for the series. A pause/replay control; reduced motion: instant. A copied URL opens the same state.
+   - "Take it away early": up to 5 champions the opponent is likely to pick in games 3+ that Cloud9 Kia also plays in games 1-2 of the forecast, with one line each ("Cloud9 Kia takes Vi in game 1 and LYON loses her for games 3-5: they pick her in 38% of runs in game 3"). Label it "From the forecast, not measured as advice."
+   - 390 px: the first game's list is visible without scrolling past a screen; games stack or scroll sideways with a visible cue. 1440 px: all columns side by side.
+3. Proof: a "Series prep lists" section from numbers.json "series" (Task 12): K=15, game 1, game 2, games 3+, all: the forecast's hit rate, the best simple list (its name in plain words) and its rate, the difference with its 95% interval and the verdict, n team-games and series; and the same for Cloud9 Kia's opponents. Plain coaching words. If the forecast does not beat the simple list, the section says so plainly. If numbers.json has no "series" key yet, the section is hidden (no placeholder numbers).
+4. Plan vs Replay: on the flagship Replay game, Plan and Replay show different top 5s for the same action because Plan guesses players while Replay knows them. "Open in Plan" from Replay must carry the real player assignment so the two agree exactly for every action; add a parity test on that game.
+5. Footer: "Code written with Junie, JetBrains' AI coding agent, in PyCharm with JetBrains Air." (keep the rest).
+6. Tests for every item, following the existing test style. Run them with drun (e.g. `drun -- sh scripts/ci.sh` or a narrower pytest), never locally. Check Series, Replay, Plan and Proof at 390 px and 1440 px in headless Chromium through drun (serve web/ by intercepting requests; do not start a server). Do not commit. Leave no helper scripts in the repo.
+
+Report back: what changed per item, screenshots you checked, and the test count.

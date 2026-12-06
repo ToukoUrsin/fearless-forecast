@@ -6,10 +6,15 @@
 //     coach gave to another player by tapping them (the URL's who=).
 //   node js_plan.mjs decks board.json -> Plan's two "can still play" panels for a board {opp, own, side, draft,
 //     roles, who, champs, scratched}: per side, per player {name, locked, left, dry}.
+//   node js_plan.mjs handoff model.json snapshot.json series.json game team [guess] -> for each action of that game,
+//     Replay's "Open in Plan" link at that step (web/js/handoff.js, player ids from the snapshot; guess: none, so Plan
+//     guesses the players), read back by Plan's URL parser: the top-5 champion names Plan shows for that board.
 import { readFileSync } from "node:fs";
 
 import { boardSides, boardState, teamDecks } from "../web/js/board.js";
 import { owner } from "../web/js/draft.js";
+import { planState, playerIds } from "../web/js/handoff.js";
+import { parseHash, planFromHash, planHash } from "../web/js/hash.js";
 import { prepare, rank, snapshotSim } from "../web/js/model.js";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -41,6 +46,28 @@ function plan(modelDoc, snapshot, series, number, who) {
   });
 }
 
+function handoff(modelDoc, snapshot, series, number, team, guess) {
+  const game = series.games.find((g) => g.number === number);
+  const model = { ...prepare(modelDoc), sim: snapshotSim(snapshot.similarity) };
+  const index = new Map(model.champions.map((c, i) => [c, i]));
+  const players = guess ? new Map() : playerIds(snapshot.teams);
+  return game.actions.map((_, pos) => {
+    const url = planFromHash(parseHash(planHash(planState({ series, game, pos, team, players }))).raw);
+    const draft = url.draft.map((name) => index.get(name));
+    const scratched = url.burn.map((name) => index.get(name));
+    const sides = boardSides({
+      opp: { team: snapshot.teams.find((t) => t.id === url.team), name: "Opp" },
+      own: { team: snapshot.teams.find((t) => t.id !== url.team), name: "Own" },
+      side: url.side, draft, sim: model.sim, roles: snapshot.champion_roles, fixed: new Map(url.who),
+    });
+    const state = boardState({
+      k: draft.length, game: url.game, sides, meta: snapshot.meta, n: model.champions.length, nBurned: scratched.length,
+      unavailable: [...scratched, ...draft],
+    });
+    return rank(model, state).map((r) => r.champion);
+  });
+}
+
 function decks({ opp, own, side, draft, roles, who, champs, scratched }) {
   const sides = boardSides({ opp: { team: opp, name: "Opp" }, own: { team: own, name: "Own" }, side, draft, roles,
     fixed: new Map(who) });
@@ -55,6 +82,7 @@ const MODES = {
   owner: () => owners(read(args[0])),
   decks: () => decks(read(args[0])),
   plan: () => plan(read(args[0]), read(args[1]), read(args[2]), Number(args[3]), JSON.parse(args[4] || "[]")),
+  handoff: () => handoff(read(args[0]), read(args[1]), read(args[2]), Number(args[3]), args[4], args[5] === "guess"),
 };
 const out = MODES[mode]();
 process.stdout.write(JSON.stringify(out));

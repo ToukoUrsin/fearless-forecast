@@ -1,5 +1,6 @@
 // Screen state in the URL hash: #plan?team=<id>&side=<blue|red>&vs=<team id>&series=<id>&game=<1-5>&burn=<names>
-// &draft=<names in order>&who=<action>:<player id>,..., #replay?series=<id>&game=<n>&step=<n> and #proof?slice=c9.
+// &draft=<names in order>&who=<action>:<player id>,..., #replay?series=<id>&game=<n>&step=<n>, #proof?slice=c9 and
+// #series?id=<series id>&team=<opp|c9>&step=<n> (step: where the on-load animation was paused; none when it ran out).
 // Lists are comma separated, each name percent-encoded; vs is left out when the other side is Cloud9 Kia, series (the
 // real series loaded, whose form as of game 3 the board uses) when none is, game when it is the one the board implies,
 // who (picks the coach gave to another player: action index, 0-based, and player id) when there are none. No DOM, so
@@ -78,6 +79,14 @@ export function replayFromHash(raw) {
 
 export function replayHash({ series, game, step = null }) {
   return `#replay${query([["series", encodeURIComponent(series)], ["game", game], ["step", step]])}`;
+}
+
+export function seriesFromHash(raw) {
+  return { id: decode(raw.id || ""), team: raw.team === "c9" ? "c9" : "opp", step: count(raw.step, 0) };
+}
+
+export function seriesHash({ id, team, step = null }) {
+  return `#series${query([["id", encodeURIComponent(id)], ["team", team], ["step", step]])}`;
 }
 
 export const C9_SLICE = "c9";

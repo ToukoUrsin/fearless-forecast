@@ -1,0 +1,924 @@
+{
+ "series_id": "900100",
+ "sims": 500,
+ "temperature": 1.0,
+ "sides": "game 1 side as played, then sides alternate",
+ "games": [
+  {
+   "number": 1,
+   "played": true,
+   "teams": [
+    {
+     "id": "47351",
+     "name": "Cloud9 Kia",
+     "top": [
+      {
+       "champion": "Vi",
+       "share": 0.6,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Azir",
+       "share": 0.54,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Varus",
+       "share": 0.486,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rell",
+       "share": 0.4374,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Gnar",
+       "share": 0.3937,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ahri",
+       "share": 0.3543,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jinx",
+       "share": 0.3189,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Nautilus",
+       "share": 0.287,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Sejuani",
+       "share": 0.2583,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Orianna",
+       "share": 0.2325,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Kalista",
+       "share": 0.2092,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Renekton",
+       "share": 0.1883,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.1695,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.1525,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.1373,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.1235,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.1112,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.1001,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.0901,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.0811,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Vi",
+      "Azir",
+      "Jinx",
+      "Rell",
+      "Gnar"
+     ]
+    },
+    {
+     "id": "900",
+     "name": "Rival Five ",
+     "top": [
+      {
+       "champion": "Ahri",
+       "share": 0.55,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jinx",
+       "share": 0.495,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Nautilus",
+       "share": 0.4455,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Sejuani",
+       "share": 0.401,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Orianna",
+       "share": 0.3609,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Kalista",
+       "share": 0.3248,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Renekton",
+       "share": 0.2923,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.2631,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.2368,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.2131,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.1918,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.1726,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.1553,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.1398,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.1258,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.1132,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.1019,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.0917,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.0826,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.0743,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Ahri",
+      "Varus",
+      "Sejuani",
+      "Nautilus",
+      "Renekton"
+     ]
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "played": true,
+   "teams": [
+    {
+     "id": "47351",
+     "name": "Cloud9 Kia",
+     "top": [
+      {
+       "champion": "Ahri",
+       "share": 0.58,
+       "burned_before": 0.2
+      },
+      {
+       "champion": "Jinx",
+       "share": 0.522,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Nautilus",
+       "share": 0.4698,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Sejuani",
+       "share": 0.4228,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Orianna",
+       "share": 0.3805,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Kalista",
+       "share": 0.3425,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Renekton",
+       "share": 0.3082,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.2774,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.2497,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.2247,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.2022,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.182,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.1638,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.1474,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.1327,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.1194,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.1075,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.0967,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.0871,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.0783,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Orianna",
+      "Kalista",
+      "Taliyah",
+      "Braum",
+      "Jax"
+     ]
+    },
+    {
+     "id": "900",
+     "name": "Rival Five ",
+     "top": [
+      {
+       "champion": "Sejuani",
+       "share": 0.52,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Orianna",
+       "share": 0.468,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Kalista",
+       "share": 0.4212,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Renekton",
+       "share": 0.3791,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.3412,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.3071,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.2763,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.2487,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.2238,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.2015,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.1813,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.1632,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.1469,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.1322,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.119,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.1071,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.0964,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Aatrox",
+       "share": 0.0867,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Yone",
+       "share": 0.078,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lucian",
+       "share": 0.0702,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Syndra",
+      "Xayah",
+      "Lee Sin",
+      "Rakan",
+      "Aatrox"
+     ]
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "played": false,
+   "teams": [
+    {
+     "id": "47351",
+     "name": "Cloud9 Kia",
+     "top": [
+      {
+       "champion": "Kalista",
+       "share": 0.56,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Renekton",
+       "share": 0.504,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.4536,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.4082,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.3674,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.3307,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.2976,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.2678,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.2411,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.217,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.1953,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.1757,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.1582,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.1423,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.1281,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Aatrox",
+       "share": 0.1153,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Yone",
+       "share": 0.1038,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lucian",
+       "share": 0.0934,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Alistar",
+       "share": 0.0841,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Poppy",
+       "share": 0.0756,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": null
+    },
+    {
+     "id": "900",
+     "name": "Rival Five ",
+     "top": [
+      {
+       "champion": "Renekton",
+       "share": 0.49,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taliyah",
+       "share": 0.441,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ezreal",
+       "share": 0.3969,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Vi",
+       "share": 0.38,
+       "burned_before": 0.6
+      },
+      {
+       "champion": "Rakan",
+       "share": 0.3572,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.3215,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.2893,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.2604,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.2344,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.2109,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.1898,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.1709,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.1538,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.1384,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.1246,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Aatrox",
+       "share": 0.1121,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Yone",
+       "share": 0.1009,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lucian",
+       "share": 0.0908,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Alistar",
+       "share": 0.0817,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Poppy",
+       "share": 0.0735,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": null
+    }
+   ]
+  },
+  {
+   "number": 4,
+   "played": true,
+   "teams": [
+    {
+     "id": "47351",
+     "name": "Cloud9 Kia",
+     "top": [
+      {
+       "champion": "Jax",
+       "share": 0.54,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.486,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.4374,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.3937,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.3543,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.3189,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.287,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Leona",
+       "share": 0.2583,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.2325,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.2092,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Aatrox",
+       "share": 0.1883,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Yone",
+       "share": 0.1695,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lucian",
+       "share": 0.1525,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Alistar",
+       "share": 0.1373,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Poppy",
+       "share": 0.1235,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Vi",
+       "share": 0.1112,
+       "burned_before": 0.9
+      },
+      {
+       "champion": "Azir",
+       "share": 0.1001,
+       "burned_before": 0.1
+      },
+      {
+       "champion": "Varus",
+       "share": 0.0901,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rell",
+       "share": 0.0811,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Gnar",
+       "share": 0.0729,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Corki",
+      "Ashe",
+      "Leona",
+      "Viego",
+      "Poppy"
+     ]
+    },
+    {
+     "id": "900",
+     "name": "Rival Five ",
+     "top": [
+      {
+       "champion": "Rakan",
+       "share": 0.46,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Jax",
+       "share": 0.414,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Syndra",
+       "share": 0.3726,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Xayah",
+       "share": 0.3353,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Braum",
+       "share": 0.3018,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lee Sin",
+       "share": 0.2716,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Corki",
+       "share": 0.2445,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Ashe",
+       "share": 0.22,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Vi",
+       "share": 0.21,
+       "burned_before": 0.9
+      },
+      {
+       "champion": "Leona",
+       "share": 0.198,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Viego",
+       "share": 0.1782,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Taric",
+       "share": 0.1604,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Aatrox",
+       "share": 0.1444,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Yone",
+       "share": 0.1299,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Lucian",
+       "share": 0.1169,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Alistar",
+       "share": 0.1052,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Poppy",
+       "share": 0.0947,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Azir",
+       "share": 0.0767,
+       "burned_before": 0.1
+      },
+      {
+       "champion": "Varus",
+       "share": 0.069,
+       "burned_before": 0.0
+      },
+      {
+       "champion": "Rell",
+       "share": 0.0621,
+       "burned_before": 0.0
+      }
+     ],
+     "real_picks": [
+      "Yone",
+      "Lucian",
+      "Alistar",
+      "Taric",
+      "Ezreal"
+     ]
+    }
+   ]
+  }
+ ]
+}

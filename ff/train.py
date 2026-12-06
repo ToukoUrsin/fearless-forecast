@@ -22,6 +22,7 @@ PARAMS = {"objective": "lambdarank", "learning_rate": LEARNING_RATE, "min_data_i
           "bagging_fraction": 0.8, "bagging_freq": 1, "feature_fraction": 0.8, "verbose": -1,
           "num_threads": 8, "seed": 0, "deterministic": True}
 MODEL_PATH = BUILD / "model.txt"
+VALIDATION_MODEL_PATH = BUILD / "validation_model.txt"
 SETTINGS_PATH = BUILD / "settings.json"
 
 
@@ -97,6 +98,7 @@ def main():
     model = validation_model(rows_in(rows, "train"), settings)
     settings["ban_selection"] = choose_ban_scorer(games, champs, model)
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    model.save_model(str(VALIDATION_MODEL_PATH))
     fit_final(rows, settings).save_model(str(MODEL_PATH))
     SETTINGS_PATH.write_text(json.dumps(settings, indent=2))
 

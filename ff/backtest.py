@@ -17,6 +17,7 @@ from ff.roles import MAIN_SHARE, LiveGuess
 from ff.train import MODEL_PATH, SETTINGS_PATH, TRAIN_START, model_counts, split_of
 
 NUMBERS_PATH = BUILD / "numbers.json"
+SERIES_PATH = BUILD / "series.json"
 ROOT_NUMBERS = ROOT / "numbers.json"
 SPLITS = {"train": "2025-04-01 to 2025-07-31", "validation": "2025-08-01 to 2025-12-31", "test": "2026-01-01 onwards"}
 INTERVAL_SLICES = ("all", "all_g3+")
@@ -234,6 +235,8 @@ def main():
     settings = json.loads(SETTINGS_PATH.read_text())
     rows, turns, staples, live = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
     result = numbers(games, rows, turns, staples, live, model, settings)
+    if SERIES_PATH.exists():
+        result["series"] = json.loads(SERIES_PATH.read_text())
     NUMBERS_PATH.write_text(json.dumps(result, indent=2) + "\n")
     shutil.copyfile(NUMBERS_PATH, ROOT_NUMBERS)
 
