@@ -1,12 +1,63 @@
-# Fearless Forecast
+# Fearless Forecast: Draft Linter
 
-A draft-prep tool for Cloud9's League of Legends coaches: in a Fearless series it shows what each opponent player can still play, and ranks what the opponent will ban or pick next, after every champion burned in earlier games.
+In a best-of-five League of Legends series, teams ban the champions they fear.
+The Draft Linter checks a coach's plan for the next games against what the opponent already banned in this series, and against Fearless Draft.
+It flags each problem with one-click swaps ranked by that Cloud9 Kia player's own games, on a web board and in any JetBrains IDE.
 
 **Live:** https://hk-cloud9.fly.dev
 
-**Demo video (2:02):** https://www.youtube.com/watch?v=YTKUOYZRNaQ
+**The number:** on 494 team-games in 139 series of 2026 LCS and LEC, repeat-ban warnings came true 743 of 1,587 times (46.8%). A meta ban list of the same size: 31.8%. That is **+15.0 points (95% CI 11.8 to 18.1)**. About half the warnings are still wrong, so the board says what happened ("banned in G1 and G2"), not what will happen.
 
-## The number
+## Try it
+
+1. Open https://hk-cloud9.fly.dev. The Linter board opens on Cloud9 Kia vs LYON (3 Oct 2026), games 1 and 2 filled in from the real draft.
+2. The game 3 plan has Vi, and LYON banned Vi in phase 1 of games 1 and 2. Click "Swap to Sejuani" (Cloud9's jungle, 15 games).
+3. Press "Play the next real game". The real game 3 lands: LYON bans Vi again, and the warning gets a green check.
+4. Download the plugin from https://hk-cloud9.fly.dev/downloads/draft-linter.zip. In IntelliJ IDEA or PyCharm 2025.3+: Settings, Plugins, gear icon, Install Plugin from Disk.
+5. On the board press "Download week.draft" and open it in the IDE. Same warning; Alt+Enter offers the same swaps. Details: [docs/plugin.md](docs/plugin.md).
+
+## Where the numbers come from
+
+Every number is in [numbers.json](numbers.json) under `lint`, built by `ff/lint_backtest.py` (`make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter lint`) from the public GRID data of this hackathon. A warning is a champion the opponent banned in phase 1 in at least half of this series' earlier games; it came true if they banned it in phase 1 again. Each comparison list gets the same number of flags on the same team-games. Intervals are 95% bootstrap percentiles over whole series (1,000 resamples, seed 2026). Full tables: [Draft Linter](#draft-linter) below. The engine is [web/js/lint.js](web/js/lint.js), served by `POST /api/lint` ([docs/lint-api.md](docs/lint-api.md)); the plan format is in [docs/draft-format.md](docs/draft-format.md).
+
+The older forecast screens (Series, Replay, Plan, Proof) are still in the app; their numbers are below.
+
+**Demo video:** VIDEO_URL_TBD
+
+## Draft Linter
+
+The default `#lint` screen checks a five-game `.draft` plan against the opponent's earlier phase-1 bans and the series' Fearless rule. It pre-fills completed games from real series data, shows player pools from games before the series, offers one-click champion swaps, and shows a meta ban list as information rather than a prediction. The forecasting `#plan` screen remains available separately.
+
+The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, and Fearless rule counts. The Proof screen reads these same figures.
+
+In 2026 the feed shows no same-team or cross-team repeat picks in either league, so the linter applies `both` (a pick by either team burns the champion for the series). This is inferred from draft data, not a separate official rule feed.
+
+| League | 2026 series | Games | Same-team repeats | Other-team repeats | Linter rule |
+|---|---:|---:|---:|---:|---|
+| LCS | 74 | 212 | 0 | 0 | both |
+| LEC | 65 | 175 | 0 | 0 | both |
+
+On 494 team-games across 139 series (game 2+), a repeat-ban warning is an opponent phase-1 ban used in at least half the earlier games, excluding champions already burned by Fearless. It is measured as a hit if that opponent bans the warned champion in phase 1 of the current game. Each comparator gets the same number of flags, and intervals resample whole series (1,000 resamples, seed 2026).
+
+| List | Warnings | Came true | Precision | 95% interval |
+|---|---:|---:|---:|---:|
+| REPEAT_BAN | 1,587 | 743 | 46.8% | 43.8–49.8% |
+| Meta ban list | 1,587 | 504 | 31.8% | 30.2–33.4% |
+| Opponent's last 10 games | 1,587 | 502 | 31.6% | 29.3–34.1% |
+| Meta + last-10 union | 1,587 | 530 | 33.4% | 31.8–35.0% |
+
+| Difference (REPEAT_BAN minus list) | Points | 95% interval |
+|---|---:|---:|
+| Meta ban list | +15.0 | +11.8 to +18.1 |
+| Opponent's last 10 games | +15.2 | +12.3 to +18.1 |
+| Meta + last-10 union | +13.4 | +10.4 to +16.4 |
+
+To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter lint`. With the generated `web/data/` files present, start the dependency-free Node 22 server with `node deploy/server.mjs` and open `http://localhost:8080/#lint`; the API contract is in [docs/lint-api.md](docs/lint-api.md), and the plan syntax is in [docs/draft-format.md](docs/draft-format.md).
+
+
+## The forecast (first version)
+
+### The number
 
 On every 2026 LEC and LCS draft action, including LCS Promotion (9,032 bans and picks in 452 games, none seen in training), the champion the team actually chose was in the forecast's top 5 **54.7%** of the time. The best simple ranking we could build scored **45.5%**. That ranking is the team's usual bans or its players' most-played champions, blended with what has been picked or banned across all leagues in the last 14 days.
 
@@ -44,36 +95,6 @@ On a ban turn, the app suggests 3 champions to take away from the opponent. Six 
 | Cloud9 Kia | 388 | 45.9% (37.3-53.6) | 45.9% (37.3-53.6) | 33.2% (25.8-39.9) |
 
 Because the chosen suggestion is that simple list, it ties the best simple one by construction: the difference is 0.0 points (95% interval +0.0 to +0.0) for all teams and 0.0 points (+0.0 to +0.0) for Cloud9 Kia. Both clearly beat the 14-day presence list. The team's real ban was in our 3 on 31.4% of ban turns (Cloud9 Kia: 25.8%).
-
-### Draft Linter
-
-The default `#lint` screen checks a five-game `.draft` plan against the opponent's earlier phase-1 bans and the series' Fearless rule. It pre-fills completed games from real series data, shows player pools from games before the series, offers one-click champion swaps, and shows a meta ban list as information rather than a prediction. The forecasting `#plan` screen remains available separately.
-
-The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, and Fearless rule counts. The Proof screen reads these same figures.
-
-In 2026 the feed shows no same-team or cross-team repeat picks in either league, so the linter applies `both` (a pick by either team burns the champion for the series). This is inferred from draft data, not a separate official rule feed.
-
-| League | 2026 series | Games | Same-team repeats | Other-team repeats | Linter rule |
-|---|---:|---:|---:|---:|---|
-| LCS | 74 | 212 | 0 | 0 | both |
-| LEC | 65 | 175 | 0 | 0 | both |
-
-On 494 team-games across 139 series (game 2+), a repeat-ban warning is an opponent phase-1 ban used in at least half the earlier games, excluding champions already burned by Fearless. It is measured as a hit if that opponent bans the warned champion in phase 1 of the current game. Each comparator gets the same number of flags, and intervals resample whole series (1,000 resamples, seed 2026).
-
-| List | Warnings | Came true | Precision | 95% interval |
-|---|---:|---:|---:|---:|
-| REPEAT_BAN | 1,587 | 743 | 46.8% | 43.8–49.8% |
-| Meta ban list | 1,587 | 504 | 31.8% | 30.2–33.4% |
-| Opponent's last 10 games | 1,587 | 502 | 31.6% | 29.3–34.1% |
-| Meta + last-10 union | 1,587 | 530 | 33.4% | 31.8–35.0% |
-
-| Difference (REPEAT_BAN minus list) | Points | 95% interval |
-|---|---:|---:|
-| Meta ban list | +15.0 | +11.8 to +18.1 |
-| Opponent's last 10 games | +15.2 | +12.3 to +18.1 |
-| Meta + last-10 union | +13.4 | +10.4 to +16.4 |
-
-To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter lint`. With the generated `web/data/` files present, start the dependency-free Node 22 server with `node deploy/server.mjs` and open `http://localhost:8080/#lint`; the API contract is in [docs/lint-api.md](docs/lint-api.md), and the plan syntax is in [docs/draft-format.md](docs/draft-format.md).
 
 ### Reproduce
 
