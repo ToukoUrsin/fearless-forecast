@@ -100,9 +100,12 @@ export function proofHash({ slice }) {
 }
 
 export function lintFromHash(raw) {
-  return { series: decode(raw.series || ""), game: count(raw.game, 1, GAMES) };
+  const series = decode(raw.series || "");
+  const plan = decode(raw.plan || "");
+  const planSeries = plan.match(/^\s*series\s+([^\s#]+)/im)?.[1] || "";
+  return { series, game: count(raw.game, 3, GAMES), plan: planSeries === series ? plan : "" };
 }
 
-export function lintHash({ series, game }) {
-  return `#lint${query([["series", encodeURIComponent(series)], ["game", game]])}`;
+export function lintHash({ series, game, plan = "" }) {
+  return `#lint${query([["series", encodeURIComponent(series)], ["game", game], ["plan", plan ? encodeURIComponent(plan) : ""]])}`;
 }

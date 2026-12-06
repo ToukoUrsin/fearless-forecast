@@ -64,3 +64,22 @@ def test_export_has_real_series_roles_pools_meta_and_fearless_counts(tmp_path):
     assert "Seraphine" not in {row["champion"] for row in mid["pool"]}
     assert {row["champion"] for row in doc["meta_bans"]} >= {"Vi"}
     assert index["fearless"]["counts"]["LCS"]["other_team_repeats"] >= 1
+
+
+def test_export_adds_winners_format_score_and_cloud9_first(tmp_path):
+    games = sample_games()
+    games[1].roster.reverse()
+    champs = champion_list(games)
+    game_rows = {
+        "3000378-1": {"winner_team_id": "c9", "best_of": "5"},
+        "3000378-2": {"winner_team_id": "lyon", "best_of": "5"},
+    }
+    index = export_lint(games, champs, tmp_path, game_rows=game_rows)
+    doc = json.loads((tmp_path / "3000378.json").read_text())
+    assert doc["games"][0]["winner"] == "c9"
+    assert doc["best_of"] == 5
+    assert doc["score"] == {"cloud9": 1, "opponent": 1}
+    assert doc["teams"][0]["name"] == "Cloud9 Kia"
+    assert doc["games"][0]["teams"][0]["name"] == "Cloud9 Kia"
+    assert index["series"][0]["teams"][0] == "Cloud9 Kia"
+    assert index["series"][0]["best_of"] == 5

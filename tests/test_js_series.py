@@ -49,7 +49,12 @@ def test_opponent_tallies_per_game_and_for_the_series():
     assert cols[0]["missed"] == ["Varus"] and tallies[0] == "4 of 5 on the list"
     assert cols[2]["real"] == [] and cols[2]["hits"] == 0
     assert tallies[3] == "3 of 5 on the list" and cols[3]["missed"] == ["Alistar", "Ezreal"]
-    assert total == {"hits": 11, "of": 15, "games": 3}
+    assert total == {"hits": 11, "of": 15, "games": 3, "totalGames": 3}
+
+
+def test_tally_keeps_the_all_played_pick_denominator_before_any_game_lands():
+    checked, = js(["tallyPrefix", doc(), "opp", 0])
+    assert checked == {"hits": 0, "of": 15, "games": 0, "totalGames": 3}
 
 
 def test_a_scratch_line_shows_only_where_the_champion_was_burned_before():

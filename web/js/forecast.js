@@ -40,9 +40,11 @@ export function columns(doc, which) {
 }
 
 // Over the played games: real picks on the list, real picks, and games.
-export function seriesTally(cols) {
+export function seriesTally(cols, denominatorCols = cols) {
   const played = cols.filter((c) => c.played);
-  return { hits: played.reduce((n, c) => n + c.hits, 0), of: played.reduce((n, c) => n + c.real.length, 0), games: played.length };
+  const allPlayed = denominatorCols.filter((c) => c.played);
+  return { hits: played.reduce((n, c) => n + c.hits, 0),
+    of: allPlayed.reduce((n, c) => n + c.real.length, 0), games: played.length, totalGames: allPlayed.length };
 }
 
 function percent(p) {

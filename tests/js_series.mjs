@@ -20,6 +20,10 @@ function timeline(doc) {
 const CALLS = {
   columns,
   tally: (doc, which) => seriesTally(columns(doc, which)),
+  tallyPrefix: (doc, which, count) => {
+    const cols = columns(doc, which);
+    return seriesTally(cols.slice(0, count), cols);
+  },
   columnTallies: (doc, which) => columns(doc, which).map(columnTally),
   defaultSeries,
   timeline,

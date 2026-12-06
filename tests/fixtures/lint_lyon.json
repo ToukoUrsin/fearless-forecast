@@ -2,7 +2,9 @@
   "id": "3000378",
   "date": "2026-10-03",
   "league": "LCS",
+  "best_of": 5,
   "fearless": "both",
+  "champions": ["Ahri", "Garen", "Gnar", "Jinx", "K'Sante", "Lulu", "Nami", "Orianna", "Seraphine", "Syndra", "Vi", "Viego", "Wukong", "Yone"],
   "teams": [
     {
       "id": "c9",
@@ -26,6 +28,7 @@
   "games": [
     {
       "number": 1,
+      "winner": "c9",
       "teams": [
         {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Gnar"}], "bans": []},
         {"id": "lyon", "name": "LYON", "picks": [{"champion": "Orianna"}], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Ahri", "phase": 1}]}
@@ -34,6 +37,7 @@
     },
     {
       "number": 2,
+      "winner": "lyon",
       "teams": [
         {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Jinx"}], "bans": []},
         {"id": "lyon", "name": "LYON", "picks": [{"champion": "Syndra"}], "bans": [{"champion": "Vi", "phase": 1}]}
@@ -42,6 +46,7 @@
     },
     {
       "number": 3,
+      "winner": null,
       "teams": [
         {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
         {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Seraphine", "phase": 1}]}
@@ -50,6 +55,7 @@
     },
     {
       "number": 4,
+      "winner": null,
       "teams": [
         {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
         {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Seraphine", "phase": 1}]}

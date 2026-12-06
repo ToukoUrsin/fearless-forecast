@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { fixDiagnostic, gameNames, lint, parsePlan, remainingPools, repeatBans, summary } from "../web/js/lint.js";
+import { burnedChampions, canonicalChampion, fixDiagnostic, gameNames, lint, parsePlan, remainingPools, repeatBans, summary } from "../web/js/lint.js";
 import { heroState } from "../web/js/lint-hero.js";
 import { lintFromHash, lintHash, parseHash } from "../web/js/hash.js";
+import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/lint-walk.js";
 
 const facts = JSON.parse(await readFile(new URL("./fixtures/lint_lyon.json", import.meta.url), "utf8"));
 
@@ -61,7 +62,9 @@ test("repeat bans expose their game numbers and pools show ordered open champion
   const poolFacts = structuredClone(facts);
   poolFacts.teams[0].players.find((player) => player.role === "mid").pool.push({ champion: "Zoe", games: 6 });
   poolFacts.teams[0].players.push({ name: "Flex", pool: [] });
+  poolFacts.teams.reverse();
   const cloud9 = remainingPools(poolFacts, plan, 3).find((team) => team.team === "Cloud9 Kia");
+  assert.equal(remainingPools(poolFacts, plan, 3)[0].team, "Cloud9 Kia");
   assert.deepEqual(cloud9.players.map((player) => player.role), ["top", "jungle", "mid", "bot", "support", undefined]);
   assert.deepEqual(cloud9.players.find((player) => player.role === "mid").open.slice(0, 3), [
     { champion: "Yone", games: 10 }, { champion: "Seraphine", games: 9 }, { champion: "Zoe", games: 6 },
@@ -100,5 +103,81 @@ test("the hero remembers a repeat-ban outcome and prioritizes a Fearless conflic
 test("linter series and game round-trip through the default route hash", () => {
   const hash = lintHash({ series: "3000378", game: 3 });
   assert.equal(hash, "#lint?series=3000378&game=3");
-  assert.deepEqual(lintFromHash(parseHash(hash).raw), { series: "3000378", game: 3 });
+  assert.deepEqual(lintFromHash(parseHash(hash).raw), { series: "3000378", game: 3, plan: "" });
+});
+
+test("champion names canonicalize punctuation and unknown names offer close fixes", () => {
+  const extended = { ...facts, champions: [...facts.champions, "K'Sante"] };
+  assert.equal(canonicalChampion(extended, "ksante"), "K'Sante");
+  const diagnostics = lint("series 3000378\ngame 3\ntop: ksante\njungle: Wukongg", extended);
+  assert.equal(diagnostics.some((item) => item.code === "UNKNOWN_CHAMPION"), true);
+  const unknown = diagnostics.find((item) => item.code === "UNKNOWN_CHAMPION");
+  assert.equal(unknown.line, 4);
+  assert.equal(unknown.fixes[0].replacement, "jungle: Wukong");
+  assert.equal(diagnostics.some((item) => item.line === 3 && item.code === "UNKNOWN_CHAMPION"), false);
+});
+
+test("played game lines are ignored and do not duplicate the real Fearless history", () => {
+  const text = "series 3000378 # played through 2\ngame 1\ntop: Gnar\ngame 3\nmid: Yone";
+  const diagnostics = lint(text, facts);
+  assert.equal(diagnostics.some((item) => item.line === 3), false);
+  assert.equal(diagnostics.some((item) => item.code === "META_BAN"), true);
+});
+
+test("out-of-range games and duplicate picks produce one precise error each", () => {
+  const outOfRange = lint("series 3000378\ngame 6\nmid: UnlistedChampion", facts);
+  assert.deepEqual(outOfRange.map((item) => item.code), ["GAME_RANGE"]);
+  const duplicate = lint("series 3000378\ngame 3\ntop: Gnar\nmid: Gnar", facts);
+  assert.deepEqual(duplicate.map((item) => [item.code, item.line]), [["DUPLICATE_PICK", 4]]);
+  const role = lint("series 3000378\ngame 3\ntop: Gnar\ntop: Garen", facts);
+  assert.deepEqual(role.map((item) => [item.code, item.line]), [["DUPLICATE_ROLE", 4]]);
+});
+
+test("burned champions report the first game that exhausted each pick", () => {
+  const plan = parsePlan("series 3000378 # played through 2\ngame 1\ntop: Gnar\ngame 3\nmid: Ahri");
+  const burned = burnedChampions(facts, plan, 3);
+  assert.equal(burned.get("Gnar"), 1);
+  assert.equal(burned.get("Jinx"), 2);
+  assert.equal(burned.has("Ahri"), false);
+});
+
+test("repeat-ban diagnostics include action evidence and the measured rate", () => {
+  const withActions = structuredClone(facts);
+  withActions.games[0].actions = [
+    { type: "ban", team_id: "c9", champion: "Garen" },
+    { type: "ban", team_id: "lyon", champion: "Vi" },
+  ];
+  withActions.games[1].actions = [
+    { type: "ban", team_id: "lyon", champion: "Vi" },
+  ];
+  const diagnostic = lint("series 3000378 # played through 2\ngame 3\njungle: Vi", withActions,
+    { repeatRate: 47 }).find((item) => item.code === "REPEAT_BAN");
+  assert.deepEqual(diagnostic.evidence, [{ game: 1, ban: 2, step: 2 }, { game: 2, ban: 1, step: 1 }]);
+  assert.equal(diagnostic.message,
+    "LYON banned Vi in phase 1 of games 1 and 2. Repeat bans like this came true 47 percent of the time.");
+});
+
+test("series walk derives formats, score, outcomes and end copy", () => {
+  const bo3 = { ...facts, best_of: null, games: [{ number: 1, winner: "c9" }, { number: 2, winner: "c9" }] };
+  assert.deepEqual(seriesFormat(bo3), { bestOf: 3, score: { cloud9: 2, opponent: 0 }, inferred: true,
+    ended: true, endReason: "series ended 2–0" });
+  const bo5 = { ...facts, best_of: 5, games: [{ winner: "c9" }, { winner: "lyon" }, { winner: "c9" }, { winner: "c9" }] };
+  assert.equal(seriesFormat(bo5).bestOf, 5);
+  assert.deepEqual(seriesFormat(bo5).score, { cloud9: 3, opponent: 1 });
+  assert.equal(planHeading(3), "Three-game plan");
+  assert.equal(planHeading(5), "Five-game plan");
+  assert.deepEqual(cameTrue({ ...facts, games: [{ number: 3, teams: [
+    { id: "lyon", bans: [{ champion: "Vi", phase: 1 }] },
+  ] }] }, 3, ["Vi", "Ahri"]), [
+    { champion: "Vi", opponent: "LYON", hit: true }, { champion: "Ahri", opponent: "LYON", hit: false },
+  ]);
+  assert.equal(seriesSummary(bo3), "Series ended 2–0.");
+});
+
+test("plan hashes preserve draft text and ignore a plan when the series changes", () => {
+  const text = "series 3000378\ngame 3\njungle: Vi & mid: Seraphine";
+  const hash = lintHash({ series: "3000378", game: 3, plan: text });
+  assert.deepEqual(lintFromHash(parseHash(hash).raw), { series: "3000378", game: 3, plan: text });
+  assert.deepEqual(lintFromHash({ series: "other", game: "3", plan: encodeURIComponent(text) }),
+    { series: "other", game: 3, plan: "" });
 });

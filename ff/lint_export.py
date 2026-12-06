@@ -4,7 +4,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from ff.data import BAN, CLOUD9, ROOT, day_to_iso, load_all, series_games
+from ff.data import BAN, CLOUD9, ROOT, data_dir, day_to_iso, load_all, load_game_rows, series_games
 from ff.features import draft_sequence, draft_sides
 from ff.roles import NO_ROLE, infer_roles
 
@@ -116,27 +116,30 @@ def pick_doc(row, player_roles, champ_roles, champ_index):
             "role": role_label(role)}
 
 
-def game_doc(game, champs, rules, player_roles, champ_roles):
+def game_doc(game, champs, rules, player_roles, champ_roles, game_rows):
     seq = draft_sequence(game, {name: i for i, name in enumerate(champs) if name})
     sides = draft_sides(game, seq)
     teams = []
     champ_index = {name: i for i, name in enumerate(champs) if name}
     roster_by_pick = {(row["team_id"], row["character_name"]): row for row in game.roster}
-    for team_id in game.teams():
+    game_teams = game.teams()
+    c9_id = next((team_id for team_id in game_teams if game.team_name(team_id) == CLOUD9), game_teams[0])
+    ordered_teams = [c9_id, *(team_id for team_id in game_teams if team_id != c9_id)]
+    for team_id in ordered_teams:
         rows = [row for row in game.roster if row["team_id"] == team_id]
         picks = [pick_doc(row, player_roles, champ_roles, champ_index) for row in rows if row["character_name"]]
         teams.append({"id": team_id, "name": game.team_name(team_id), "side": sides[team_id], "picks": picks,
                       "bans": []})
     team_docs = {team["id"]: team for team in teams}
     actions, ban_n = [], 0
-    for action in seq:
+    for step, action in enumerate(seq, 1):
         team_id = action["team"]
         team = team_docs[team_id]
         champion = action["champ"]
         if action["type"] == BAN:
             ban_n += 1
             phase = 1 if ban_n <= 6 else 2
-            item = {"champion": champion, "phase": phase}
+            item = {"champion": champion, "phase": phase, "ban": ban_n, "step": step}
             team["bans"].append(item)
             actions.append({"team_id": team_id, "team": team["name"], "side": team["side"],
                             "type": "ban", **item})
@@ -144,56 +147,90 @@ def game_doc(game, champs, rules, player_roles, champ_roles):
             player = roster_by_pick.get((team_id, champion))
             pick = pick_doc(player, player_roles, champ_roles, champ_index) if player else {
                 "champion": champion, "player_id": "", "player": "", "role": "flex"}
-            actions.append({"team_id": team_id, "team": team["name"], "side": team["side"], "type": "pick", **pick})
-    return {"number": game.number, "game_id": game.game_id, "date": day_to_iso(game.t)[:10], "teams": teams,
+            actions.append({"team_id": team_id, "team": team["name"], "side": team["side"], "type": "pick", "step": step, **pick})
+    winner = game_rows.get(game.game_id, {}).get("winner_team_id")
+    return {"number": game.number, "game_id": game.game_id, "date": day_to_iso(game.t)[:10], "winner": winner or None, "teams": teams,
             "actions": actions, "fearless": rules}
 
 
-def series_doc(series_id, rows, games, champs, rules):
+def series_score(rows, game_rows):
+    first = rows[0]
+    teams = first.teams()
+    c9 = next((team_id for team_id in teams if first.team_name(team_id) == CLOUD9), teams[0])
+    opponent = next((team_id for team_id in teams if team_id != c9), None)
+    score = {c9: 0, opponent: 0}
+    for game in rows:
+        winner = game_rows.get(game.game_id, {}).get("winner_team_id")
+        if winner in score:
+            score[winner] += 1
+    return c9, opponent, score
+
+
+def series_best_of(rows, game_rows, score):
+    for game in rows:
+        metadata = game_rows.get(game.game_id, {})
+        for field in ("best_of", "series_best_of", "format_best_of"):
+            try:
+                value = int(metadata.get(field, ""))
+            except (TypeError, ValueError):
+                continue
+            if value in (3, 5):
+                return value
+    wins = max(score.values(), default=0)
+    if wins >= 3:
+        return 5
+    if wins >= 2:
+        return 3
+    return 3 if len(rows) <= 3 else 5
+
+
+def series_doc(series_id, rows, games, champs, rules, game_rows):
     start = min(game.t for game in rows)
     player_roles, champ_roles = history_roles(games, champs, start)
     pools = pool_counts(games, start)
     first = rows[0]
-    seen = set()
+    c9_id, opponent_id, score = series_score(rows, game_rows)
     teams = []
-    for row in first.roster:
-        team_id = row["team_id"]
-        if team_id in seen:
+    for team_id in (c9_id, opponent_id):
+        if not team_id:
             continue
-        seen.add(team_id)
+        row = next(item for item in first.roster if item["team_id"] == team_id)
         roster = [item for item in first.roster if item["team_id"] == team_id]
         teams.append({"id": team_id, "name": row["team_name"],
                       "players": [player_doc(item, player_roles, pools) for item in roster]})
     league = league_of(first.event)
+    best_of = series_best_of(rows, game_rows, score)
     return {"id": series_id, "date": day_to_iso(start)[:10], "league": league, "event": first.event,
+            "best_of": best_of, "score": {"cloud9": score.get(c9_id, 0), "opponent": score.get(opponent_id, 0)},
             "champions": [name for name in champs if name],
             "teams": teams, "cloud9": next((t for t in teams if t["name"] == CLOUD9), None),
             "fearless": rules["rules"].get(league, "both"), "meta_bans": meta_bans(games, start),
-            "games": [game_doc(g, champs, rules["rules"].get(league, "both"), player_roles, champ_roles)
+            "games": [game_doc(g, champs, rules["rules"].get(league, "both"), player_roles, champ_roles, game_rows)
                       for g in rows]}
 
 
-def export_lint(games, champs, out_dir=WEB_LINT):
+def export_lint(games, champs, out_dir=WEB_LINT, game_rows=None):
     """Write the 2026 series index and per-series lint facts. No pool or role snapshot sees its own series."""
     by_series = series_games(games)
     rules = fearless_counts(games, by_series)
     index = {"series": [], "fearless": rules}
+    game_rows = game_rows or {}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for series_id, rows in sorted(by_series.items(), key=lambda item: (item[1][0].t, item[0])):
         if len(rows) < 2 or year_of(rows[0].t) != 2026 or not is_2026({"event": rows[0].event}):
             continue
-        doc = series_doc(series_id, rows, games, champs, rules)
+        doc = series_doc(series_id, rows, games, champs, rules, game_rows)
         (out_dir / f"{series_id}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
         index["series"].append({"id": series_id, "date": doc["date"], "league": doc["league"], "event": doc["event"],
-                                "teams": [t["name"] for t in doc["teams"]], "games": len(rows)})
+                                "teams": [t["name"] for t in doc["teams"]], "games": len(rows), "best_of": doc["best_of"]})
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     return index
 
 
 def main():
     games, champs = load_all()
-    export_lint(games, champs)
+    export_lint(games, champs, game_rows=load_game_rows(data_dir()))
 
 
 if __name__ == "__main__":

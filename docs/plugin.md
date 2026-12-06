@@ -13,7 +13,7 @@ Settings → Plugins → ⚙ → Install Plugin from Disk… and pick the zip.
 | --- | --- |
 | `.draft` language | Hand-written lexer and PSI parser: `series <id>` header, `game N` blocks, `role: Champion` lines, `#` comments. Malformed lines get parse errors (`Expected ':'`, `Expected 'series <id>', 'game N' or 'role: Champion'`). |
 | Highlighting | Keywords, numbers, roles, champions and comments; colours under Settings → Editor → Color Scheme → Draft plan. |
-| Lint inspection | Sends the whole plan to `POST /api/lint` ([lint-api.md](lint-api.md)). `error` → error, `warning` → warning, `info` → weak warning. Every engine fix becomes a quick fix (Alt+Enter) that replaces the line, exactly as the web board does. |
+| Lint inspection | Sends the whole plan to `POST /api/lint` ([lint-api.md](lint-api.md)) through an external annotator, outside the IDE's read action. `error` → error, `warning` → warning, `info` → weak warning. Every engine fix becomes a quick fix (Alt+Enter) that replaces the line, in the engine's order. |
 | Offline | If the service cannot be reached (5 s timeout) the file gets one weak warning, "Draft Linter service unreachable", and nothing else. |
 | Completion | Champion names after `role:` from `GET /api/series/{id}`. Names with spaces (Aurelion Sol) complete whole. |
 | Gutter icons | An icon on every `game N` line. Click it to see the picks and bans of the games already played. A `# played through N` comment hides later games, so the popup never shows the future. |
@@ -26,6 +26,11 @@ the sandbox IDE, for use with a local `node deploy/server.mjs`.
 Answers are cached by a SHA-256 of the service URL and plan text (64 entries), so re-highlighting an unchanged file
 makes no request.
 
+## Version 1.0.1
+
+Lint requests now run outside read actions, avoiding the IU-253 network-access assertion. Quick fixes keep the engine's
+ranking in the intention list, and champion completion uses cached facts or fetches them in the background.
+
 ## Build and test
 
 Requires JDK 21. Gradle 9.9.2 comes through the wrapper; the IntelliJ Platform Gradle Plugin 2.20.1 downloads IntelliJ IDEA 2025.3.2.
@@ -33,14 +38,15 @@ Requires JDK 21. Gradle 9.9.2 comes through the wrapper; the IntelliJ Platform G
 ```
 cd plugin
 ./gradlew test buildPlugin verifyPlugin
-cp build/distributions/draft-linter-1.0.0.zip ../web/downloads/draft-linter.zip
+cp build/distributions/draft-linter-1.0.1.zip ../web/downloads/draft-linter.zip
 ```
 
-The 14 platform tests (`BasePlatformTestCase`) run against a fake client that replays answers recorded from the real
+The platform tests (`BasePlatformTestCase`) run against a fake client that replays answers recorded from the real
 engine (`web/js/lint.js`) on the LYON series 3000378 (`src/test/testData`). They cover parsing and parse errors,
 lexer and highlighter tokens, diagnostics with their severity and range, range clamping, the Vi repeat-ban fix
 (the result matches `week-fixed.draft`, and the warning is gone after the re-lint), the Gnar Fearless fixes, the
-offline warning, the cache, completion, the structure view, gutter icons, and played-through filtering.
+offline warning, the cache, completion, the structure view, gutter icons, played-through filtering, linting outside
+read actions and on a background thread, and engine-ordered quick fixes.
 
 ## Screenshots
 

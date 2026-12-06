@@ -57,7 +57,7 @@ function heading() {
 async function start() {
   root.replaceChildren(heading(), el("p", { class: "loading", text: "Loading the series forecast…" }));
   try {
-    s.index = await loadForecastIndex();
+    s.index = (await loadForecastIndex()).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     if (!s.index.length) {
       root.replaceChildren(heading(), el("p", { class: "empty", text: `No series forecast yet: the pipeline has not written one for a ${CLOUD9} series.` }));
       return;
@@ -254,13 +254,12 @@ function land(col, v, landed, animate) {
 // The scoreboard: real picks on the lists over the games landed so far.
 function renderTally(stage) {
   const done = s.cols.filter((_, i) => hasLanded(s.cols, i, stage));
-  const t = seriesTally(done);
+  const t = seriesTally(done, s.cols);
   const all = seriesTally(s.cols);
   view.hits.textContent = t.hits;
   view.of.textContent = t.of;
   const team = s.team === "c9" ? CLOUD9 : opponentName();
-  view.tallyNote.textContent = all.games
-    ? `${team}, ${t.games} of ${all.games} played ${all.games === 1 ? "game" : "games"}`
+  view.tallyNote.textContent = all.totalGames ? `${t.games} of ${all.totalGames} played games checked · ${team}`
     : `${team}: no played game to check yet`;
 }
 

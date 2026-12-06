@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -10,11 +10,14 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 let server;
 let base;
 let dataDir;
+let numbersPath;
 
 before(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "draft-lint-server-"));
   await cp(join(root, "tests/fixtures/lint_lyon.json"), join(dataDir, "3000378.json"));
-  server = createServer({ webRoot: join(root, "web"), lintDir: dataDir });
+  numbersPath = join(dataDir, "numbers.json");
+  await writeFile(numbersPath, JSON.stringify({ lint: { methods: { repeat_ban: { precision: 47 } } } }));
+  server = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath });
   await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -31,6 +34,16 @@ test("POST /api/lint uses the shared engine and returns diagnostics", async () =
   const body = await response.json();
   assert.equal(body.diagnostics[0].code, "REPEAT_BAN");
   assert.deepEqual(body.summary, { errors: 0, warnings: 1, info: 0 });
+  assert.match(body.diagnostics[0].message, /came true 47 percent of the time/);
+  assert.deepEqual(body.diagnostics[0].evidence, [{ game: 1, ban: 1, step: 1 }, { game: 2, ban: 1, step: 1 }]);
+});
+
+test("POST /api/lint matches champion names regardless of case, spaces and punctuation", async () => {
+  const response = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: "3000378", plan: "series 3000378\ngame 3\ntop: k'sante" }) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.diagnostics.some((item) => item.code === "UNKNOWN_CHAMPION"), false);
 });
 
 test("GET /api/series/:id returns facts and unknown ids are 404", async () => {

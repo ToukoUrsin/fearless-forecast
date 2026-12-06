@@ -1,10 +1,10 @@
 import { CLOUD9, loadLintIndex, loadLintSeries, loadNumbers } from "./data.js";
-import { lint, parsePlan, remainingPools, summary } from "./lint.js";
+import { burnedChampions, championKey, lint, parsePlan, remainingPools, summary } from "./lint.js";
 import { heroState } from "./lint-hero.js";
-import { lintFromHash, lintHash, parseHash } from "./hash.js";
+import { cameTrue, endLabel, planHeading, seriesFormat, seriesSummary } from "./lint-walk.js";
+import { lintFromHash, lintHash, parseHash, replayHash } from "./hash.js";
 import { el, formatDate, notice, tile } from "./ui.js";
 
-const GAME_COUNT = 5;
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
 const DEMO_SERIES = "3000378";
 
@@ -12,7 +12,7 @@ let root;
 let view;
 const s = { index: null, facts: null, numbers: null, series: "", target: 3, text: "", parsed: null,
   diagnostics: [], fallback: false, opened: null, query: "", played: null, warned: new Set(), warnedRoles: new Map(), timer: null,
-  animation: null, animationTimer: null, request: 0 };
+  animation: null, animationTimer: null, request: 0, walked: [], walkFinished: false };
 
 export async function mount(section) {
   root = section;
@@ -29,12 +29,19 @@ export async function hashChanged() {
   if (route && route !== "lint") return;
   const wanted = lintFromHash(raw);
   if (wanted.series && wanted.series !== s.series) {
-    await chooseSeries(wanted.series, wanted.game || 3);
-  } else if (wanted.game && wanted.game !== s.target) {
-    selectGame(wanted.game);
-  } else {
-    writeHash();
+    await chooseSeries(wanted.series, wanted.game || 3, wanted.plan, false);
+    return;
   }
+  if (wanted.game !== s.target) s.target = wanted.game;
+  if (wanted.plan !== s.text) {
+    s.text = wanted.plan || initialPlan(s.facts, s.target);
+    s.parsed = parsePlan(s.text);
+    view.source.value = s.text;
+    render();
+    scheduleLint(0);
+    return;
+  }
+  render();
 }
 
 async function start() {
@@ -50,7 +57,7 @@ async function start() {
     const picked = eligible.find((row) => row.id === (wanted.series || DEMO_SERIES)) || eligible[0];
     await loadSeries(picked.id, wanted.game || 3);
     buildView(eligible);
-    s.text = initialPlan(s.facts, s.target);
+    s.text = wanted.plan || initialPlan(s.facts, s.target);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
     render();
@@ -62,29 +69,34 @@ async function start() {
 }
 
 function cloud9Series() {
-  return s.index.series.filter((row) => row.teams.includes(CLOUD9));
+  return s.index.series.filter((row) => row.teams.includes(CLOUD9)).slice()
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
 
 async function loadSeries(id, target) {
   s.facts = await loadLintSeries(id);
   s.series = id;
-  s.target = Math.max(1, Math.min(GAME_COUNT, target || 3));
+  const bestOf = seriesFormat(s.facts).bestOf;
+  s.target = Math.max(1, Math.min(bestOf, target || 3));
   s.played = null;
   s.warned = new Set();
   s.warnedRoles = new Map();
   s.fallback = false;
   s.opened = null;
   s.query = "";
+  s.walked = [];
+  s.walkFinished = false;
 }
 
-async function chooseSeries(id, target = 3) {
+async function chooseSeries(id, target = 3, plan = "", push = true) {
   if (!cloud9Series().some((row) => row.id === id)) return;
   s.request += 1;
   try {
     await loadSeries(id, target);
-    s.text = initialPlan(s.facts, s.target);
+    s.text = plan || initialPlan(s.facts, s.target);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
+    writeHash(push);
     render();
     scheduleLint(0);
   } catch {
@@ -98,6 +110,8 @@ function selectGame(game) {
   s.played = null;
   s.warned = new Set();
   s.warnedRoles = new Map();
+  s.walked = [];
+  s.walkFinished = false;
   s.opened = null;
   s.text = initialPlan(s.facts, game);
   s.parsed = parsePlan(s.text);
@@ -122,8 +136,8 @@ function initialPlan(facts, target) {
   const team = ownTeam(facts);
   const through = playedThrough(facts, target);
   const lines = [`series ${facts.id} # played through ${through}`];
-  for (let number = 1; number <= GAME_COUNT; number += 1) {
-    lines.push("", `game ${number}`);
+  for (let number = 1; number <= seriesFormat(facts).bestOf; number += 1) {
+    lines.push("", `game ${number}${number <= through ? " # played · real draft" : ""}`);
     const actual = number <= through ? realRolePicks(facts, number, team) : [];
     const demo = facts.id === DEMO_SERIES && target === 3 && number === 3
       ? [{ role: "jungle", champion: "Vi" }, { role: "mid", champion: "Seraphine" }] : [];
@@ -153,9 +167,8 @@ function buildView(eligible) {
     meta: el("p", { class: "screen-meta" }),
     series: el("select", { id: "lint-series", onchange: (event) => chooseSeries(event.target.value) },
       eligible.map((row) => el("option", { value: row.id,
-        text: `${row.teams.join(" vs ")} · ${row.league} · ${formatDate(row.date)}` }))),
-    game: el("select", { id: "lint-game", onchange: (event) => selectGame(Number(event.target.value)) },
-      Array.from({ length: GAME_COUNT }, (_, index) => el("option", { value: String(index + 1), text: `Game ${index + 1}` }))),
+        text: `${orderedNames(row.teams).join(" vs ")} · ${row.league} · ${formatDate(row.date)}` }))),
+    game: el("select", { id: "lint-game", onchange: (event) => selectGame(Number(event.target.value)) }),
     play: el("button", { class: "btn btn-primary", type: "button", onclick: playRealGame }, "Play the next real game"),
     status: el("p", { class: "lint-status", role: "status", "aria-live": "polite" }),
     note: el("p", { class: "field-note", "aria-live": "polite" }),
@@ -170,53 +183,83 @@ function buildView(eligible) {
     footer: el("p", { class: "field-note lint-measure" }),
     heroText: el("p", { class: "lint-hero-text", role: "status", "aria-live": "polite" }),
     heroFixes: el("div", { class: "lint-hero-fixes" }),
+    planHeading: el("h3", { class: "form-head", text: planHeading(seriesFormat(s.facts).bestOf) }),
+    editNote: el("p", { class: "field-note lint-edit-note", "aria-live": "polite" }),
+    walkSummary: el("p", { class: "field-note lint-walk-summary", "aria-live": "polite" }),
   };
   view.hero = el("section", { class: "lint-hero is-clean", "aria-label": "Draft plan check" }, view.heroText, view.heroFixes);
   view.sourceWrap = el("div", { class: "lint-editor" }, view.marks, view.source);
+  view.sourceHead = el("div", { class: "lint-source-head" },
+    el("div", {}, el("h3", { class: "form-head", id: "lint-source-title", text: "Plan text" }),
+      el("p", { class: "field-note", text: "Edit the .draft file here, or use the board. Both stay in sync." })),
+    el("a", { class: "btn lint-download", href: "#", download: "week.draft", onclick: downloadPlan }, "Download week.draft"));
+  view.poolSection = el("section", { class: "lint-pool-section", "aria-labelledby": "lint-pools-title" },
+    el("h3", { class: "form-head", id: "lint-pools-title", text: "Games 3–5 · remaining pools after Fearless" }),
+    el("p", { class: "field-note", text: "Counts are open champions; tiles show each player's three most-used options from before this series." }), view.pools);
+  view.diagnosticSection = el("section", { class: "lint-diagnostic-section", "aria-labelledby": "lint-diagnostics-title" },
+    el("h3", { class: "form-head", id: "lint-diagnostics-title", text: "Diagnostics" }), view.diagnostics);
   const head = el("header", { class: "screen-head" }, view.title, view.meta);
   const controls = el("div", { class: "controls lint-controls" },
     el("div", { class: "field lint-series-field" }, el("label", { class: "col-head", for: "lint-series", text: "Cloud9 Kia series" }), view.series),
     el("div", { class: "field" }, el("label", { class: "col-head", for: "lint-game", text: "Plan game" }), view.game),
     view.play);
   const boardCol = el("section", { class: "lint-board-col", "aria-label": "Fearless plan board" },
-    el("div", { class: "lint-board-head" }, el("h3", { class: "form-head", text: "Five-game plan" }), view.status),
+    el("div", { class: "lint-board-head" }, view.planHeading, view.status),
     view.note, view.fallback, view.board,
-    el("section", { class: "lint-pool-section", "aria-labelledby": "lint-pools-title" },
-      el("h3", { class: "form-head", id: "lint-pools-title", text: "Games 3–5 · remaining pools after Fearless" }),
-      el("p", { class: "field-note", text: "Counts are open champions; tiles show each player's three most-used options from before this series." }), view.pools),
-    view.actual);
+    view.poolSection, view.actual, view.walkSummary);
   const sourceCol = el("section", { class: "lint-source-col", "aria-labelledby": "lint-source-title" },
-    el("div", { class: "lint-source-head" },
-      el("div", {}, el("h3", { class: "form-head", id: "lint-source-title", text: "Plan text" }),
-        el("p", { class: "field-note", text: "Edit the .draft file here, or use the board. Both stay in sync." })),
-      el("a", { class: "btn lint-download", href: "#", download: "week.draft", onclick: downloadPlan }, "Download week.draft")),
-    view.sourceWrap,
-    el("section", { class: "lint-diagnostic-section", "aria-labelledby": "lint-diagnostics-title" },
-      el("h3", { class: "form-head", id: "lint-diagnostics-title", text: "Diagnostics" }), view.diagnostics));
+    view.sourceHead,
+    view.editNote, view.sourceWrap,
+    view.diagnosticSection);
   root.replaceChildren(head, view.hero, controls, el("div", { class: "lint-layout" }, boardCol, sourceCol), view.footer);
   view.series.value = s.series;
-  view.game.value = String(s.target);
+  updateGameOptions();
 }
 
 function render() {
   if (!view) return;
-  s.diagnostics = lint(s.parsed || parsePlan(s.text), s.facts);
+  s.diagnostics = lint(s.parsed || parsePlan(s.text), s.facts, { repeatRate: repeatRate() });
   rememberWarnings(s.diagnostics);
   const entry = s.index.series.find((row) => row.id === s.series);
   view.title.textContent = `Plan for game ${s.target}`;
-  view.meta.textContent = `${s.facts.teams.map((team) => team.name).join(" vs ")} · ${s.facts.event || s.facts.league} · ${formatDate(s.facts.date)} · Fearless: ${s.facts.fearless === "own" ? "team-only" : "either team"}`;
+  view.meta.textContent = `${orderedTeams(s.facts.teams).map((team) => team.name).join(" vs ")} · ${s.facts.event || s.facts.league} · ${formatDate(s.facts.date)} · Fearless: ${s.facts.fearless === "own" ? "team-only" : "either team"}`;
   view.series.value = s.series;
-  view.game.value = String(s.target);
-  view.play.disabled = !s.facts.games.some((game) => game.number === s.target);
-  view.note.textContent = entry ? `${entry.games} real games in this series.` : "";
+  updateGameOptions();
+  const nextGame = s.facts.games.some((game) => game.number === s.target)
+    && !s.walked.some((entry) => entry.game === s.target);
+  const format = seriesFormat(s.facts);
+  view.play.disabled = s.walkFinished || !nextGame;
+  view.play.textContent = view.play.disabled ? endLabel(format) : "Play the next real game";
+  view.note.textContent = entry ? `${entry.games} real games in this series.${format.inferred ? " Format inferred from available game results." : ""}` : "";
   renderStatus();
   renderBoard();
   renderDiagnostics();
   renderHighlight();
   renderPools();
   renderActual();
+  renderWalkSummary();
   renderMeasure();
   writeHash();
+}
+
+function orderedTeams(teams) {
+  return teams.slice().sort((a, b) => Number(b.name === CLOUD9) - Number(a.name === CLOUD9));
+}
+
+function orderedNames(names) {
+  return names.slice().sort((a, b) => Number(b === CLOUD9) - Number(a === CLOUD9));
+}
+
+function updateGameOptions() {
+  const bestOf = seriesFormat(s.facts).bestOf;
+  view.planHeading.textContent = planHeading(bestOf);
+  view.poolSection.querySelector("#lint-pools-title").textContent = bestOf === 3
+    ? "Game 3 · remaining pools after Fearless" : "Games 3–5 · remaining pools after Fearless";
+  view.game.replaceChildren(...Array.from({ length: bestOf }, (_, index) => {
+    const number = index + 1;
+    return el("option", { value: String(number), text: `Game ${number}` });
+  }));
+  view.game.value = String(Math.min(bestOf, s.target));
 }
 
 function parsedPicks(gameNumber) {
@@ -226,41 +269,58 @@ function parsedPicks(gameNumber) {
 function renderBoard() {
   const team = ownTeam(s.facts);
   const cards = [];
-  for (let number = 1; number <= GAME_COUNT; number += 1) {
+  for (let number = 1; number <= seriesFormat(s.facts).bestOf; number += 1) {
     const played = number <= (s.parsed?.playedThrough || 0);
     const planPicks = parsedPicks(number);
     const actualPicks = played ? realRolePicks(s.facts, number, team) : [];
-    const picks = new Map((played ? actualPicks : planPicks).map((pick) => [pick.role, pick]));
+    const picks = new Map();
+    for (const pick of played ? actualPicks : planPicks) if (!picks.has(pick.role)) picks.set(pick.role, pick);
     const game = s.facts.games.find((row) => row.number === number);
-    cards.push(el("article", { class: `lint-game${number === s.target ? " is-current" : ""}${played ? " is-played" : ""}` },
+    const card = el("article", { class: `lint-game${number === s.target ? " is-current" : ""}${played ? " is-played" : ""}`,
+      "data-game": String(number) },
       el("header", { class: "lint-game-head" }, el("h4", { text: `Game ${number}` }),
         el("span", { class: "lint-game-state", text: played ? "Played · real picks" : number === s.target ? "Planning now" : "Plan ahead" })),
       el("div", { class: "lint-role-list" }, ROLES.map((role) => renderRole(number, role, picks.get(role),
         played ? null : planPicks.find((pick) => pick.role === role), played, team))),
-      game && number < s.target ? el("p", { class: "lint-fact-note", text: `Real draft: ${game.actions.length} bans and picks` }) : null));
+      renderWalkResults(number),
+      game && played ? el("p", { class: "lint-fact-note", text: `Real draft: ${game.actions.length} bans and picks` }) : null);
+    card.style.order = String(number * 10);
+    cards.push(card);
   }
   view.board.replaceChildren(...cards);
+  view.sourceHead.style.order = String(s.target * 10 + 1);
+  view.editNote.style.order = String(s.target * 10 + 2);
+  view.sourceWrap.style.order = String(s.target * 10 + 3);
+  view.poolSection.style.order = "100";
+  view.actual.style.order = "101";
+  view.walkSummary.style.order = "102";
+  view.diagnosticSection.style.order = "103";
 }
 
 function renderRole(gameNumber, role, pick, planned, played, team) {
   const diagnostics = planned ? s.diagnostics.filter((item) => item.line === planned.line && item.severity !== "info") : [];
   const repeat = diagnostics.find((item) => item.code === "REPEAT_BAN");
-  const warnedChampion = [...s.warned].find((champion) => s.warnedRoles.get(champion) === role);
-  const result = s.played === gameNumber && warnedChampion ? warningResult(gameNumber, warnedChampion) : null;
   const fixed = s.animation?.game === gameNumber && s.animation.role === role;
   const classes = ["lint-role", diagnostics.some((d) => d.severity === "error") ? "has-error" : "",
-    repeat ? "has-warning" : "", result?.hit ? "is-hit" : result ? "is-miss" : "", fixed ? "is-fixed" : ""]
+    repeat ? "has-warning" : "", fixed ? "is-fixed" : ""]
     .filter(Boolean).join(" ");
   const content = pick ? tile(pick.champion, { class: "tile" }) : el("span", { class: "lint-empty", text: "Choose champion" });
   const slot = played ? el("div", { class: "lint-role-value" }, content)
     : el("button", { class: "lint-role-pick", type: "button", "aria-expanded": String(s.opened?.game === gameNumber && s.opened?.role === role),
       onclick: () => togglePool(gameNumber, role), "aria-label": `${role}: ${pick ? pick.champion : "choose a champion"}` }, content);
   const badge = diagnostics.length ? el("span", { class: `lint-badge is-${diagnostics[0].severity}`, text: diagnostics[0].code }) : null;
-  const resultBadge = result ? el("span", { class: `lint-result ${result.hit ? "is-hit" : "is-miss"}`,
-    text: result.hit ? "✓ Re-banned" : "× Not re-banned" }) : null;
   return el("div", { class: classes, "data-game": String(gameNumber), "data-role": role },
-    el("span", { class: "lint-role-name", text: role }), slot, badge, resultBadge,
+    el("span", { class: "lint-role-name", text: role }), slot, badge,
     !played && s.opened?.game === gameNumber && s.opened?.role === role ? poolPicker(gameNumber, role, team) : null);
+}
+
+function renderWalkResults(gameNumber) {
+  const walked = s.walked.find((entry) => entry.game === gameNumber);
+  if (!walked?.results.length) return null;
+  return el("ul", { class: "lint-game-results", "aria-label": `Repeat-ban results for game ${gameNumber}` },
+    walked.results.map((result) => el("li", { class: result.hit ? "is-hit" : "is-miss" },
+      result.hit ? `${result.champion} re-banned by ${result.opponent}${result.swapped ? ", you swapped it out" : ""}.`
+        : `${result.champion} not re-banned by ${result.opponent}.`)));
 }
 
 function togglePool(game, role) {
@@ -276,20 +336,33 @@ function poolPicker(game, role, team) {
       s.query = event.target.value;
       const box = event.target.closest(".lint-picker").querySelector(".lint-pool-options");
       box.replaceChildren(...poolOptions(game, role, player));
+    }, onkeydown: (event) => {
+      if (event.key !== "Enter") return;
+      const first = event.currentTarget.closest(".lint-picker").querySelector(".lint-option:not(:disabled)");
+      if (first) { event.preventDefault(); first.click(); }
     } });
   return el("div", { class: "lint-picker" }, input, el("div", { class: "lint-pool-options" }, poolOptions(game, role, player)));
 }
 
 function poolOptions(game, role, player) {
   const pool = new Map((player?.pool || []).map((entry) => [entry.champion, entry.games]));
+  const burned = burnedChampions(s.facts, s.parsed, game);
+  const query = championKey(s.query);
   const names = [...new Set([...(s.facts.champions || []), ...pool.keys()])]
-    .filter((name) => name.toLowerCase().includes(s.query.toLowerCase()))
-    .sort((a, b) => (pool.get(b) || 0) - (pool.get(a) || 0) || a.localeCompare(b)).slice(0, 16);
-  return names.map((name) => el("button", { class: "lint-option", type: "button", onclick: () => setPick(game, role, name) },
-    tile(name), pool.has(name) ? el("span", { class: "games", text: `${pool.get(name)} games` }) : null));
+    .filter((name) => championKey(name).includes(query))
+    .sort((a, b) => Number(burned.has(a)) - Number(burned.has(b))
+      || (pool.get(b) || 0) - (pool.get(a) || 0) || a.localeCompare(b)).slice(0, 16);
+  return names.map((name) => {
+    const gone = burned.get(name);
+    return el("button", { class: `lint-option${gone ? " is-burned" : ""}`, type: "button", disabled: Boolean(gone),
+      onclick: () => setPick(game, role, name) }, tile(name),
+    gone ? el("span", { class: "games", text: `gone · G${gone}` })
+      : pool.has(name) ? el("span", { class: "games", text: `${pool.get(name)} games` }) : null);
+  });
 }
 
 function setPick(gameNumber, role, champion) {
+  if (gameNumber <= (s.parsed?.playedThrough || 0) || gameNumber > seriesFormat(s.facts).bestOf) return;
   s.request += 1;
   const byGame = new Map();
   for (const game of s.parsed.games) byGame.set(game.number, new Map(game.picks.map((pick) => [pick.role, pick.champion])));
@@ -306,8 +379,8 @@ function setPick(gameNumber, role, champion) {
 function serializePlan(byGame) {
   const through = playedThrough(s.facts, s.target);
   const lines = [`series ${s.facts.id} # played through ${through}`];
-  for (let game = 1; game <= GAME_COUNT; game += 1) {
-    lines.push("", `game ${game}`);
+  for (let game = 1; game <= seriesFormat(s.facts).bestOf; game += 1) {
+    lines.push("", `game ${game}${game <= through ? " # played · real draft" : ""}`);
     const rows = byGame.get(game) || new Map();
     for (const role of ROLES) if (rows.has(role)) lines.push(`${role}: ${rows.get(role)}`);
   }
@@ -316,16 +389,63 @@ function serializePlan(byGame) {
 
 function sourceChanged(text) {
   s.request += 1;
-  s.text = text;
-  s.parsed = parsePlan(text);
-  s.diagnostics = lint(s.parsed, s.facts);
+  const restored = restorePlayedText(text);
+  s.text = restored.text;
+  view.source.value = s.text;
+  if (restored.changed) view.editNote.textContent = "Played game lines and the header come from the real draft; edits were restored.";
+  s.parsed = parsePlan(s.text);
+  s.diagnostics = lint(s.parsed, s.facts, { repeatRate: repeatRate() });
   rememberWarnings(s.diagnostics);
   renderStatus();
   renderBoard();
   renderDiagnostics();
   renderHighlight();
   renderPools();
+  writeHash();
   scheduleLint(250);
+}
+
+function restorePlayedText(text, throughOverride = null) {
+  const original = String(text);
+  let lines = original.split(/\r?\n/);
+  const through = throughOverride ?? playedThrough(s.facts, s.target);
+  const header = `series ${s.facts.id} # played through ${through}`;
+  const headerIndex = lines.findIndex((line) => /^\s*series\b/i.test(line));
+  if (headerIndex < 0) lines.unshift(header);
+  else lines[headerIndex] = header;
+  const starts = [];
+  for (const [index, line] of lines.entries()) {
+    const match = line.match(/^\s*game\s+(\d+)\b/i);
+    if (match) starts.push({ index, number: Number(match[1]) });
+  }
+  const firstGame = starts[0]?.index ?? lines.length;
+  const prefix = lines.slice(0, firstGame);
+  const blocks = starts.map((start, index) => ({ number: start.number,
+    lines: lines.slice(start.index, starts[index + 1]?.index ?? lines.length) }));
+  const output = [...prefix];
+  const own = ownTeam(s.facts);
+  const append = (block) => {
+    if (output.length && output.at(-1) !== "") output.push("");
+    output.push(...block);
+  };
+  for (let number = 1; number <= through; number += 1) {
+    const block = [`game ${number} # played · real draft`];
+    for (const pick of realRolePicks(s.facts, number, own).sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role))) {
+      block.push(`${pick.role}: ${pick.champion}`);
+    }
+    append(block);
+  }
+  for (const block of blocks) {
+    if (block.number <= through) continue;
+    append(block.lines);
+  }
+  const restored = output.join("\n");
+  return { text: restored, changed: restored !== original };
+}
+
+function repeatRate() {
+  const value = Number(s.numbers?.lint?.methods?.repeat_ban?.precision);
+  return Number.isFinite(value) ? value : null;
 }
 
 function scheduleLint(delay) {
@@ -348,7 +468,7 @@ async function checkPlan() {
     s.fallback = false;
   } catch {
     if (run !== s.request || series !== s.series) return;
-    s.diagnostics = lint(plan, s.facts);
+    s.diagnostics = lint(plan, s.facts, { repeatRate: repeatRate() });
     s.fallback = true;
   }
   rememberWarnings(s.diagnostics);
@@ -404,6 +524,9 @@ function renderDiagnostics() {
     el("div", { class: "lint-diagnostic-head" }, el("span", { class: `lint-badge is-${diagnostic.severity}`, text: diagnostic.code }),
       el("span", { class: "lint-source", text: `${diagnostic.source} · line ${diagnostic.line}, column ${diagnostic.col}` })),
     el("p", { text: diagnostic.message }),
+    diagnostic.evidence?.length ? el("div", { class: "lint-evidence" }, diagnostic.evidence.map((item) =>
+      el("a", { href: replayHash({ series: s.series, game: item.game, step: item.step }),
+        text: `G${item.game} ban ${item.ban}` }))) : null,
     diagnostic.fixes.length ? el("div", { class: "lint-fixes" }, diagnostic.fixes.map((fix) =>
       el("button", { class: "btn btn-quiet lint-fix", type: "button", onclick: () => applyFix(diagnostic, fix) }, fix.label))) : null));
   const details = notes.length ? el("details", { class: "lint-notes" },
@@ -460,11 +583,24 @@ function renderHighlight() {
     byLine.set(diagnostic.line, rows);
   }
   const lines = s.text.split(/\r?\n/);
-  view.marks.innerHTML = lines.map((line, index) => highlightLine(line, byLine.get(index + 1) || [])).join("\n");
+  const readonly = readOnlyLines(lines);
+  view.marks.innerHTML = lines.map((line, index) => highlightLine(line, byLine.get(index + 1) || [], readonly.has(index + 1))).join("\n");
   syncHighlight();
 }
 
-function highlightLine(line, diagnostics) {
+function readOnlyLines(lines) {
+  const result = new Set();
+  let game = 0;
+  for (const [index, line] of lines.entries()) {
+    const header = line.match(/^\s*game\s+(\d+)\b/i);
+    if (header) game = Number(header[1]);
+    if (game > 0 && game <= (s.parsed?.playedThrough || 0)) result.add(index + 1);
+  }
+  return result;
+}
+
+function highlightLine(line, diagnostics, readonly) {
+  if (readonly) return `<span class="lint-readonly">${escapeHtml(line) || " "}</span>`;
   const item = diagnostics.find((row) => row.len && row.col <= line.length);
   if (!item) return escapeHtml(line) || " ";
   const start = Math.max(0, item.col - 1);
@@ -486,7 +622,7 @@ function syncHighlight() {
 
 function renderPools() {
   const panels = [];
-  for (let game = 3; game <= GAME_COUNT; game += 1) {
+  for (let game = 3; game <= seriesFormat(s.facts).bestOf; game += 1) {
     const remaining = remainingPools(s.facts, s.parsed || parsePlan(s.text), game);
     panels.push(el("article", { class: "lint-pool-game" }, el("h4", { text: `Game ${game}` }),
       remaining.map((team) => el("section", { class: "lint-pool-team" }, el("h5", { text: team.team }),
@@ -520,20 +656,43 @@ function renderActual() {
     el("ol", { class: "lint-actions" }, actions));
 }
 
-function warningResult(gameNumber, champion) {
-  const game = s.facts.games.find((row) => row.number === gameNumber);
-  const team = ownTeam(s.facts);
-  const opponent = s.facts.teams.find((row) => row.id !== team?.id);
-  const bans = game?.teams.find((row) => row.id === opponent?.id)?.bans || [];
-  return { hit: bans.some((ban) => ban.phase === 1 && ban.champion === champion) };
+function renderWalkSummary() {
+  if (!s.walked.length) {
+    view.walkSummary.textContent = "";
+    return;
+  }
+  const results = s.walked.flatMap((entry) => entry.results);
+  const ending = endLabel(seriesFormat(s.facts));
+  view.walkSummary.textContent = results.length
+    ? seriesSummary(s.facts, results)
+    : `No repeat-ban warnings came true in ${s.walked.length} played games. ${ending}.`;
 }
 
 function playRealGame() {
-  if (!s.facts.games.some((game) => game.number === s.target)) return;
-  s.played = s.target;
-  renderStatus();
-  renderBoard();
-  renderActual();
+  const gameNumber = s.target;
+  if (!s.facts.games.some((game) => game.number === gameNumber)
+    || s.walked.some((entry) => entry.game === gameNumber)) return;
+  const planPicks = parsedPicks(gameNumber);
+  const results = cameTrue(s.facts, gameNumber, s.warned).map((result) => {
+    const role = s.warnedRoles.get(result.champion);
+    const planned = planPicks.find((pick) => pick.role === role);
+    return { ...result, swapped: !planned || championKey(planned.champion) !== championKey(result.champion) };
+  });
+  s.walked.push({ game: gameNumber, results });
+  s.played = gameNumber;
+  const bestOf = seriesFormat(s.facts).bestOf;
+  const next = s.facts.games.filter((game) => game.number > gameNumber && game.number <= bestOf
+    && !s.walked.some((entry) => entry.game === game.number)).sort((a, b) => a.number - b.number)[0];
+  s.target = next?.number || Math.min(bestOf, gameNumber + 1);
+  s.walkFinished = !next;
+  s.warned = new Set();
+  s.warnedRoles = new Map();
+  s.request += 1;
+  s.text = restorePlayedText(s.text, gameNumber).text;
+  s.parsed = parsePlan(s.text);
+  view.source.value = s.text;
+  render();
+  scheduleLint(0);
 }
 
 function renderMeasure() {
@@ -561,7 +720,9 @@ function downloadPlan(event) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-function writeHash() {
-  const hash = lintHash({ series: s.series, game: s.target });
-  if (location.hash !== hash) history.replaceState(history.state, "", hash);
+function writeHash(push = false) {
+  const hash = lintHash({ series: s.series, game: s.target, plan: s.text });
+  if (location.hash === hash) return;
+  if (push) history.pushState(null, "", hash);
+  else history.replaceState(history.state, "", hash);
 }

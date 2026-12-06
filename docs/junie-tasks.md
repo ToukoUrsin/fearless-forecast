@@ -245,3 +245,33 @@ Why: a fresh judge must get the point in 10 s without knowing League: the oppone
 6. Footer: remove the repeated "Built in PyCharm with Junie in JetBrains Air." sentence. Number sentence under the board: "Repeat-ban warnings came true 743 of 1,587 times; a meta ban list of the same size: 504." with a link to Proof, all numbers read from numbers.json.
 7. Keep tests green, add tests for the hero strip states, take new screenshots at 390, 1440 and 1920 to the shots folder. Decide yourself, ask no questions.
 8. Task 15 (the plugin) runs in another Junie session at the same time: do not touch plugin/, web/downloads/ or docs/plugin.md. Do not commit.
+
+## Task 17: Fix what a fresh judge broke on the preview (hk-cloud9-next.fly.dev)
+A fresh tester spent 15 minutes on the #lint board. Fix every item, add a test for each, keep all tests green. Screenshots of each bug: /bulk3/runs/hackathons/devpost-cloud9-judge/bugs1/.
+1. Names: match champion names regardless of case, spaces and punctuation, both in lint.js and on the server, for example k'sante, ksante, K'SANTE all mean K'Sante. Unknown names such as Sejuanni or Pikachu get an UNKNOWN_CHAMPION error with a did-you-mean fix.
+2. Played games are fixed: never lint lines inside games marked played, never offer fixes that rewrite them, and show their text lines as read-only facts. If the user edits a played game in the text, show one info note that played games come from the real draft and restore them.
+3. Play the next real game walks the series: each click fills the next real game with its real picks and bans, marks warnings that came true, and moves the planning game forward, 3 then 4 then 5. After the last real game show a short series-over summary: how many warnings came true. Series that ended early, best of three or 3-0, say so and disable the button with that reason. Plan headings follow the real format: Three-game plan for best of three.
+4. The came-true badge names the banned champion, for example: Vi re-banned by LYON, you swapped it out. Never attach it under the replacement pick.
+5. Persist the plan: keep the plan text in the URL hash, compressed if needed, so reload, back and forward restore it, and each series change adds one history entry.
+6. Board and text stay in sync: a duplicate role inside a game gives an error on the second line; a game number above 5 is an error and its picks are not placed on the board; a champion picked twice in one game gives one error pointing at the second line.
+7. The champion picker marks champions burned by Fearless and lists them last, disabled, and Enter selects the first match.
+8. Evidence inline: each REPEAT_BAN warning shows where the bans happened, for example G1 ban 2, G2 ban 1, linking to Replay at that action. Change the message to plain fact plus rate: LYON banned Vi in phase 1 of games 1 and 2. Repeat bans like this came true 47 percent of the time. Read the rate from numbers.json lint.
+9. Same team order on every tab: Cloud9 Kia first. Series lists newest first everywhere. At 390 px put the plan text right after the game being planned, not at the bottom.
+10. Series tab: no 0 of 0 flash while loading, header matches the counter, the Game 5 heading does not wrap.
+Task 15 runs in another session: do not touch plugin/, web/downloads/ or docs/plugin.md. Do not commit. Decide yourself, ask no questions, list decisions in the final report.
+
+## Task 18: plugin fixes found while filming (scope: plugin/, web/downloads/, docs/plugin.md)
+
+1. Network on the read action. Installing the zip into IU-253.30387.90 and editing week.draft logs a SEVERE error blaming Draft Linter 1.0.0 and shows the red "IDE error occurred" notification: "Assertion failed: Network must not be accessed in EDT or inside read action". DraftLintInspection calls POST /api/lint inside the inspection read action. Move the HTTP call out: use an ExternalAnnotator (collectInformation takes the text in the read action, doAnnotate does the HTTP call on a background thread outside any read action, apply adds the highlights and quick fixes), or another platform-approved way. Keep the cache, the 5 s timeout and the single "service unreachable" weak warning. Add a platform test that covers the annotator path, and keep the 14 existing tests green.
+2. Fix order. IntelliJ sorts quick fixes alphabetically, so for jungle: Vi the list shows Jarvan IV, Poppy, Sejuani, Trundle, Wukong and the hover one-click fix is Jarvan IV. The engine first fix (Swap to Sejuani, Cloud9 jungle, 15 games) must be first in the Alt+Enter list and the hover link. Use PriorityAction (TOP, HIGH, NORMAL, LOW, BOTTOM in engine order) or HighPriorityAction on the first fix. Test the order.
+3. Bump the plugin version to 1.0.1, run ./gradlew clean test buildPlugin verifyPlugin on drun, copy the zip to web/downloads/draft-linter.zip, note the change in docs/plugin.md.
+Done = all tests pass, verifyPlugin Compatible, and a short report.
+
+## Task 19: diagnostics panel cuts off errors (scope: web/, tests/, docs/)
+
+Found while filming at 1477x830 CSS px (1920x1080 at 1.3 zoom): with the default LYON plan plus game 4 jungle: Skarner, the Diagnostics panel shows REPEAT_BAN (Vi) with its 5 swap buttons first, and the FEARLESS error for Skarner sits below the fold of the sticky right column. Scrolling the page does not reveal it, so a judge never sees the error.
+1. Sort diagnostics by severity (error, then warning, then info), then by line, in the panel and in the summary list. The API order can stay as is, or sort there too if simpler; keep tests in sync.
+2. The sticky right column (plan text plus diagnostics) must never hide content: give it max-height calc(100vh - its top offset) with overflow-y auto, or drop the sticky when it is taller than the viewport. Check at 390, 1440x830 and 1920x1080.
+3. Clicking a FEARLESS badge on the board scrolls the matching diagnostic into view and flashes it, the same as the REPEAT_BAN badge if that exists.
+4. Browser test: default LYON plan + game 4 jungle: Skarner at 1477x830, the "already picked by" message is visible in the viewport without page scrolling, and above the REPEAT_BAN entry. Full pytest green. Fresh screenshots to /bulk3/runs/hackathons/devpost-cloud9-air/shots/.
+Done = tests pass and a short report.

@@ -51,7 +51,7 @@ async function readJson(req) {
   }
 }
 
-async function api(req, res, url, lintDir) {
+async function api(req, res, url, lintDir, repeatRate) {
   if (url.pathname === "/api/lint" && req.method === "POST") {
     try {
       const body = await readJson(req);
@@ -59,7 +59,7 @@ async function api(req, res, url, lintDir) {
         return sendJson(res, 400, { error: "Expected a series id and plan text." });
       }
       const facts = JSON.parse(await readFile(resolve(lintDir, `${body.series}.json`), "utf8"));
-      const diagnostics = lint(parsePlan(body.plan), facts);
+      const diagnostics = lint(parsePlan(body.plan), facts, { repeatRate: await repeatRate() });
       return sendJson(res, 200, { series: body.series, diagnostics, summary: summary(diagnostics) });
     } catch (error) {
       if (error.code === "ENOENT") return sendJson(res, 404, { error: "Series not found." });
@@ -129,9 +129,18 @@ async function staticFile(req, res, url, webRoot) {
   }
 }
 
-export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT } = {}) {
+export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, numbersPath = null } = {}) {
   const root = resolve(webRoot);
   const data = resolve(lintDir);
+  const numbers = resolve(numbersPath || resolve(root, "data/numbers.json"));
+  let repeatRatePromise;
+  const repeatRate = () => {
+    repeatRatePromise ||= readFile(numbers, "utf8").then((text) => {
+      const value = Number(JSON.parse(text).lint?.methods?.repeat_ban?.precision);
+      return Number.isFinite(value) ? value : null;
+    }).catch(() => null);
+    return repeatRatePromise;
+  };
   return httpServer(async (req, res) => {
     let url;
     try {
@@ -140,7 +149,7 @@ export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT } =
       return notFound(res, root, req.method);
     }
     try {
-      if (await api(req, res, url, data) !== false) return;
+      if (await api(req, res, url, data, repeatRate) !== false) return;
       if (req.method !== "GET" && req.method !== "HEAD") return notFound(res, root, req.method);
       return await staticFile(req, res, url, root);
     } catch {
