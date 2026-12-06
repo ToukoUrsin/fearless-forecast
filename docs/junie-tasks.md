@@ -234,3 +234,14 @@ A prototype by another agent exists for reference only at /bulk3/runs/hackathons
 6. Screenshots: run the sandbox IDE (`gradle runIde`) under Xvfb on the remote machine with xdotool, open `plugin/demo/week.draft` (the real LYON series), show the squiggles, Alt+Enter on the Vi warning and a Fearless error, and save PNGs to `plugin/demo/shots/`; they come back with drun.
 7. Task 14 runs in another Junie session at the same time: change only plugin/, web/downloads/ and docs/plugin.md, never other files. Write the README section "Draft Linter in your IDE" into docs/plugin.md: install from disk, the three checks, the measured number from numbers.json "lint", and that the plugin holds no GRID data (it asks the service).
 8. Decide yourself, ask no questions; list your decisions in the final report.
+
+## Task 16: Board polish for the first ten seconds (the film opens here)
+Why: a fresh judge must get the point in 10 s without knowing League: the opponent already banned Vi twice, our game 3 plan still has Vi, one click fixes it, then the real game 3 lands and LYON bans Vi again. Screenshots from Task 14 are in /bulk3/runs/hackathons/devpost-cloud9-air/shots/.
+1. A hero strip at the top of the #lint board, inside the first viewport at 1440x900 and 1920x1080, large type: "LYON banned Vi in games 1 and 2. Your game 3 plan still has Vi." with the top two swap buttons. After Play the next real game it reads "Game 3: LYON banned Vi again." with a green check. When the plan is clean it says "Plan builds: 0 errors, 0 warnings." in green.
+2. Status colours: red only for errors, amber for warnings, green when clean.
+3. META_BAN info: never on played games, never a second line for a champion that already has REPEAT_BAN; show the rest folded as "N notes" under the diagnostics.
+4. Applying a fix animates: the chip changes, the warning leaves, the status turns green. Respect prefers-reduced-motion.
+5. Remaining pools panel: full role names in the order top, jungle, mid, bot, support for both teams, and the three most-played open champions per role next to the count.
+6. Footer: remove the repeated "Built in PyCharm with Junie in JetBrains Air." sentence. Number sentence under the board: "Repeat-ban warnings came true 743 of 1,587 times; a meta ban list of the same size: 504." with a link to Proof, all numbers read from numbers.json.
+7. Keep tests green, add tests for the hero strip states, take new screenshots at 390, 1440 and 1920 to the shots folder. Decide yourself, ask no questions.
+8. Task 15 (the plugin) runs in another Junie session at the same time: do not touch plugin/, web/downloads/ or docs/plugin.md. Do not commit.

@@ -124,7 +124,8 @@ function isBurned(pick, teamId, rule) {
   return rule === "both" || pick.team_id === teamId;
 }
 
-function gameNames(numbers) {
+export function gameNames(numbers) {
+  if (!numbers.length) return "no games";
   if (numbers.length === 1) return `game ${numbers[0]}`;
   if (numbers.length === 2) return `games ${numbers[0]} and ${numbers[1]}`;
   return `games ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
@@ -142,6 +143,13 @@ function repeatedBans(facts, opponentId, gameNumber, playedThrough) {
   }
   const minimum = previous.length / 2;
   return new Map([...byChampion].filter(([, numbers]) => numbers.length >= minimum));
+}
+
+export function repeatBans(facts, game, playedThrough) {
+  const gameNumber = typeof game === "object" ? game.number : Number(game);
+  const own = planTeam(facts);
+  const opponent = (facts.teams || []).find((team) => team.id !== own?.id);
+  return repeatedBans(facts, opponent?.id, gameNumber, playedThrough);
 }
 
 function blockedPrior(picks, teamId, rule) {
@@ -223,7 +231,8 @@ export function lint(planOrText, facts) {
           `${opponent ? opponent.name : "The opponent"} banned ${pick.champion} in phase 1 of ${names}. Plan for it gone.`,
           "Series bans", replacementFixes(facts, own, pick.role, new Set([...burned, ...banned]), sameGame));
       }
-      if ((facts.meta_bans || []).some((entry) => entry.champion === pick.champion)) {
+      if (game.number > playedThrough && !bannedIn
+        && (facts.meta_bans || []).some((entry) => entry.champion === pick.champion)) {
         pushDiagnostic(diagnostics, pick, "info", "META_BAN", `${pick.champion} is on the meta ban list.`, "Meta ban list");
       }
     }
@@ -253,12 +262,15 @@ export function remainingPools(facts, plan, gameNumber) {
     const burned = blockedPrior(previous, team.id, rule);
     const opponentId = (facts.teams || []).find((candidate) => candidate.id !== team.id)?.id;
     const repeated = repeatedBans(facts, opponentId, gameNumber, plan.playedThrough || 0);
-    return { team: team.name, players: (team.players || []).map((player) => ({
-      role: player.role,
-      player: player.name,
-      remaining: (player.pool || []).filter((entry) => !burned.has(entry.champion)
-        && !repeated.has(entry.champion)).length,
-    })) };
+    const closed = new Set([...burned, ...repeated.keys()]);
+    const players = (team.players || []).map((player) => {
+      const open = (player.pool || []).filter((entry) => !closed.has(entry.champion))
+        .slice().sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion));
+      return { role: player.role, player: player.name, remaining: open.length,
+        open: open.slice(0, 3).map((entry) => ({ champion: entry.champion, games: entry.games })) };
+    }).sort((a, b) => (ROLE_ORDER.indexOf(a.role) < 0 ? ROLE_ORDER.length : ROLE_ORDER.indexOf(a.role))
+      - (ROLE_ORDER.indexOf(b.role) < 0 ? ROLE_ORDER.length : ROLE_ORDER.indexOf(b.role)));
+    return { team: team.name, players };
   });
 }
 

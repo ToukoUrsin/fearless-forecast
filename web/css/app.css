@@ -6,6 +6,7 @@
   --ink-2: #5B574C;
   --rule: #CFC8B8;
   --red: #B3261E;
+  --amber: #755000;
   --green: #1E6B3A;
   --blue-side: #1F4E8C;
   --red-side: #8C2F1F;
@@ -516,13 +517,22 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .lint-controls { align-items: end; }
 .lint-series-field { flex: 1 1 22rem; }
 .lint-series-field select { width: 100%; }
+.lint-hero { display: grid; gap: var(--s2); padding-block: var(--s3); border-top: 3px double var(--ink); border-bottom: 1px solid var(--rule); }
+.lint-hero-text { max-width: 42ch; font: 650 clamp(1.35rem, 2.8vw, 2.25rem)/1.12 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+.lint-hero.is-error .lint-hero-text { color: var(--red); }
+.lint-hero.is-warning .lint-hero-text { color: var(--amber); }
+.lint-hero.is-clean .lint-hero-text, .lint-hero.is-played .lint-hero-text { color: var(--green); }
+.lint-hero-fixes { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.lint-hero-fixes:empty { display: none; }
+.lint-hero-fixes .lint-fix { border-color: var(--rule); white-space: normal; }
 .lint-layout { display: grid; gap: var(--s6); align-items: start; min-width: 0; }
 .lint-board-col, .lint-source-col { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
 .lint-board-head, .lint-source-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2) var(--s3); }
 .lint-status { font: 600 1rem/1.3 var(--data); font-variant-numeric: tabular-nums; }
 .lint-status.has-errors { color: var(--red); }
-.lint-status.has-warnings { color: var(--red-side); }
-.lint-fallback { color: var(--red-side); }
+.lint-status.has-warnings { color: var(--amber); }
+.lint-status.is-clean { color: var(--green); }
+.lint-fallback { color: var(--amber); }
 .lint-source-head { align-items: center; }
 .lint-download { text-decoration: none; }
 .lint-games { display: grid; gap: var(--s4); }
@@ -540,11 +550,11 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .lint-role-pick .tile, .lint-role-value .tile { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .lint-empty { font: italic 0.875rem/1.2 var(--serif); color: var(--ink-2); }
 .lint-role.has-error .tile { border-color: var(--red); }
-.lint-role.has-warning .tile { border-color: var(--red-side); }
+.lint-role.has-warning .tile { border-color: var(--amber); }
 .lint-role.is-hit .tile { border-color: var(--green); }
 .lint-badge { display: inline-flex; align-items: center; justify-content: center; min-height: 22px; padding-inline: 5px; border: 1px solid var(--rule); border-radius: 3px; font: 600 0.6875rem/1 var(--data); white-space: nowrap; }
 .lint-badge.is-error { color: var(--red); border-color: var(--red); }
-.lint-badge.is-warning { color: var(--red-side); border-color: var(--red-side); }
+.lint-badge.is-warning { color: var(--amber); border-color: var(--amber); }
 .lint-badge.is-info { color: var(--ink-2); }
 .lint-result { grid-column: 2 / -1; font: 600 0.8125rem/1.2 var(--data); }
 .lint-result.is-hit { color: var(--green); }
@@ -560,12 +570,18 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .lint-pools { display: grid; gap: var(--s3); }
 .lint-pool-game { display: grid; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--rule); }
 .lint-pool-game h4 { font: 700 1rem/1.2 var(--serif); }
-.lint-pool-team { display: grid; gap: var(--s1); }
+.lint-pool-team { display: grid; gap: var(--s2); }
 .lint-pool-team h5 { font: 600 0.875rem/1.2 var(--data); }
-.lint-pool-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s1); }
-.lint-pool-role { display: grid; gap: 2px; min-width: 0; padding: var(--s1); background: var(--paper-2); }
-.lint-pool-role span { overflow: hidden; color: var(--ink-2); font: 500 0.6875rem/1.1 var(--data); text-transform: uppercase; }
-.lint-pool-role strong { font: 700 1rem/1 var(--data); font-variant-numeric: tabular-nums; }
+.lint-pool-players { display: grid; }
+.lint-pool-player { display: grid; gap: var(--s1); min-width: 0; padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
+.lint-pool-player-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.lint-pool-player-head strong { overflow: hidden; font: 600 0.875rem/1.2 var(--data); text-overflow: ellipsis; }
+.lint-pool-count { flex: none; color: var(--ink-2); font: 500 0.8125rem/1.2 var(--data); font-variant-numeric: tabular-nums; }
+.lint-pool-open { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.lint-pool-open li { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; }
+.lint-pool-open .tile { overflow: hidden; max-width: 10rem; padding: 3px 6px; text-overflow: ellipsis; white-space: nowrap; }
+.lint-pool-open .games { font-size: 0.75rem; white-space: nowrap; }
+.lint-pool-empty { color: var(--ink-2); font: italic 0.8125rem/1.25 var(--serif); }
 .lint-actual { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 3px double var(--ink); }
 .lint-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s3); }
 .lint-action { display: flex; flex-wrap: wrap; gap: var(--s1); padding-block: var(--s1); border-bottom: 1px solid var(--rule); font: 500 0.8125rem/1.2 var(--data); }
@@ -579,10 +595,13 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .lint-text:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .lint-mark { color: transparent; text-decoration-line: underline; text-decoration-style: wavy; text-underline-offset: 3px; }
 .lint-mark.is-error { text-decoration-color: var(--red); }
-.lint-mark.is-warning { text-decoration-color: var(--red-side); }
+.lint-mark.is-warning { text-decoration-color: var(--amber); }
 .lint-mark.is-info { text-decoration-color: var(--ink-2); }
 .lint-diagnostic-section { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 3px double var(--ink); }
 .lint-diagnostics { display: grid; gap: var(--s2); }
+.lint-notes { display: grid; gap: var(--s1); padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
+.lint-notes summary { width: fit-content; color: var(--ink-2); cursor: pointer; font: 600 0.875rem/1.2 var(--data); }
+.lint-notes[open] { gap: var(--s2); }
 .lint-diagnostic { display: grid; gap: var(--s1); padding-block: var(--s2); border-bottom: 1px solid var(--rule); }
 .lint-diagnostic-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .lint-diagnostic p { font: 500 1rem/1.35 var(--data); }
@@ -592,6 +611,12 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
 .lint-clean { font: italic 0.9375rem/1.35 var(--serif); color: var(--ink-2); }
 .lint-measure { padding-top: var(--s3); border-top: 1px solid var(--rule); }
 .lint-proof { max-width: 100%; }
+@keyframes lint-note-leave { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes lint-chip-pop { 0% { opacity: 0.35; transform: translateY(4px) scale(0.96); } 100% { opacity: 1; transform: none; } }
+@keyframes lint-settle { 0% { opacity: 0.45; transform: translateY(3px); } 100% { opacity: 1; transform: none; } }
+.lint-diagnostic.is-leaving { animation: lint-note-leave 150ms ease-out both; }
+.lint-role.is-fixed .tile { animation: lint-chip-pop 320ms var(--ease-out) both; }
+.lint-status.is-settling, .lint-hero.is-settling { animation: lint-settle 320ms var(--ease-out) both; }
 @media (min-width: 900px) {
   .lint-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: var(--s6); }
   .lint-pools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -614,15 +639,17 @@ body[data-route="lint"] .brand { font-size: clamp(1.8rem, 4.5vw, 3.45rem); }
   .lint-role { grid-template-columns: 3.75rem minmax(0, 1fr) auto; gap: var(--s1); }
   .lint-role-name { font-size: 0.75rem; }
   .lint-badge { font-size: 0.625rem; }
-  .lint-pool-roles { gap: 2px; }
-  .lint-pool-role { padding: 3px; }
-  .lint-pool-role span { font-size: 0.6rem; }
-  .lint-pool-role strong { font-size: 0.875rem; }
+  .lint-pool-player { padding-block: var(--s1); }
+  .lint-pool-open { gap: var(--s1); }
+  .lint-pool-open .tile { max-width: 7rem; font-size: 0.8125rem; }
   .lint-actions { grid-template-columns: 1fr; }
   .lint-editor, .lint-marks, .lint-text { min-height: 18rem; }
   .lint-editor { height: 18rem; }
   .lint-text, .lint-marks { padding: var(--s2); font-size: 0.8125rem; }
   .lint-download { width: 100%; }
+  .lint-hero-text { font-size: clamp(1.4rem, 6vw, 1.8rem); }
+  .lint-hero-fixes { display: grid; grid-template-columns: 1fr 1fr; }
+  .lint-hero-fixes .lint-fix { min-height: 44px; }
   .lint-proof .ban-table { font-size: 0.8125rem; }
   .lint-proof .ban-table th, .lint-proof .ban-table td { padding-right: var(--s1); }
 }

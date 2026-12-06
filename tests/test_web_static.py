@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FOOTER = "Built in PyCharm with Junie in JetBrains Air."
+FOOTER = "Code written with Junie, JetBrains' AI coding agent, in PyCharm with JetBrains Air."
 
 
 def nav(page):
@@ -26,7 +26,12 @@ def test_linter_is_the_default_route_and_the_only_screen_shown_before_the_router
 def test_footer_names_pycharm_and_jetbrains_air_and_keeps_the_rest():
     for page in ("index.html", "built.html", "404.html"):
         footer = re.search(r'<footer class="footer">(.*?)</footer>', (WEB / page).read_text(), re.S).group(1)
-        assert FOOTER in footer
+        if page == "404.html":
+            assert "Built in PyCharm with Junie in JetBrains Air." in footer
+            assert footer.count("Built in PyCharm with Junie in JetBrains Air.") == 1
+        else:
+            assert FOOTER in footer and footer.count(FOOTER) == 1
+            assert "Built in PyCharm with Junie in JetBrains Air." not in footer
         if page != "404.html":
             assert "Built by Touko Ursin with AI agents (Claude)." in footer
             assert "isn't endorsed by Riot Games" in footer and "GRID esports data" in footer
