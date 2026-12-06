@@ -1,0 +1,378 @@
+{
+  "id": "3000378",
+  "date": "2026-10-03",
+  "league": "LCS",
+  "fearless": "both",
+  "champions": [
+    "Aatrox",
+    "Ahri",
+    "Akali",
+    "Alistar",
+    "Ambessa",
+    "Amumu",
+    "Anivia",
+    "Annie",
+    "Aphelios",
+    "Ashe",
+    "Aurelion Sol",
+    "Aurora",
+    "Azir",
+    "Bard",
+    "Blitzcrank",
+    "Brand",
+    "Braum",
+    "Caitlyn",
+    "Camille",
+    "Cassiopeia",
+    "Cho'Gath",
+    "Corki",
+    "Darius",
+    "Diana",
+    "Dr. Mundo",
+    "Draven",
+    "Ekko",
+    "Elise",
+    "Ezreal",
+    "Fiddlesticks",
+    "Fiora",
+    "Galio",
+    "Gangplank",
+    "Garen",
+    "Gnar",
+    "Gragas",
+    "Graves",
+    "Gwen",
+    "Hecarim",
+    "Hwei",
+    "Irelia",
+    "Ivern",
+    "Janna",
+    "Jarvan IV",
+    "Jax",
+    "Jayce",
+    "Jhin",
+    "Jinx",
+    "K'Sante",
+    "Kai'Sa",
+    "Kalista",
+    "Karma",
+    "Karthus",
+    "Kassadin",
+    "Kennen",
+    "Kha'Zix",
+    "Kindred",
+    "Kled",
+    "Kog'Maw",
+    "LeBlanc",
+    "Lee Sin",
+    "Leona",
+    "Lillia",
+    "Lissandra",
+    "Locke",
+    "Lucian",
+    "Lulu",
+    "Lux",
+    "Malphite",
+    "Malzahar",
+    "Maokai",
+    "Mel",
+    "Milio",
+    "Miss Fortune",
+    "Mordekaiser",
+    "Morgana",
+    "Naafiri",
+    "Nami",
+    "Nasus",
+    "Nautilus",
+    "Neeko",
+    "Nidalee",
+    "Nilah",
+    "Nocturne",
+    "Olaf",
+    "Orianna",
+    "Ornn",
+    "Pantheon",
+    "Poppy",
+    "Pyke",
+    "Qiyana",
+    "Quinn",
+    "Rakan",
+    "Rammus",
+    "Rek'Sai",
+    "Rell",
+    "Renata Glasc",
+    "Renekton",
+    "Riven",
+    "Rumble",
+    "Ryze",
+    "Sejuani",
+    "Senna",
+    "Seraphine",
+    "Sett",
+    "Shen",
+    "Shyvana",
+    "Singed",
+    "Sion",
+    "Sivir",
+    "Skarner",
+    "Smolder",
+    "Sona",
+    "Soraka",
+    "Swain",
+    "Sylas",
+    "Syndra",
+    "Tahm Kench",
+    "Taliyah",
+    "Talon",
+    "Taric",
+    "Thresh",
+    "Tristana",
+    "Trundle",
+    "Tryndamere",
+    "Twisted Fate",
+    "Twitch",
+    "Udyr",
+    "Urgot",
+    "Varus",
+    "Vayne",
+    "Veigar",
+    "Vex",
+    "Vi",
+    "Viego",
+    "Viktor",
+    "Vladimir",
+    "Volibear",
+    "Warwick",
+    "Wukong",
+    "Xayah",
+    "Xerath",
+    "Xin Zhao",
+    "Yasuo",
+    "Yone",
+    "Yorick",
+    "Yunara",
+    "Yuumi",
+    "Zaahen",
+    "Zac",
+    "Zed",
+    "Zeri",
+    "Ziggs",
+    "Zilean",
+    "Zoe",
+    "Zyra"
+  ],
+  "teams": [
+    {
+      "id": "54198",
+      "name": "LYON"
+    },
+    {
+      "id": "47351",
+      "name": "Cloud9 Kia"
+    }
+  ],
+  "games": [
+    {
+      "number": 1,
+      "teams": [
+        {
+          "id": "47351",
+          "name": "Cloud9 Kia",
+          "picks": [
+            {
+              "champion": "Karma",
+              "role": "support"
+            },
+            {
+              "champion": "Ezreal",
+              "role": "bot"
+            },
+            {
+              "champion": "Naafiri",
+              "role": "jungle"
+            },
+            {
+              "champion": "K'Sante",
+              "role": "top"
+            },
+            {
+              "champion": "Orianna",
+              "role": "mid"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Olaf",
+              "phase": 1
+            },
+            {
+              "champion": "Gnar",
+              "phase": 1
+            },
+            {
+              "champion": "Cassiopeia",
+              "phase": 1
+            },
+            {
+              "champion": "Lee Sin",
+              "phase": 2
+            },
+            {
+              "champion": "Jarvan IV",
+              "phase": 2
+            }
+          ]
+        },
+        {
+          "id": "54198",
+          "name": "LYON",
+          "picks": [
+            {
+              "champion": "Lucian",
+              "role": "bot"
+            },
+            {
+              "champion": "Xin Zhao",
+              "role": "jungle"
+            },
+            {
+              "champion": "Syndra",
+              "role": "mid"
+            },
+            {
+              "champion": "Milio",
+              "role": "support"
+            },
+            {
+              "champion": "Gwen",
+              "role": "top"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Vi",
+              "phase": 1
+            },
+            {
+              "champion": "Nocturne",
+              "phase": 1
+            },
+            {
+              "champion": "Qiyana",
+              "phase": 1
+            },
+            {
+              "champion": "Locke",
+              "phase": 2
+            },
+            {
+              "champion": "Akali",
+              "phase": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "teams": [
+        {
+          "id": "47351",
+          "name": "Cloud9 Kia",
+          "picks": [
+            {
+              "champion": "Lulu",
+              "role": "support"
+            },
+            {
+              "champion": "Yunara",
+              "role": "bot"
+            },
+            {
+              "champion": "Skarner",
+              "role": "jungle"
+            },
+            {
+              "champion": "Gnar",
+              "role": "top"
+            },
+            {
+              "champion": "Aurora",
+              "role": "mid"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Cassiopeia",
+              "phase": 1
+            },
+            {
+              "champion": "Nocturne",
+              "phase": 1
+            },
+            {
+              "champion": "Wukong",
+              "phase": 1
+            },
+            {
+              "champion": "Lee Sin",
+              "phase": 2
+            },
+            {
+              "champion": "Qiyana",
+              "phase": 2
+            }
+          ]
+        },
+        {
+          "id": "54198",
+          "name": "LYON",
+          "picks": [
+            {
+              "champion": "Jhin",
+              "role": "bot"
+            },
+            {
+              "champion": "Kha'Zix",
+              "role": "jungle"
+            },
+            {
+              "champion": "Sylas",
+              "role": "mid"
+            },
+            {
+              "champion": "Nautilus",
+              "role": "support"
+            },
+            {
+              "champion": "Rumble",
+              "role": "top"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Vi",
+              "phase": 1
+            },
+            {
+              "champion": "Ryze",
+              "phase": 1
+            },
+            {
+              "champion": "Galio",
+              "phase": 1
+            },
+            {
+              "champion": "Jarvan IV",
+              "phase": 2
+            },
+            {
+              "champion": "Akali",
+              "phase": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

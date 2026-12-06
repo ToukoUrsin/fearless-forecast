@@ -1,0 +1,32 @@
+<idea-plugin>
+    <id>gg.fearlessforecast.draftlint</id>
+    <name>Draft Linter</name>
+    <vendor>Fearless Forecast</vendor>
+    <description><![CDATA[
+        Language support and live linting for Fearless Forecast .draft plans, including champion completion,
+        draft diagnostics with fixes, game facts in the gutter, and a structure view.
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Draft plan" implementationClass="gg.fearlessforecast.draftlint.DraftFileType"
+                  fieldName="INSTANCE" language="Draft" extensions="draft"/>
+        <lang.parserDefinition language="Draft"
+                               implementationClass="gg.fearlessforecast.draftlint.DraftParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="Draft"
+                                       implementationClass="gg.fearlessforecast.draftlint.DraftSyntaxHighlighterFactory"/>
+        <colorSettingsPage implementation="gg.fearlessforecast.draftlint.DraftColorSettingsPage"/>
+        <completion.contributor language="Draft"
+                                implementationClass="gg.fearlessforecast.draftlint.DraftCompletionContributor"/>
+        <localInspection language="Draft" shortName="DraftLint" displayName="Draft Linter"
+                         groupName="Draft Linter" enabledByDefault="true" level="WARNING"
+                         implementationClass="gg.fearlessforecast.draftlint.DraftLintInspection"/>
+        <lang.psiStructureViewFactory language="Draft"
+                                      implementationClass="gg.fearlessforecast.draftlint.DraftStructureViewFactory"/>
+        <codeInsight.lineMarkerProvider language="Draft"
+                                        implementationClass="gg.fearlessforecast.draftlint.DraftGameLineMarkerProvider"/>
+        <applicationConfigurable parentId="tools" id="gg.fearlessforecast.draftlint.settings"
+                                 displayName="Draft Linter"
+                                 instance="gg.fearlessforecast.draftlint.DraftLintConfigurable"/>
+    </extensions>
+</idea-plugin>

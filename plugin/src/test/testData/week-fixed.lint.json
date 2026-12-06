@@ -1,0 +1,51 @@
+{
+  "series": "3000378",
+  "summary": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 1
+  },
+  "diagnostics": [
+    {
+      "line": 5,
+      "col": 6,
+      "len": 4,
+      "severity": "error",
+      "code": "FEARLESS",
+      "message": "Gnar was already picked by Cloud9 Kia in game 2 of this series.",
+      "source": "Fearless",
+      "fixes": [
+        {
+          "label": "Swap to Renekton (Cloud9's top, 20 games)",
+          "replacement": "top: Renekton"
+        },
+        {
+          "label": "Swap to Ambessa (Cloud9's top, 16 games)",
+          "replacement": "top: Ambessa"
+        },
+        {
+          "label": "Swap to Sion (Cloud9's top, 7 games)",
+          "replacement": "top: Sion"
+        },
+        {
+          "label": "Swap to Camille (Cloud9's top, 4 games)",
+          "replacement": "top: Camille"
+        },
+        {
+          "label": "Swap to Jayce (Cloud9's top, 4 games)",
+          "replacement": "top: Jayce"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "col": 6,
+      "len": 4,
+      "severity": "info",
+      "code": "META_BAN",
+      "message": "Gnar is on the meta ban list.",
+      "source": "Meta ban list",
+      "fixes": []
+    }
+  ]
+}

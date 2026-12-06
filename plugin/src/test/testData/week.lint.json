@@ -1,0 +1,82 @@
+{
+  "series": "3000378",
+  "summary": {
+    "errors": 1,
+    "warnings": 1,
+    "info": 1
+  },
+  "diagnostics": [
+    {
+      "line": 5,
+      "col": 6,
+      "len": 4,
+      "severity": "error",
+      "code": "FEARLESS",
+      "message": "Gnar was already picked by Cloud9 Kia in game 2 of this series.",
+      "source": "Fearless",
+      "fixes": [
+        {
+          "label": "Swap to Renekton (Cloud9's top, 20 games)",
+          "replacement": "top: Renekton"
+        },
+        {
+          "label": "Swap to Ambessa (Cloud9's top, 16 games)",
+          "replacement": "top: Ambessa"
+        },
+        {
+          "label": "Swap to Sion (Cloud9's top, 7 games)",
+          "replacement": "top: Sion"
+        },
+        {
+          "label": "Swap to Camille (Cloud9's top, 4 games)",
+          "replacement": "top: Camille"
+        },
+        {
+          "label": "Swap to Jayce (Cloud9's top, 4 games)",
+          "replacement": "top: Jayce"
+        }
+      ]
+    },
+    {
+      "line": 5,
+      "col": 6,
+      "len": 4,
+      "severity": "info",
+      "code": "META_BAN",
+      "message": "Gnar is on the meta ban list.",
+      "source": "Meta ban list",
+      "fixes": []
+    },
+    {
+      "line": 6,
+      "col": 9,
+      "len": 2,
+      "severity": "warning",
+      "code": "REPEAT_BAN",
+      "message": "LYON banned Vi in phase 1 of games 1 and 2. Plan for it gone.",
+      "source": "Series bans",
+      "fixes": [
+        {
+          "label": "Swap to Sejuani (Cloud9's jungle, 15 games)",
+          "replacement": "jungle: Sejuani"
+        },
+        {
+          "label": "Swap to Wukong (Cloud9's jungle, 15 games)",
+          "replacement": "jungle: Wukong"
+        },
+        {
+          "label": "Swap to Jarvan IV (Cloud9's jungle, 12 games)",
+          "replacement": "jungle: Jarvan IV"
+        },
+        {
+          "label": "Swap to Poppy (Cloud9's jungle, 7 games)",
+          "replacement": "jungle: Poppy"
+        },
+        {
+          "label": "Swap to Trundle (Cloud9's jungle, 6 games)",
+          "replacement": "jungle: Trundle"
+        }
+      ]
+    }
+  ]
+}
