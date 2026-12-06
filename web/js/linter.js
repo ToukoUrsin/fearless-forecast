@@ -308,10 +308,21 @@ function renderRole(gameNumber, role, pick, planned, played, team) {
   const slot = played ? el("div", { class: "lint-role-value" }, content)
     : el("button", { class: "lint-role-pick", type: "button", "aria-expanded": String(s.opened?.game === gameNumber && s.opened?.role === role),
       onclick: () => togglePool(gameNumber, role), "aria-label": `${role}: ${pick ? pick.champion : "choose a champion"}` }, content);
-  const badge = diagnostics.length ? el("span", { class: `lint-badge is-${diagnostics[0].severity}`, text: diagnostics[0].code }) : null;
+  const badge = diagnostics.length ? el("button", { class: `lint-badge lint-badge-button is-${diagnostics[0].severity}`,
+    type: "button", text: diagnostics[0].code, "aria-label": `Show ${diagnostics[0].code} diagnostic on line ${diagnostics[0].line}`,
+    onclick: () => revealDiagnostic(diagnostics[0].line, diagnostics[0].code) }) : null;
   return el("div", { class: classes, "data-game": String(gameNumber), "data-role": role },
     el("span", { class: "lint-role-name", text: role }), slot, badge,
     !played && s.opened?.game === gameNumber && s.opened?.role === role ? poolPicker(gameNumber, role, team) : null);
+}
+
+function revealDiagnostic(line, code) {
+  const diagnostic = view.diagnostics.querySelector(`.lint-diagnostic[data-line="${line}"][data-code="${code}"]`);
+  if (!diagnostic) return;
+  diagnostic.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  diagnostic.classList.remove("is-flash");
+  void diagnostic.offsetWidth;
+  diagnostic.classList.add("is-flash");
 }
 
 function renderWalkResults(gameNumber) {

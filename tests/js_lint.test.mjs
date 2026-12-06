@@ -17,6 +17,15 @@ test("LYON repeat ban warns on Vi but not Seraphine before game 3", () => {
   assert.match(diagnostics[0].fixes[0].label, /Cloud9's jungle/);
 });
 
+test("diagnostics sort by severity before source line", () => {
+  const diagnostics = lint("series 3000378 # played through 2\ngame 3\njungle: Vi\ngame 4\ntop: Gnar", facts)
+    .filter((item) => item.severity !== "info");
+  assert.deepEqual(diagnostics.map(({ severity, code, line }) => ({ severity, code, line })), [
+    { severity: "error", code: "FEARLESS", line: 5 },
+    { severity: "warning", code: "REPEAT_BAN", line: 3 },
+  ]);
+});
+
 test("a Fearless conflict names the earlier pick and its one-click fix clears it", () => {
   const text = "series 3000378\ngame 1\ntop: Gnar\ngame 2\ntop: Gnar";
   const diagnostics = lint(text, facts);

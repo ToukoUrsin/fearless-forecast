@@ -2,6 +2,7 @@
 
 const ROLES = new Set(["top", "jungle", "mid", "bot", "support"]);
 const ROLE_ORDER = ["top", "jungle", "mid", "bot", "support"];
+const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
 
 export function championKey(name) {
   return String(name || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -349,8 +350,8 @@ export function lint(planOrText, facts, { repeatRate = null } = {}) {
       }
     }
   }
-  return diagnostics.sort((a, b) => a.line - b.line || a.col - b.col ||
-    ["error", "warning", "info"].indexOf(a.severity) - ["error", "warning", "info"].indexOf(b.severity));
+  return diagnostics.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
+    || a.line - b.line || a.col - b.col);
 }
 
 export function fixDiagnostic(text, diagnostic, fix) {

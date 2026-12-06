@@ -22,6 +22,10 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
     ], "fearless": {"rules": {"LCS": "both"}}}
     facts = json.loads(FIXTURE.read_text())
     facts["teams"].reverse()
+    lyon = next(team for team in facts["games"][0]["teams"] if team["id"] == "lyon")
+    lyon["picks"].append(
+        {"champion": "Skarner", "role": "top"})
+    facts["champions"].append("Skarner")
     second_facts = deepcopy(facts)
     second_facts["id"] = "3000499"
     second_facts["date"] = "2026-10-12"
@@ -106,6 +110,29 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         assert page.evaluate("document.documentElement.scrollWidth <= 1920")
         assert page.locator(".lint-hero").evaluate("node => node.getBoundingClientRect().bottom <= innerHeight")
         page.screenshot(path=str(shots / "lint-1920.png"), full_page=True)
+        page.set_viewport_size({"width": 1477, "height": 830})
+        planned = page.locator(".lint-text").input_value()
+        page.locator(".lint-text").fill(planned.replace("game 4\n", "game 4\njungle: Skarner\n", 1))
+        fearless = page.locator('.lint-diagnostic[data-code="FEARLESS"]')
+        fearless.get_by_text("already picked by", exact=False).wait_for()
+        repeated = page.locator('.lint-diagnostic[data-code="REPEAT_BAN"]')
+        assert fearless.evaluate("node => node.getBoundingClientRect().top") < repeated.evaluate(
+            "node => node.getBoundingClientRect().top")
+        message = fearless.locator("p", has_text="already picked by")
+        bounds = message.evaluate("node => { const {top, bottom} = node.getBoundingClientRect(); return {top, bottom}; }")
+        assert 0 <= bounds["top"] and bounds["bottom"] <= 830, bounds
+        assert page.evaluate("scrollY") == 0
+        assert page.locator(".lint-source-col").evaluate("node => node.scrollTop") == 0
+        page.screenshot(path=str(shots / "lint-diagnostics-1477.png"), full_page=True)
+        page.locator('.lint-game[data-game="4"]').evaluate("node => node.scrollIntoView({block: 'start'})")
+        page.locator('.lint-game[data-game="4"] .lint-role[data-role="jungle"] .lint-badge').click()
+        assert fearless.evaluate("node => node.classList.contains('is-flash')")
+        page.wait_for_function("""() => {
+          const node = document.querySelector('.lint-diagnostic[data-code="FEARLESS"] p');
+          const {top, bottom} = node.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight;
+        }""")
+        page.locator("#lint-game").select_option("3")
         page.set_viewport_size({"width": 1440, "height": 900})
         planned = page.locator(".lint-text").input_value()
         assert "game 1 # played · real draft" in planned

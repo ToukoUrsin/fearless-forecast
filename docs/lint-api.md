@@ -79,4 +79,6 @@ Malformed JSON and missing request fields return `400`; oversized request bodies
 
 `evidence` is optional and only appears on `REPEAT_BAN`: one entry per earlier phase-1 ban, with the game, the ban's number in that draft and the 1-based Replay step. The rate in the message is the measured REPEAT_BAN precision from `numbers.json`; without it the message ends "Plan for it gone."
 
+Diagnostics are ordered by severity (`error`, `warning`, then `info`), then by source line and column. The API and board use the same order.
+
 Codes: `PLAN_SYNTAX`, `PLAN_SERIES`, `GAME_RANGE` (a game outside 1–5; its picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS`, `REPEAT_BAN` and `META_BAN` (info). Champion names match regardless of case, spaces and punctuation.
