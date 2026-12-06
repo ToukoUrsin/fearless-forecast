@@ -1,7 +1,7 @@
 {
   "commit": "ae0f354bc9cc890dc060e595be7ee80dde536543",
   "worktree_clean": true,
-  "generated_at": "2026-12-06T19:11:46+00:00",
+  "generated_at": "2026-12-06T21:30:58+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -1443,6 +1443,97 @@
     "ties": "a tied champion counts as a fractional hit (random tie-break)",
     "intervals": "95% bootstrap percentile intervals, 1000 resamples of whole games, seed 2026"
   },
+  "lint": {
+    "team_games": 494,
+    "series": 139,
+    "fearless_rules": {
+      "LCS": "both",
+      "LEC": "both"
+    },
+    "fearless_counts": {
+      "LCS": {
+        "series": 74,
+        "games": 212,
+        "same_team_repeats": 0,
+        "other_team_repeats": 0,
+        "rule": "both"
+      },
+      "LEC": {
+        "series": 65,
+        "games": 175,
+        "same_team_repeats": 0,
+        "other_team_repeats": 0,
+        "rule": "both"
+      }
+    },
+    "methods": {
+      "repeat_ban": {
+        "warned": 1587,
+        "came_true": 743,
+        "precision": 46.8,
+        "ci95": [
+          43.8,
+          49.8
+        ]
+      },
+      "meta": {
+        "warned": 1587,
+        "came_true": 504,
+        "precision": 31.8,
+        "ci95": [
+          30.2,
+          33.4
+        ]
+      },
+      "own_last10": {
+        "warned": 1587,
+        "came_true": 502,
+        "precision": 31.6,
+        "ci95": [
+          29.3,
+          34.1
+        ]
+      },
+      "union": {
+        "warned": 1587,
+        "came_true": 530,
+        "precision": 33.4,
+        "ci95": [
+          31.8,
+          35.0
+        ]
+      }
+    },
+    "differences": {
+      "repeat_ban_vs_meta": {
+        "points": 15.0,
+        "ci95": [
+          11.8,
+          18.1
+        ]
+      },
+      "repeat_ban_vs_own_last10": {
+        "points": 15.2,
+        "ci95": [
+          12.3,
+          18.1
+        ]
+      },
+      "repeat_ban_vs_union": {
+        "points": 13.4,
+        "ci95": [
+          10.4,
+          16.4
+        ]
+      }
+    },
+    "protocol": {
+      "warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
+      "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",
+      "outcome": "opponent banned the champion in phase 1 of the current game",
+      "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026"
+    }
+  },
   "series": {
     "temperature": {
       "chosen": 1.0,
@@ -2272,8 +2363,8 @@
     "best_baseline": "the best baseline per slice and K, chosen after the fact",
     "intervals": "95% bootstrap percentile intervals, 1000 resamples of whole series, seed 2026",
     "run_seconds": {
-      "validation": 2159,
-      "test": 600
+      "validation": 1481,
+      "test": 427
     }
   }
 }

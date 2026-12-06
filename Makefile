@@ -4,7 +4,7 @@ export DATA_DIR
 
 PIPELINE = ff/__init__.py ff/data.py ff/features.py ff/metrics.py ff/roles.py
 
-.PHONY: all data train series backtest export test
+.PHONY: all data train series backtest export lint test
 
 all: data train series backtest export
 
@@ -13,6 +13,11 @@ train: build/model.txt
 series: build/series.json
 backtest: build/numbers.json
 export: web/data/model.json web/data/forecast_index.json
+
+lint: data
+	$(PYTHON) -m ff.lint_export
+	$(PYTHON) -m ff.lint_backtest
+	$(PYTHON) -m pytest -q tests/test_lint_export.py tests/test_lint_backtest.py tests/test_js_lint.py tests/test_server.py tests/test_lint_browser.py tests/test_web_static.py
 
 build/drafts.jsonl: ff/data.py
 	rm -f $@

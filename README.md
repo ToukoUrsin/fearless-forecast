@@ -45,6 +45,36 @@ On a ban turn, the app suggests 3 champions to take away from the opponent. Six 
 
 Because the chosen suggestion is that simple list, it ties the best simple one by construction: the difference is 0.0 points (95% interval +0.0 to +0.0) for all teams and 0.0 points (+0.0 to +0.0) for Cloud9 Kia. Both clearly beat the 14-day presence list. The team's real ban was in our 3 on 31.4% of ban turns (Cloud9 Kia: 25.8%).
 
+### Draft Linter
+
+The default `#lint` screen checks a five-game `.draft` plan against the opponent's earlier phase-1 bans and the series' Fearless rule. It pre-fills completed games from real series data, shows player pools from games before the series, offers one-click champion swaps, and shows a meta ban list as information rather than a prediction. The forecasting `#plan` screen remains available separately.
+
+The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, and Fearless rule counts. The Proof screen reads these same figures.
+
+In 2026 the feed shows no same-team or cross-team repeat picks in either league, so the linter applies `both` (a pick by either team burns the champion for the series). This is inferred from draft data, not a separate official rule feed.
+
+| League | 2026 series | Games | Same-team repeats | Other-team repeats | Linter rule |
+|---|---:|---:|---:|---:|---|
+| LCS | 74 | 212 | 0 | 0 | both |
+| LEC | 65 | 175 | 0 | 0 | both |
+
+On 494 team-games across 139 series (game 2+), a repeat-ban warning is an opponent phase-1 ban used in at least half the earlier games, excluding champions already burned by Fearless. It is measured as a hit if that opponent bans the warned champion in phase 1 of the current game. Each comparator gets the same number of flags, and intervals resample whole series (1,000 resamples, seed 2026).
+
+| List | Warnings | Came true | Precision | 95% interval |
+|---|---:|---:|---:|---:|
+| REPEAT_BAN | 1,587 | 743 | 46.8% | 43.8–49.8% |
+| Meta ban list | 1,587 | 504 | 31.8% | 30.2–33.4% |
+| Opponent's last 10 games | 1,587 | 502 | 31.6% | 29.3–34.1% |
+| Meta + last-10 union | 1,587 | 530 | 33.4% | 31.8–35.0% |
+
+| Difference (REPEAT_BAN minus list) | Points | 95% interval |
+|---|---:|---:|
+| Meta ban list | +15.0 | +11.8 to +18.1 |
+| Opponent's last 10 games | +15.2 | +12.3 to +18.1 |
+| Meta + last-10 union | +13.4 | +10.4 to +16.4 |
+
+To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter lint`. With the generated `web/data/` files present, start the dependency-free Node 22 server with `node deploy/server.mjs` and open `http://localhost:8080/#lint`; the API contract is in [docs/lint-api.md](docs/lint-api.md), and the plan syntax is in [docs/draft-format.md](docs/draft-format.md).
+
 ### Reproduce
 
 ```sh
@@ -70,10 +100,10 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 3. **The forecast** (`ff/train.py`) is a LightGBM ranking model. Before each of the 20 draft actions it ranks a 60-champion shortlist of what is still available (in 2026 the real choice was on the shortlist 97.4% of the time). It knows which players on each team have not picked yet.
    - Settings were chosen on 2025-08..12 drafts, after training on 2025-04..07. The final model was trained on all 2025 drafts.
    - It was tested once on all 2026 drafts (`ff/backtest.py`).
-4. **The app** (`web/`) is static HTML, CSS and JavaScript with no framework, served by nginx on Fly.io.
+4. **The app** (`web/`) is static HTML, CSS and JavaScript with no framework, served by a dependency-free Node 22 server on Fly.io.
    - The trees are exported to JSON (`ff/export.py`) and evaluated in the browser (`web/js/model.js`).
    - A parity test checks that the browser's top 5 matches Python's on 50 held-out states.
-   - Screens: **Replay** plays a real Cloud9 Kia series and marks each call. **Plan** is a live draft board for the next game: mark the burned champions, enter the 20 bans and picks as they happen, and see the top 5 before each one. It also shows each opponent player's comfort picks (and who is running dry) and how the opponent's bans and picks shift in games 3+. **Proof** shows the measurement.
+   - Screens: **Linter** is the default and checks `.draft` plans for repeat bans and Fearless conflicts. **Series** shows forecasts across a real series. **Replay** plays a real Cloud9 Kia series and marks each call. **Plan** is the original live forecast board for the next game: enter the 20 bans and picks as they happen and see the top 5 before each one. **Proof** shows the measurement.
    - Plan's state lives in the URL, so a prep board can be shared as a link.
 
 ## What is real, synthetic, simulated
@@ -95,7 +125,7 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from eleven task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from fourteen task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - **Qodana (JetBrains' code quality platform)** checked the Python code: 11 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
@@ -105,5 +135,7 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 Code: MIT ([LICENSE](LICENSE)). Data: GRID esports data under its own licence (not included).
 
 Built by Touko Ursin with AI agents (Claude).
+
+Built in PyCharm with Junie in JetBrains Air.
 
 Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

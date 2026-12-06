@@ -122,6 +122,7 @@ function render() {
     el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." }));
   root.replaceChildren(head,
     reliabilityBlock(numbers.reliability),
+    lintBlock(numbers.lint),
     prepBlock(numbers.series),
     el("div", { class: "pills segmented", role: "group", "aria-label": "Which drafts" },
       Object.entries(SCOPES).map(([key, label]) => el("button", {
@@ -139,6 +140,33 @@ function render() {
       el("p", { text: `What it is compared with: simple rankings a coach could make by hand: ${Object.values(BASELINES).join("; ")}. The outlined bar is whichever of these scored best on that row, chosen after the fact, which flatters the baseline.` })),
     el("p", { class: "source" }, el("a", { href: REPO, rel: "noopener" }, "How it works / source", icon("out")),
       el("a", { href: "built.html" }, "How it was built")));
+}
+
+const LINT_METHODS = [
+  ["repeat_ban", "REPEAT_BAN"], ["meta", "Meta ban list"], ["own_last10", "Opponent's last 10 games"],
+  ["union", "Meta + last-10 union"],
+];
+
+function lintBlock(lint) {
+  if (!lint || !lint.methods) return "";
+  const methods = LINT_METHODS.map(([key, label]) => ({ key, label, ...lint.methods[key] }));
+  const rate = (row) => row.precision === null ? "—" : `${row.precision.toFixed(1)}%`;
+  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
+  const rows = methods.map((row) => el("tr", {}, el("th", { scope: "row", text: row.label }),
+    el("td", { text: `${row.came_true} of ${row.warned}` }), el("td", { text: rate(row) }),
+    el("td", { class: "ci", text: interval(row.ci95) })));
+  const comparisons = Object.entries(lint.differences || {}).map(([key, value]) => {
+    const label = key.replace("repeat_ban_vs_", "REPEAT_BAN vs ").replace("own_last10", "last 10 games").replace("union", "meta + last-10 union");
+    return el("p", { class: "figure-line", text: `${label}: ${signed(value.points)} points; 95% interval ${interval(value.ci95)}.` });
+  });
+  return el("section", { class: "ban-proof lint-proof", "aria-labelledby": "lint-proof-title" },
+    el("h3", { class: "form-head", id: "lint-proof-title", text: "Plan checks" }),
+    el("p", { class: "form-sub", text: `Across ${lint.team_games.toLocaleString("en-GB")} team-games from ${lint.series} 2026 series, a warning fires when the opponent used a phase-1 ban in at least half the earlier games, unless Fearless has burned that champion. The outcome is a phase-1 ban in the current game. Intervals resample whole series.` }),
+    el("table", { class: "ban-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "List" }), el("th", { scope: "col", text: "Came true" }),
+        el("th", { scope: "col", text: "Precision" }), el("th", { scope: "col", text: "95% interval" }))),
+      el("tbody", {}, rows)),
+    ...comparisons);
 }
 
 // Games 3+ is where Fearless bites; its gap gets its own line with its interval.

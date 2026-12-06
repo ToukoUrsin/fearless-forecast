@@ -4,24 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fearless Forecast</title>
-  <meta name="description" content="What the opponent can still play, and what they lock next: a Fearless draft forecast for Cloud9 Kia's coaching staff.">
+  <meta name="description" content="Check a Fearless series plan for repeat bans and picks that are already gone.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/BarlowSemiCondensed-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/app.css">
-  <link rel="modulepreload" href="js/series.js">
+  <link rel="modulepreload" href="js/linter.js">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the forecast</a>
   <header class="masthead">
     <div class="masthead-in">
-      <h1 class="brand"><a href="#series">Fearless Forecast</a></h1>
+      <h1 class="brand"><a href="#lint">Fearless Forecast</a></h1>
       <p class="strap"><span class="strap-long">What the opponent can still play, and what they lock next.</span><span class="strap-short">What they can still play, and lock next.</span></p>
       <nav class="nav" aria-label="Screens">
-        <a href="#series" data-nav="series" aria-current="page">Series</a>
+        <a href="#lint" data-nav="lint" aria-current="page">Linter</a>
+        <a href="#series" data-nav="series">Series</a>
         <a href="#replay" data-nav="replay">Replay</a>
         <a href="#plan" data-nav="plan">Plan</a>
         <a href="#proof" data-nav="proof">Proof</a>
@@ -30,7 +31,13 @@
   </header>
 
   <main id="main" class="page">
-    <section class="screen" data-screen="series" aria-labelledby="series-title">
+    <section class="screen" data-screen="lint" aria-labelledby="lint-title">
+      <header class="screen-head">
+        <h2 id="lint-title" tabindex="-1">Draft Linter</h2>
+        <p class="screen-meta">Loading real series facts…</p>
+      </header>
+    </section>
+    <section class="screen" data-screen="series" aria-labelledby="series-title" hidden>
       <header class="screen-head">
         <h2 id="series-title" tabindex="-1">Before game 1: the rest of the series</h2>
         <p class="screen-meta">Loading the latest Cloud9 Kia series forecast…</p>
@@ -69,7 +76,7 @@
   </main>
 
   <footer class="footer">
-    <p>Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent, in PyCharm with JetBrains Air. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc. <a href="built.html">How it was built</a></p>
+    <p>Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent, in PyCharm with JetBrains Air. Built in PyCharm with Junie in JetBrains Air. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc. <a href="built.html">How it was built</a></p>
   </footer>
 </body>
 </html>

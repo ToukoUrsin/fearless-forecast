@@ -1,0 +1,16 @@
+# Draft plan format
+
+A `.draft` file is plain UTF-8 text. It contains one `series` header, optional comments, and `game N` blocks for games 1–5. Each pick is one line with a role followed by a champion name. The five role names are `top`, `jungle`, `mid`, `bot`, and `support`.
+
+```text
+series 3000378 # played through 2
+
+game 3
+jungle: Vi
+mid: Seraphine
+
+game 4
+mid: Ahri
+```
+
+Blank lines are ignored. A `#` starts a comment; `# played through N` tells the shared linter which real games in this series are already complete, so later game results cannot affect an earlier plan. The board keeps played games prefilled and updates this marker as the coach advances. The linter reports source line and column positions and offers replacement lines for picks that are blocked.

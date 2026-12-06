@@ -117,3 +117,27 @@ def test_readme_headline_matches_numbers_json():
     assert f"**{s['best_naive']['top5']}%**" in text
     assert f"{s['n']:,} bans and picks" in text
     assert re.search(rf"Top 1: {s['model']['top1']}%, top 3: {s['model']['top3']}%", text)
+
+
+def test_readme_draft_linter_matches_numbers_json():
+    lint = numbers()["lint"]
+    text = readme()
+    assert f"On {lint['team_games']} team-games across {lint['series']} series" in text
+    labels = {"LCS": "LCS", "LEC": "LEC"}
+    for league, label in labels.items():
+        row = lint["fearless_counts"][league]
+        assert (f"| {label} | {row['series']} | {row['games']} | {row['same_team_repeats']} | "
+                f"{row['other_team_repeats']} | {row['rule']} |") in text
+    names = {"repeat_ban": "REPEAT_BAN", "meta": "Meta ban list", "own_last10": "Opponent's last 10 games",
+             "union": "Meta + last-10 union"}
+    for key, label in names.items():
+        row = lint["methods"][key]
+        ci = "–".join(f"{value:.1f}" for value in row["ci95"])
+        assert (f"| {label} | {row['warned']:,} | {row['came_true']:,} | {row['precision']:.1f}% | "
+                f"{ci}% |") in text
+    difference_labels = {"meta": "Meta ban list", "own_last10": "Opponent's last 10 games",
+                         "union": "Meta + last-10 union"}
+    for key, label in difference_labels.items():
+        difference = lint["differences"][f"repeat_ban_vs_{key}"]
+        ci = f"{difference['ci95'][0]:+.1f} to {difference['ci95'][1]:+.1f}"
+        assert f"| {label} | {difference['points']:+.1f} | {ci} |" in text

@@ -98,3 +98,11 @@ export function proofFromHash(raw) {
 export function proofHash({ slice }) {
   return `#proof${query([["slice", slice]])}`;
 }
+
+export function lintFromHash(raw) {
+  return { series: decode(raw.series || ""), game: count(raw.game, 1, GAMES) };
+}
+
+export function lintHash({ series, game }) {
+  return `#lint${query([["series", encodeURIComponent(series)], ["game", game]])}`;
+}

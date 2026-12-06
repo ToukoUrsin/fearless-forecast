@@ -23,6 +23,8 @@ export const loadReplayTotals = () => fetchJSON("data/replay_totals.json");
 export const loadSnapshot = (id) => fetchJSON(`data/snapshots/${encodeURIComponent(id)}.json`);
 export const loadForecastIndex = () => fetchJSON("data/forecast_index.json");
 export const loadForecast = (id) => fetchJSON(`data/forecast/${encodeURIComponent(id)}.json`);
+export const loadLintIndex = () => fetchJSON("data/lint/index.json");
+export const loadLintSeries = (id) => fetchJSON(`data/lint/${encodeURIComponent(id)}.json`);
 
 export const CLOUD9 = "Cloud9 Kia";
 

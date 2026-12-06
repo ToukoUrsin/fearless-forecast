@@ -1,0 +1,60 @@
+{
+  "id": "3000378",
+  "date": "2026-10-03",
+  "league": "LCS",
+  "fearless": "both",
+  "teams": [
+    {
+      "id": "c9",
+      "name": "Cloud9 Kia",
+      "players": [
+        {"id": "c-top", "name": "Thanatos", "role": "top", "pool": [{"champion": "Gnar", "games": 8}, {"champion": "Garen", "games": 5}]},
+        {"id": "c-jng", "name": "Blaber", "role": "jungle", "pool": [{"champion": "Vi", "games": 10}, {"champion": "Viego", "games": 8}, {"champion": "Wukong", "games": 2}]},
+        {"id": "c-mid", "name": "Loki", "role": "mid", "pool": [{"champion": "Seraphine", "games": 9}, {"champion": "Ahri", "games": 7}, {"champion": "Yone", "games": 10}]},
+        {"id": "c-bot", "name": "Zven", "role": "bot", "pool": [{"champion": "Jinx", "games": 12}]},
+        {"id": "c-sup", "name": "Vulcan", "role": "support", "pool": [{"champion": "Lulu", "games": 8}]}
+      ]
+    },
+    {
+      "id": "lyon",
+      "name": "LYON",
+      "players": []
+    }
+  ],
+  "cloud9": {"id": "c9", "name": "Cloud9 Kia"},
+  "meta_bans": [{"champion": "Yone", "games": 4}],
+  "games": [
+    {
+      "number": 1,
+      "teams": [
+        {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Gnar"}], "bans": []},
+        {"id": "lyon", "name": "LYON", "picks": [{"champion": "Orianna"}], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Ahri", "phase": 1}]}
+      ],
+      "actions": []
+    },
+    {
+      "number": 2,
+      "teams": [
+        {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Jinx"}], "bans": []},
+        {"id": "lyon", "name": "LYON", "picks": [{"champion": "Syndra"}], "bans": [{"champion": "Vi", "phase": 1}]}
+      ],
+      "actions": []
+    },
+    {
+      "number": 3,
+      "teams": [
+        {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
+        {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Seraphine", "phase": 1}]}
+      ],
+      "actions": []
+    },
+    {
+      "number": 4,
+      "teams": [
+        {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
+        {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Seraphine", "phase": 1}]}
+      ],
+      "actions": []
+    }
+  ]
+}

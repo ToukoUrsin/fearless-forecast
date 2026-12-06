@@ -235,6 +235,13 @@ def main():
     settings = json.loads(SETTINGS_PATH.read_text())
     rows, turns, staples, live = forecast_rows(games, champs, model, settings["ban_selection"]["chosen"])
     result = numbers(games, rows, turns, staples, live, model, settings)
+    lint_path = BUILD / "lint.json"
+    if lint_path.exists():
+        result["lint"] = json.loads(lint_path.read_text())
+    elif ROOT_NUMBERS.exists():
+        previous = json.loads(ROOT_NUMBERS.read_text())
+        if "lint" in previous:
+            result["lint"] = previous["lint"]
     if SERIES_PATH.exists():
         result["series"] = json.loads(SERIES_PATH.read_text())
     NUMBERS_PATH.write_text(json.dumps(result, indent=2) + "\n")
