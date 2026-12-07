@@ -1,7 +1,7 @@
 {
-  "commit": "ae0f354bc9cc890dc060e595be7ee80dde536543",
+  "commit": "df26198f87f320e2f95a3701d1ce7942085022f1",
   "worktree_clean": true,
-  "generated_at": "2026-12-06T21:30:58+00:00",
+  "generated_at": "2026-12-07T11:02:07+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -3646,8 +3646,8 @@
     "best_baseline": "the best baseline per slice and K, chosen after the fact",
     "intervals": "95% bootstrap percentile intervals, 1000 resamples of whole series, seed 2026",
     "run_seconds": {
-      "validation": 1481,
-      "test": 427
+      "validation": 516,
+      "test": 165
     }
   }
 }
