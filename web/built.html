@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How JetBrains' Junie built Fearless Forecast: eleven task briefs, what Junie reported back, and the tests after each.">
+  <meta name="description" content="How Fearless Forecast was built: Junie, JetBrains' coding agent, did tasks 1-22 (Junie CLI, then JetBrains Air with PyCharm) and Claude Code did tasks 23-25. Each brief, what Junie reported, the tests, and the session logs.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,8 +29,10 @@
     <section class="screen" aria-labelledby="built-title">
       <header class="screen-head">
         <h1 id="built-title" class="built-title">How it was built</h1>
-        <p class="screen-meta">Eleven tasks for Junie, JetBrains' coding agent · what it reported · tests passing after each</p>
+        <p class="screen-meta">Twenty-two tasks for Junie, JetBrains' coding agent, and three for Claude Code · what Junie reported · tests passing after each</p>
       </header>
+
+      <p class="built-intro">Tasks 1-11, the forecast: each ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model.</p>
 
       <ol class="runs">
         <li class="run">
@@ -189,8 +191,198 @@
         </li>
       </ol>
 
-      <p class="built-intro">Each task ran headless in Junie CLI 26.11.4 with Claude Opus 5.5 as its model: Junie read the spec and design notes, wrote the code, ran the full test suite on a clean remote machine and reported back. Claude Code reviewed every result before committing it, and deployed the app. Read
-        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the eleven briefs</a>,
+      <p class="built-intro">Tasks 12-22, the Series Forecast, then the Draft Linter and its IntelliJ plugin. Task 12 ran headless in the Junie CLI. From Task 13 Junie ran in JetBrains Air next to PyCharm, in two sessions side by side: the engine and board in one, the plugin in the other. The Air sessions used Claude Opus 5.5 and GPT-6 Luna; each log is the session transcript and lists its model usage.</p>
+
+      <ol class="runs" start="12">
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 12</span>
+            <h2 class="run-title">Series Forecast, the experiment</h2>
+          </header>
+          <p class="run-brief">Before game 1 of a Fearless series, play the rest of the series many times with the model drafting for both teams, then measure the per-game prep lists on 2026 series it never saw. Headless Junie CLI.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>I built the series forecast experiment and ran it once on the 2026 test window.</li>
+            <li>At K=15 for games 3+ it ties the best baseline, simple_sim: 25.6% against 26.2%, n=216 team-games in 83 series.</li>
+            <li>It wins on game 1, game 2 and all games together.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">141</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-12.md" rel="noopener">task-12.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 13</span>
+            <h2 class="run-title">The Series screen</h2>
+          </header>
+          <p class="run-brief">A Series screen with each game's likely picks and burns from the simulator, a Proof section for the prep lists, and Replay's "Open in Plan" carrying the real players. First task in JetBrains Air.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Task 13 is in the working tree: the new Series screen, the Proof section, the Replay-to-Plan carry-over and the footer.</li>
+            <li>Replay's "Open in Plan" link carries the real player for each pick (<code>who=</code>), so Plan's top 5 matches Replay's.</li>
+            <li>Headless Chromium through drun at 390 and 1440 px (Series, Replay, Plan, Proof): Plan matched Replay at all 20 steps of LYON game 3.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">160</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-13.md" rel="noopener">task-13.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 14</span>
+            <h2 class="run-title">Draft Linter, part A: engine, data, server, board</h2>
+          </header>
+          <p class="run-brief">The coach's Bo5 plan checked like code: Fearless conflicts and the opponent's repeat bans, one engine for the web board and an API, and a measured warning rate.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Draft Linter part A is built and nothing is committed.</li>
+            <li><code>web/js/lint.js</code> is one module for browser and Node. It has the FEARLESS, REPEAT_BAN and META_BAN checks and one-click swaps.</li>
+            <li><code>deploy/server.mjs</code> replaces nginx with the same caching and 404 behaviour, plus <code>POST /api/lint</code> and <code>GET /api/series/&lt;id&gt;</code>.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">168</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-14.md" rel="noopener">task-14.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 15</span>
+            <h2 class="run-title">Draft Linter, part B: the IntelliJ Platform plugin</h2>
+          </header>
+          <p class="run-brief">A Kotlin plugin for .draft files: lexer and PSI, highlighting, completion, structure view, an inspection over POST /api/lint with quick fixes, gutter icons, platform tests.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>In the final drun the 14 platform tests pass, <code>buildPlugin</code> succeeds, and <code>verifyPlugin</code> reports it Compatible with IntelliJ IDEA build <code>IU-253.30387.90</code>.</li>
+            <li>Hand-written lexer and parser with syntax highlighting, a colour settings page, champion completion and a structure view (file → games → picks).</li>
+            <li>The screenshots were not made: the sandbox IDE stops at the JetBrains User Agreement, and accepting it is your call, not mine.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">14</span><span class="run-unit">platform tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-15.md" rel="noopener">task-15.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 16</span>
+            <h2 class="run-title">Board polish for the first ten seconds</h2>
+          </header>
+          <p class="run-brief">A hero strip that tells a fresh viewer the point in ten seconds, status colours, fewer meta-ban notes, the fix animation, the pools panel.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Added a first-glance hero with status tones, target-game explanations, and up to two quick fixes</li>
+            <li>Updated <code>web/js/lint.js</code> to suppress redundant <code>META_BAN</code> notes and provide ordered player pools with the top three open champions</li>
+            <li>…no horizontal overflow at 390px, and hero visibility at 1440×900 and 1920×1080</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">167</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-16.md" rel="noopener">task-16.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 17</span>
+            <h2 class="run-title">Fixes from a fresh tester on the preview</h2>
+          </header>
+          <p class="run-brief">Ten issues a fresh tester found on the preview board, each fixed with a test.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>I fixed all ten tester issues from Task 17, each with a test</li>
+            <li>Champion names match regardless of case, spaces and punctuation (<code>ksante</code> is K'Sante).</li>
+            <li>Lines for games already played are no longer checked; the linter uses the real draft for them.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">169</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-17.md" rel="noopener">task-17.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 18</span>
+            <h2 class="run-title">Plugin fixes found while filming</h2>
+          </header>
+          <p class="run-brief">The plugin called the network inside a read action, and its quick fixes came in alphabetical order.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>lint HTTP work now runs on a dedicated service-owned executor outside IDE read actions, and quick fixes retain engine ordering.</li>
+            <li>Updated the plugin to 1.0.1 and refreshed its downloadable archive.</li>
+            <li>Plugin Verifier reports compatible with IU-253.30387.90</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">16</span><span class="run-unit">platform tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-18.md" rel="noopener">task-18.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 19</span>
+            <h2 class="run-title">Diagnostics panel cuts off errors</h2>
+          </header>
+          <p class="run-brief">At 1477×830 the Fearless error sat below the fold of the diagnostics column.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>FEARLESS errors now appear before warnings, the error is visible at 1477×830, and board badges navigate to and flash their matching diagnostic.</li>
+            <li>Sorted diagnostics by severity first (<code>error</code>, <code>warning</code>, <code>info</code>), then by source line and column</li>
+            <li>constrained the desktop diagnostics column and shortened the editor for short viewports.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">171</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-19.md" rel="noopener">task-19.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 20</span>
+            <h2 class="run-title">Break-test round 2 fixes</h2>
+          </header>
+          <p class="run-brief">Twelve fixes from a second fresh tester. Both turns were cut off before a final report (an IDE restart, then the end of the credits); the Task 22 report says Task 20 was done.</p>
+          <ul class="run-said" aria-label="From Junie's session output">
+            <li>I confirmed that my Task 20 edits survived the restart and the engine, server, and export tests pass after fixing one message check.</li>
+            <li>I reloaded the page and confirmed the hash lands on game 5 with its plan intact</li>
+            <li>Task 20’s fixes verify green and the real lint data is regenerating remotely, so I’m moving on to Task 22.</li>
+          </ul>
+          <p class="run-tests"><span class="run-unit">no final report</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-20.md" rel="noopener">task-20.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 21</span>
+            <h2 class="run-title">Plugin problem counter lags one step (reverted)</h2>
+          </header>
+          <p class="run-brief">Refresh the editor's problem counter when a fresh lint result lands. Reverted, not in the product: the credits ran out before Junie reported, the patch was not committed, and the plugin stays at 1.0.1.</p>
+          <ul class="run-said" aria-label="From Junie's session output">
+            <li>tests="17" skipped="0" failures="0" errors="0"</li>
+            <li>Plugin gg.fearlessforecast.draftlint:1.0.2 against IU-253.30387.90: Compatible</li>
+          </ul>
+          <p class="run-tests"><span class="run-unit">reverted</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-21.md" rel="noopener">task-21.md</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 22</span>
+            <h2 class="run-title">One product, and checks a coach cannot do by eye</h2>
+          </header>
+          <p class="run-brief">POOL_RUNWAY (champions each player has left after Fearless burns and repeat bans), the forecast's likely bans inside the linter, and one product shell.</p>
+          <ul class="run-said" aria-label="From Junie's result">
+            <li>Task 22 is finished: the linter now has the runway and forecast checks, and the app presents as one product.</li>
+            <li>POOL_RUNWAY warning: for each Cloud9 Kia player and each game still to play, it counts the champions left: pool champions with 2+ games, minus Fearless burns from real games and the plan, minus LYON's repeat bans.</li>
+            <li>FORECAST_BAN (info) reads the 57.7% from <code>test.bans</code> in <code>numbers.json</code>.</li>
+          </ul>
+          <p class="run-tests"><span class="run-n">175</span><span class="run-unit">tests</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-logs/task-22.md" rel="noopener">task-22.md</a></p>
+        </li>
+      </ol>
+
+      <p class="built-intro">Tasks 23-25 were done by Claude Code after the Junie credits ran out. Junie began reading for Task 23 but made no edits before the credits ended, so there is no Junie log for these.</p>
+
+      <ol class="runs" start="23">
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 23</span>
+            <h2 class="run-title">Pools a coach believes, evidence that fits the warning</h2>
+          </header>
+          <p class="run-brief">Pools from every pro game in the data plus <code>pool</code> lines for scrim champions, each repeat-ban warning quoting its own measured rate, Linter and Proof as the only menu.</p>
+          <p class="run-tests"><span class="run-unit">done by Claude Code</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 24</span>
+            <h2 class="run-title">A measured pool runway and role-correct swaps</h2>
+          </header>
+          <p class="run-brief">A pre-registered backtest of POOL_RUNWAY against two same-size lists, and swaps from the player's pool in that role.</p>
+          <p class="run-tests"><span class="run-unit">done by Claude Code</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 25</span>
+            <h2 class="run-title">Bans in plans, next-series mode, pressure bans</h2>
+          </header>
+          <p class="run-brief">A bans: line per game with WASTED_BAN, a "series next vs &lt;team&gt;" plan for a series that has not started, PRESSURE_BAN on an opponent player down to their last pool champion, REPEAT_BAN measured against lists built from the series itself, and plugin 1.0.2 for the new lines.</p>
+          <p class="run-tests"><span class="run-unit">done by Claude Code</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
+        </li>
+      </ol>
+
+      <p class="built-intro">Junie read the spec and design notes, wrote the code, ran the tests (on a clean remote machine for the full suite) and reported back; every result was reviewed before it was committed, and Claude Code deployed the app. Read
+        <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">the briefs</a>,
         <a href="https://github.com/ToukoUrsin/fearless-forecast/tree/main/docs/junie-logs" rel="noopener">Junie's session logs</a> and
         <a href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/AI_SHOWCASE.md" rel="noopener">AI_SHOWCASE.md</a> on GitHub.</p>
     </section>

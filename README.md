@@ -93,11 +93,11 @@ To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hack
 
 ## JetBrains tools
 
-- **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
-  - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from twenty-five task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+- **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`), the browser model, and the first versions of the Draft Linter engine, board and IntelliJ plugin.
+  - Tasks 1-12 ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
+  - The project was built from twenty-five task briefs in [docs/junie-tasks.md](docs/junie-tasks.md): Junie did Tasks 1-22 (its Task 21 plugin patch was reverted), and Claude Code did Tasks 23-25 after the Junie credits ran out. Junie's project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the logs of Tasks 1-22 are in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
-- **JetBrains Air**: from the Series screen (Task 13) on, Junie ran in JetBrains Air next to PyCharm.
+- **JetBrains Air**: from the Series screen (Task 13) to Task 22, Junie ran in JetBrains Air next to PyCharm; those sessions used Claude Opus 5.5 and GPT-6 Luna, and each log lists its model usage.
 - **IntelliJ Platform plugin**: `plugin/` (Kotlin, IntelliJ Platform Gradle Plugin 2.x) brings the same checks into IntelliJ IDEA and PyCharm 2025.3+ through `POST /api/lint`, with quick fixes and a gutter popup per game ([docs/plugin.md](docs/plugin.md)).
 - **Qodana (JetBrains' code quality platform)** checked the Python code: 11 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
