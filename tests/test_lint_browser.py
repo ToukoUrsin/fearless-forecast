@@ -40,7 +40,19 @@ def tiny_forecast(champions):
     return model, teams
 
 
-def make_handler(real_numbers=False, bo3=False):
+def next_doc(facts):
+    """next.json for the board: Cloud9 Kia and LYON, whose mid has one pool champion (Orianna, 5 games) and who banned
+    Vi in game 1 of both earlier series."""
+    own = deepcopy(next(team for team in facts["teams"] if team["name"] == "Cloud9 Kia"))
+    lyon = {"id": "lyon", "name": "LYON", "league": "LCS", "series": 2, "players": [
+        {"id": "l-mid", "name": "Saint", "role": "mid", "pool": [{"champion": "Orianna", "games": 5}, {"champion": "Ahri", "games": 1}]},
+        {"id": "l-top", "name": "Dhokla", "role": "top", "pool": [{"champion": "Jax", "games": 6}, {"champion": "Garen", "games": 4}]}],
+        "habit": {"series": 2, "by_game": [{"game": 1, "games": 2, "bans": [{"champion": "Vi", "count": 2}]}]}}
+    return {"id": "next", "date": "2026-10-13", "league": "LCS", "cloud9": own["id"], "champions": facts["champions"],
+            "fearless": "both", "meta_bans": [], "teams": [own, lyon]}
+
+
+def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True):
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -78,6 +90,11 @@ def make_handler(real_numbers=False, bo3=False):
     if bo3:
         index["series"].append({"id": "3000300", "date": "2026-09-20", "league": "LCS", "event": "LCS 2026 Split 3",
                                 "teams": ["LYON", "Cloud9 Kia"], "games": 2, "best_of": 3})
+    if habit:
+        second_facts["opponent_habit"] = {"series": 3, "by_game": [{"game": g, "games": 3, "bans": [{"champion": "Karma", "count": 3}, {"champion": "Vi", "count": 2}]} for g in range(1, 6)]}
+    upcoming_doc = next_doc(facts)
+    if upcoming:
+        index["next"] = [{"id": "lyon", "name": "LYON", "league": "LCS", "series": 2}]
     model, teams = tiny_forecast(facts["champions"])
 
     def handle(route):
@@ -91,6 +108,10 @@ def make_handler(real_numbers=False, bo3=False):
             return route.fulfill(content_type="application/json", body=json.dumps(facts))
         if path == "/data/lint/3000300.json" and bo3:
             return route.fulfill(content_type="application/json", body=json.dumps(third_facts))
+        if path == "/data/lint/next.json" and upcoming:
+            return route.fulfill(content_type="application/json", body=json.dumps(upcoming_doc))
+        if path == "/data/model.json" and not forecast:
+            return route.fulfill(status=404, body="not found")
         if path == "/data/lint/3000499.json":
             return route.fulfill(content_type="application/json", body=json.dumps(second_facts))
         if path == "/data/forecast_index.json":
@@ -355,7 +376,10 @@ def test_linter_runway_forecast_history_and_one_product():
         assert page.locator(".nav a").all_text_contents() == ["Linter", "Proof"]
 
         forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
-        forecast.get_by_role("heading", name="LYON's likely bans next game").wait_for()
+        forecast.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
+        for game in (4, 5):
+            page.locator(f'.lint-game[data-game="{game}"] .lint-forecast h5').get_by_text(
+                f"LYON's likely first bans, game {game}", exact=True).wait_for()
         assert forecast.locator("li").count() == 5
         assert forecast.locator("li").first.inner_text().startswith("Vi")
         page.locator(".lint-notes summary").click()
@@ -404,8 +428,10 @@ def test_linter_runway_forecast_history_and_one_product():
         page.screenshot(path=str(shots / "lint-runway-390.png"), full_page=True)
 
         type_plan(page, "")
-        page.get_by_text("The plan is empty. Add a game line, or press Reset to the real series.", exact=True).first.wait_for()
-        assert page.locator(".lint-status").inner_text() == "The plan is empty. Add a game line, or press Reset to the real series."
+        page.locator(".lint-hero").get_by_text("The plan is empty. Add a game line, or press Reset to the real series.", exact=True).wait_for()
+        status = page.locator(".lint-status").inner_text()
+        assert re.fullmatch(r"Plan (builds:|has) \d+ errors?, \d+ warnings?\. The plan is empty\. Add a game line, or press Reset to the real series\.", status), status
+        assert page.locator(".lint-status").is_visible()
         page.get_by_role("button", name="Reset to the real series").click()
         assert page.locator(".lint-text").input_value().startswith("series 3000378 # played through 2")
         browser.close()
@@ -471,6 +497,123 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
         page.wait_for_function("document.querySelector('.strap-long').textContent.includes('best-of-three')")
         assert "best-of-three" in page.locator(".strap-long").inner_text()
         assert "best-of-three" in page.locator(".strap-short").inner_text()
+        browser.close()
+
+
+def test_task25_board_markers_role_order_replan_defaults_and_bans():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler())
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert "game 3\njungle: Vi\nmid: Azir" in page.locator(".lint-text").input_value()
+
+        # Picking on the board keeps role order: top goes above jungle.
+        page.locator('.lint-game[data-game="3"] .lint-role[data-role="top"] .lint-role-pick').click()
+        search = page.locator('.lint-game[data-game="3"] .lint-pool-search')
+        search.fill("Renekton")
+        search.press("Enter")
+        page.wait_for_function("document.querySelector('.lint-text').value.includes('game 3\\ntop: Renekton\\njungle: Vi\\nmid: Azir')")
+
+        # A ban on a champion Fearless already burned is a warning with better targets.
+        text = page.locator(".lint-text").input_value()
+        type_plan(page, text.replace("game 3\n", "game 3\nbans: Gnar\n", 1))
+        wasted = page.locator('.lint-diagnostic[data-code="WASTED_BAN"]')
+        wasted.get_by_text("Gnar is already out of this series for LYON", exact=False).wait_for()
+        page.locator('.lint-game[data-game="3"] .lint-bans-row').get_by_text("Gnar", exact=True).wait_for()
+        type_plan(page, text)
+
+        # Played through more games than the series has is an error with a one-click fix.
+        type_plan(page, text.replace("# played through 2", "# played through 5", 1))
+        played = page.locator('.lint-diagnostic[data-code="PLAYED_THROUGH"]')
+        played.get_by_text("Played through 5, but this series has 4 real games in the data", exact=False).wait_for()
+        played.get_by_role("button", name="Use played through 4").click()
+        page.wait_for_function("document.querySelector('.lint-text').value.startsWith('series 3000378 # played through 4')")
+        type_plan(page, text)
+
+        # Play the next real game twice: every played header carries the real-draft marker.
+        page.get_by_role("button", name="Play the next real game").click()
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        page.get_by_role("button", name="Play the next real game").click()
+        page.get_by_role("heading", name="No more real games: Cloud9 Kia 1–1 LYON").wait_for()
+        played_text = page.locator(".lint-text").input_value()
+        for game in (1, 2, 3, 4):
+            assert f"game {game} # played · real draft" in played_text, played_text
+
+        # "Plan game" = Game 1 restarts the plan from game 1 with default picks and nothing played.
+        page.reload(wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 5").wait_for()
+        page.locator("#lint-game").select_option("1")
+        page.get_by_role("heading", name="Plan for game 1").wait_for()
+        restarted = page.locator(".lint-text").input_value()
+        assert restarted.startswith("series 3000378 # played through 0"), restarted
+        assert "# played · real draft" not in restarted
+        assert "game 1\ntop: Gnar\njungle: Vi\nmid: Yone\nbot: Jinx\nsupport: Lulu" in restarted, restarted
+
+        # Any other series opens with each Cloud9 Kia player's most-played champion still open.
+        page.locator("#lint-series").select_option("3000499")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        default = page.locator(".lint-text").input_value()
+        assert "game 3\ntop: Renekton\njungle: Viego\nmid: Yone\nbot: Kai'Sa\nsupport: Lulu" in default, default
+        browser.close()
+
+
+def test_task25_ban_habit_stands_in_without_the_forecast_model():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler(habit=True, forecast=False))
+        page.goto("http://fearless.test/#lint?series=3000499", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        for game in (3, 4, 5):
+            panel = page.locator(f'.lint-game[data-game="{game}"] .lint-habit')
+            panel.get_by_role("heading", name=f"LYON's first bans in game {game} of their earlier 2026 series").wait_for()
+            assert panel.locator("li").first.inner_text().startswith("Karma")
+            assert "3 of 3" in panel.locator("li").first.inner_text()
+        browser.close()
+
+
+def test_task25_next_series_mode_with_pressure_bans():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    shots = Path(os.environ.get("LINT_SCREENSHOTS_DIR", ROOT / "build")) / "t25"
+    shots.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler(upcoming=True))
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator("label[for=lint-next]").text_content().strip() == "Next series vs"
+        page.locator("#lint-next").select_option("lyon")
+        page.get_by_role("heading", name="Plan for game 1").wait_for()
+        text = page.locator(".lint-text").input_value()
+        assert text.startswith("series next vs LYON\n"), text
+        assert "upcoming series" in page.locator("[data-screen=lint] .screen-meta").inner_text()
+        play = page.get_by_role("button", name="Upcoming: no real games yet")
+        assert play.is_disabled()
+        assert "series=next-lyon" in page.url
+
+        row = page.locator('.lint-game[data-game="1"] .lint-pressure')
+        row.get_by_text("mid Saint: 1 pool champion left", exact=False).wait_for()
+        assert "Ban Orianna in game 1" in page.locator('.lint-diagnostic[data-code="PRESSURE_BAN"]').first.inner_text()
+        page.screenshot(path=str(shots / "lint-next-1440.png"), full_page=True)
+        row.get_by_role("button", name="Add Orianna to game 1 bans").click()
+        page.wait_for_function("document.querySelector('.lint-text').value.includes('game 1\\nbans: Orianna')")
+        assert page.locator('.lint-game[data-game="1"] .lint-pressure').count() == 0
+        page.locator('.lint-game[data-game="1"] .lint-bans-row').get_by_text("Orianna", exact=True).wait_for()
+
+        type_plan(page, page.locator(".lint-text").input_value().replace("series next vs LYON", "series next vs LYNO", 1))
+        typo = page.locator('.lint-diagnostic[data-code="PLAN_SERIES"]')
+        typo.get_by_text("No 2026 team called LYNO; did you mean LYON?", exact=True).wait_for()
+        typo.get_by_role("button", name="Use LYON").click()
+        page.wait_for_function("document.querySelector('.lint-text').value.startsWith('series next vs LYON')")
+
+        page.locator("#lint-series").select_option("3000378")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator("#lint-next").input_value() == ""
         browser.close()
 
 

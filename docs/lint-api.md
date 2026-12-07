@@ -4,7 +4,7 @@ The web board and the JetBrains IDE plugin use the same pure engine in `web/js/l
 
 ## `GET /api/series/{id}`
 
-Returns the exported facts document for one 2026 series. Unknown ids return `404`.
+Returns the exported facts document for one 2026 series. Unknown ids return `404`. `GET /api/series/next` returns the upcoming-series document (`next.json`: every LCS and LEC team with 2026 data, its latest lineup, pools and phase-1 ban habit by game number).
 
 ## `POST /api/lint`
 
@@ -21,6 +21,12 @@ Request (`series` accepts a string or integer id):
 ```
 
 The header can be written `series 3000378 # played through 2` or `series 3000378 played through 2`.
+
+Upcoming series: send `"series": "next"` (or `"next-<team id>"`, the board's id) with a plan whose header is `series next vs <team>` ([draft-format.md](draft-format.md#upcoming-series)). The server pairs Cloud9 Kia with that team from `next.json` and runs the same checks; an unknown team is one `PLAN_SERIES` error with a did-you-mean fix.
+
+```json
+{"series":"next","plan":"series next vs LYON\ngame 1\nbans: Vi\nmid: Azir"}
+```
 
 Response:
 
@@ -89,7 +95,7 @@ Malformed JSON and missing request fields return `400`; oversized request bodies
 
 Diagnostics are ordered by severity (`error`, `warning`, then `info`), then by source line and column. The API and board use the same order.
 
-Codes: `PLAN_SYNTAX` (at most one per line: "hello world" gives one error, not two), `PLAN_SIZE`, `PLAN_SERIES` (the header names another series), `NO_SERIES_STATE` (warning on line 1 when there is no played-through header and no `playedThrough` field and the plan has at least one game block: "No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series <id> played through N'."), `PLAYED_EDIT` (info when a played block differs from the real draft), `GAME_RANGE` (outside the series' best-of; picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line; also a champion repeated across planned games, "Azir is also in your game 3 plan"), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS` (only for champions picked in played games), `REPEAT_BAN`, `POOL_RUNWAY`, `FORECAST_BAN` (info), `META_BAN` (info) and `OFF_ROLE` (info). Champion names match regardless of case, spaces and punctuation.
+Codes: `PLAN_SYNTAX` (at most one per line: "hello world" gives one error, not two), `PLAN_SIZE`, `PLAN_SERIES` (the header names another series), `NO_SERIES_STATE` (warning on line 1 when there is no played-through header and no `playedThrough` field and the plan has at least one game block: "No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series <id> played through N'."), `PLAYED_EDIT` (info when a played block differs from the real draft), `GAME_RANGE` (outside the series' best-of; picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line; also a champion repeated across planned games, "Azir is also in your game 3 plan"), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS` (only for champions picked in played games), `REPEAT_BAN`, `POOL_RUNWAY`, `FORECAST_BAN` (info), `META_BAN` (info), `OFF_ROLE` (info), and from Task 25 `PLAYED_THROUGH` (error: a played-through header larger than the series' real games; the fix writes the real count, and the plan is read as played through the real games), `WASTED_BAN` (warning), `DUPLICATE_BAN`, `TOO_MANY_BANS` and `BAN_PICK` (errors), `UNKNOWN_CHAMPION` on a bans line, and `PRESSURE_BAN` (info). The bans checks are described in [draft-format.md](draft-format.md#bans-lines). Champion names match regardless of case, spaces and punctuation.
 
 Swap fixes never silently reuse a champion from another planned game: such a swap is labelled "also in your game N plan" and ranked last.
 
@@ -98,6 +104,8 @@ Swap fixes never silently reuse a champion from another planned game: such a swa
 Pools are every stage game in the data before the series (the years are `pool_years` in the facts document; 2025-2026 today). A `pool <player>: Champion, Champion` line anywhere in the plan adds champions to that player's pool for `POOL_RUNWAY` and for swap fixes, for example `pool Tactical: Jinx, Xayah, Kai'Sa` for scrim champions. An unknown player or champion on a pool line is a `PLAN_SYNTAX` error with a did-you-mean fix ("Unknown champion Xaya in a pool line; did you mean Xayah?").
 
 Swap fixes are role-correct. First the player's pool in that role (2+ stage games or listed on a pool line), by games: "Swap to Kai'Sa (Cloud9's bot, 7 games)". Then champions with 3+ stage games in that role league-wide in the series' year (the facts document's `role_meta`, `{"year": 2026, "counts": {"Ezreal": {"bot": 41}}}`, counted before the series), by those games: "Swap to Ezreal (0 games for Tactical; 41 bot games in 2026)". A champion with fewer than 3 role games league-wide is never offered unless it is in the player's pool, so a champion the player has played once appears only through the league-wide list. Burned and repeat-banned champions are never offered, and at most 5 swaps are listed.
+
+`PRESSURE_BAN` (info): the runway logic applied to the opponent. For each planned game still to play, each opponent player's pool (2+ stage games before the series) minus Fearless burns (both teams' real picks and the plan's earlier picks) minus Cloud9 Kia's repeat bans. With exactly 1 left, and that champion not already in the game's bans or picks: "Ban <champion> in game N: <team>'s <role> <player> has 1 pool champion left for game N, <champion> (K games)." plus which pool champions are used or banned. The fix appends it to the game's `bans:` line, or replaces the game header with the header and a new `bans:` line. With 0 left the note has no fix. The message ends with the POOL_RUNWAY rate sentence (above) and, once `numbers.json` `lint.pressure.one_left.picked_it_when_open.n` reaches `lint.pressure.min_claim` (30): "With one pool champion left and it open, players picked it N% of the time, n=M." In the engine each diagnostic also carries `game`, `champion`, `player` and `role` for the board; `/api/lint` returns only the schema fields.
 
 `OFF_ROLE` (info): a planned champion with 2+ stage games in the data but fewer than 2 in the planned role for any player, from the facts document's `champion_roles`: "Kalista has 0 support games in the data."
 

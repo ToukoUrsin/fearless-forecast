@@ -104,7 +104,9 @@ export function lintFromHash(raw) {
   const candidate = decode(raw.plan || "");
   const plan = new TextEncoder().encode(candidate).length <= 4096 ? candidate : "";
   const planSeries = plan.match(/^\s*series\s+([^\s#]+)/im)?.[1] || "";
-  return { series, game: count(raw.game, 1, GAMES), plan: planSeries === series ? plan : "" };
+  // An upcoming series ("next-<team id>") carries a "series next vs <team>" plan.
+  const matches = planSeries === series || (series.startsWith("next-") && planSeries.toLowerCase() === "next");
+  return { series, game: count(raw.game, 1, GAMES), plan: matches ? plan : "" };
 }
 
 export function lintHash({ series, game, plan = "" }) {

@@ -3,7 +3,7 @@ import { createServer as httpServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { lint, parsePlan, sortDiagnostics, summary } from "../web/js/lint.js";
+import { lint, lintNext, nextSeriesFacts, parsePlan, sortDiagnostics, summary } from "../web/js/lint.js";
 import { forecastForm, forecastRate, planForecasts } from "../web/js/lint-forecast.js";
 import { prepare } from "../web/js/model.js";
 
@@ -53,6 +53,14 @@ async function readJson(req) {
   }
 }
 
+// The API returns the fields of the documented schema (docs/lint-api.md); the engine's extra board fields
+// (PRESSURE_BAN's game, champion, player, role) stay in the page.
+const FIELDS = ["line", "col", "len", "severity", "code", "message", "source", "fixes", "evidence"];
+
+function contract(diagnostics) {
+  return diagnostics.map((item) => Object.fromEntries(FIELDS.filter((key) => item[key] !== undefined).map((key) => [key, item[key]])));
+}
+
 async function api(req, res, url, lintDir, assets) {
   if (url.pathname === "/api/lint" && req.method === "POST") {
     try {
@@ -62,17 +70,28 @@ async function api(req, res, url, lintDir, assets) {
       if (!body || !series || typeof body.plan !== "string" || !safeId(series)) {
         return sendJson(res, 400, { error: "Expected a series id and plan text." });
       }
-      const facts = JSON.parse(await readFile(resolve(lintDir, `${series}.json`), "utf8"));
+      // An upcoming series: "next" (the team from the plan's "series next vs <team>" header) or "next-<team id>".
+      const upcoming = series === "next" || series.startsWith("next-");
+      const facts = JSON.parse(await readFile(resolve(lintDir, upcoming ? "next.json" : `${series}.json`), "utf8"));
       const through = body.playedThrough;
       if (through !== undefined && through !== null && !(Number.isInteger(through) && through >= 0 && through <= 5)) {
         return sendJson(res, 400, { error: "playedThrough must be an integer from 0 to 5." });
       }
       // A 'played through' header in the plan wins; the JSON field only stands in when the header has none.
       const plan = parsePlan(body.plan, { playedThrough: through ?? null });
-      const diagnostics = lint(plan, facts, { rates: await assets.lintRates() });
+      const rates = await assets.lintRates();
+      if (upcoming) {
+        const team = series.slice("next-".length);
+        const diagnostics = lintNext(plan, facts, { rates, team });
+        const resolved = nextSeriesFacts(facts, plan.next?.team || team, plan.next?.bestOf);
+        if (resolved.facts) diagnostics.push(...await forecastNotes(plan, resolved.facts, series, assets));
+        sortDiagnostics(diagnostics);
+        return sendJson(res, 200, { series, diagnostics: contract(diagnostics), summary: summary(diagnostics) });
+      }
+      const diagnostics = lint(plan, facts, { rates });
       diagnostics.push(...await forecastNotes(plan, facts, series, assets));
       sortDiagnostics(diagnostics);
-      return sendJson(res, 200, { series, diagnostics, summary: summary(diagnostics) });
+      return sendJson(res, 200, { series, diagnostics: contract(diagnostics), summary: summary(diagnostics) });
     } catch (error) {
       if (error.code === "ENOENT") return sendJson(res, 404, { error: "Series not found." });
       return sendJson(res, error.status || 500, { error: error.status ? error.message : "Could not lint this plan." });

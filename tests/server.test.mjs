@@ -128,3 +128,17 @@ test("POST /api/lint adds FORECAST_BAN from the same forecast model as the board
     await new Promise((resolveClose) => forecastServer.close(resolveClose));
   }
 });
+
+test("POST /api/lint lints an upcoming series from next.json", async () => {
+  const lyon = JSON.parse(await readFile(join(root, "tests/fixtures/lint_lyon.json"), "utf8"));
+  const own = lyon.teams.find((team) => team.name === "Cloud9 Kia");
+  await writeFile(join(dataDir, "next.json"), JSON.stringify({ id: "next", date: "2026-10-13", cloud9: own.id, champions: lyon.champions,
+    fearless: "both", meta_bans: [], teams: [own, { id: "lyon", name: "LYON", players: [] }] }));
+  const post = (series, plan) => fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series, plan }) }).then((response) => response.json());
+  const body = await post("next", "series next vs LYON\ngame 1\nmid: Azir\ngame 2\nmid: Azir");
+  assert.deepEqual(body.diagnostics.map((item) => item.code), ["DUPLICATE_PICK"]);
+  const typo = await post("next-lyon", "series next vs LYNO\ngame 1");
+  assert.equal(typo.diagnostics[0].code, "PLAN_SERIES");
+  assert.match(typo.diagnostics[0].message, /did you mean LYON\?/);
+});

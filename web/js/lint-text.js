@@ -85,6 +85,35 @@ export function setPickText(text, game, role, champion) {
     lines[index] = lines[index].replace(pickLine, (_line, prefix, _champion, comment = "") => `${prefix}${champion}${comment}`);
     return lines.join("\n");
   }
-  lines.splice(start + 1, 0, `${role}: ${champion}`);
+  // A new pick line keeps role order (top, jungle, mid, bot, support): after the last pick of an earlier role, else
+  // before the first pick of a later role, else after the block's last non-blank line.
+  const rank = ROLES.indexOf(role);
+  let at = -1;
+  for (let index = start + 1; index < end; index += 1) {
+    const other = lines[index].match(PICK_LINE);
+    if (other && ROLES.indexOf(other[1].toLowerCase()) < rank) at = index + 1;
+  }
+  if (at < 0) {
+    const later = lines.slice(start + 1, end).findIndex((line) => {
+      const other = line.match(PICK_LINE);
+      return other && ROLES.indexOf(other[1].toLowerCase()) > rank;
+    });
+    if (later >= 0) at = start + 1 + later;
+  }
+  if (at < 0) {
+    at = start + 1;
+    for (let index = start + 1; index < end; index += 1) if (lines[index].trim()) at = index + 1;
+  }
+  lines.splice(at, 0, `${role}: ${champion}`);
   return lines.join("\n");
+}
+
+// The board's own marker on played game headers ("game 3 # played · real draft"), written when the board plays a real
+// game or resets; never on typing.
+export function markPlayed(text, through) {
+  return String(text).split(/\r?\n/).map((line) => {
+    const number = gameNumber(line);
+    if (number === null || number < 1 || number > through || line.includes("#")) return line;
+    return `${line.replace(/\s+$/, "")} # played · real draft`;
+  }).join("\n");
 }

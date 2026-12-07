@@ -1,5 +1,6 @@
 package gg.fearlessforecast.draftlint
 
+import com.intellij.extapi.psi.ASTWrapperPsiElement
 import com.intellij.lang.ASTNode
 import com.intellij.lang.ParserDefinition
 import com.intellij.lang.PsiParser
@@ -20,6 +21,7 @@ class DraftParserDefinition : ParserDefinition {
         DraftElementTypes.HEADER -> DraftHeader(node)
         DraftElementTypes.GAME_BLOCK -> DraftGame(node)
         DraftElementTypes.PICK -> DraftPick(node)
+        DraftElementTypes.BANS_LINE, DraftElementTypes.POOL_LINE -> ASTWrapperPsiElement(node)
         else -> throw IllegalArgumentException("Unknown Draft element ${node.elementType}")
     }
     override fun createFile(viewProvider: FileViewProvider): PsiFile = DraftFile(viewProvider)

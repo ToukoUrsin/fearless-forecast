@@ -106,3 +106,19 @@ def test_role_meta_counts_only_the_series_year(tmp_path):
     assert all(n <= roles[champ][role] for champ, by_role in meta.items() for role, n in by_role.items())
     total = lambda counts: sum(n for by_role in counts.values() for n in by_role.values())
     assert 0 < total(meta) < total(roles)
+
+
+def test_export_writes_next_series_facts_and_the_opponent_ban_habit(tmp_path):
+    games = sample_games()
+    index = export_lint(games, champion_list(games), tmp_path)
+    assert index["next"] == [{"id": "lyon", "name": "LYON", "league": "LCS", "series": 2}]
+    upcoming = json.loads((tmp_path / "next.json").read_text())
+    assert upcoming["id"] == "next" and upcoming["cloud9"] == "c9"
+    assert {team["name"] for team in upcoming["teams"]} == {"Cloud9 Kia", "LYON"}
+    lyon = next(team for team in upcoming["teams"] if team["name"] == "LYON")
+    assert [player["pool"] for player in lyon["players"]][1] == [{"champion": "Ahri", "games": 1}, {"champion": "Orianna", "games": 1}, {"champion": "Syndra", "games": 1}]
+    assert lyon["habit"]["series"] == 2
+    assert lyon["habit"]["by_game"][0]["bans"][0] == {"champion": "Vi", "count": 2}
+    doc = json.loads((tmp_path / "3000378.json").read_text())
+    assert doc["opponent_habit"] == {"series": 1, "by_game": [{"game": 1, "games": 1, "bans": [
+        {"champion": "Sylas", "count": 1}, {"champion": "Syndra", "count": 1}, {"champion": "Vi", "count": 1}]}]}

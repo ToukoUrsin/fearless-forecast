@@ -122,6 +122,73 @@ def fearless_counts(games, by_series):
             "rules": rules}
 
 
+HABIT_TOP = 5
+
+
+def phase1_team_bans(game, team_id):
+    """team_id's bans among the first six bans of the game (phase 1)."""
+    out, seen = [], 0
+    for action in game.actions:
+        if action["type"] != BAN:
+            continue
+        seen += 1
+        if seen <= 6 and action["team"] == team_id and action.get("champ"):
+            out.append(action["champ"])
+    return out
+
+
+def ban_habit(by_series, team_id, before, year):
+    """The team's phase-1 bans by game number in its series of `year` played before `before` (never the series itself):
+    {series, by_game: [{game, games, bans: [{champion, count}]}]}, the most frequent first."""
+    counts = collections.defaultdict(collections.Counter)
+    played = collections.Counter()
+    seen = set()
+    for series_id, rows in by_series.items():
+        for game in rows:
+            if game.t >= before or year_of(game.t) != year or team_id not in game.teams():
+                continue
+            seen.add(series_id)
+            played[game.number] += 1
+            counts[game.number].update(set(phase1_team_bans(game, team_id)))
+    return {"series": len(seen), "by_game": [
+        {"game": number, "games": played[number],
+         "bans": [{"champion": champ, "count": n} for champ, n in
+                  sorted(counts[number].items(), key=lambda item: (-item[1], item[0]))[:HABIT_TOP]]}
+        for number in sorted(played)]}
+
+
+def next_doc(games, champs, rules, by_series):
+    """Facts for an upcoming series: every team with 2026 games, its latest lineup, pools from every stage game in the
+    data, and its phase-1 ban habit by game number in its 2026 series. The board and /api/lint pair Cloud9 Kia with one
+    of them (lint.js nextSeriesFacts)."""
+    end = max(game.t for game in games) + 1e-6
+    player_roles, _ = history_roles(games, champs, end)
+    pools = pool_counts(games, end)
+    latest = {}
+    series_of = collections.defaultdict(set)
+    for game in games:
+        if year_of(game.t) != 2026:
+            continue
+        for team_id in game.teams():
+            name = game.team_name(team_id)
+            latest[name] = (game, team_id)
+            series_of[name].add(game.series_id)
+    teams = []
+    for name, (game, team_id) in sorted(latest.items(), key=lambda item: (league_of(item[1][0].event), item[0].lower())):
+        roster = [row for row in game.roster if row["team_id"] == team_id]
+        teams.append({"id": team_id, "name": name, "league": league_of(game.event), "series": len(series_of[name]),
+                      "last_game": day_to_iso(game.t)[:10],
+                      "players": [player_doc(row, player_roles, pools) for row in roster],
+                      "habit": ban_habit(by_series, team_id, end, 2026)})
+    cloud9 = next((team for team in teams if team["name"] == CLOUD9), None)
+    return {"id": "next", "date": day_to_iso(end)[:10], "league": cloud9["league"] if cloud9 else "LCS",
+            "champions": [name for name in champs if name], "fearless": rules["rules"].get("LCS", "both"),
+            "meta_bans": meta_bans(games, end), "pool_years": pool_years(games, end),
+            "champion_roles": champion_role_counts(games, end, player_roles),
+            "role_meta": {"year": 2026, "counts": champion_role_counts(games, end, player_roles, 2026)},
+            "cloud9": cloud9["id"] if cloud9 else None, "teams": teams}
+
+
 def player_doc(row, roles, pools):
     role = roles.get(row["player_id"], NO_ROLE)
     counts = pools[row["player_id"]]
@@ -206,7 +273,7 @@ def series_best_of(rows, game_rows, score):
     return 3 if len(rows) <= 3 else 5
 
 
-def series_doc(series_id, rows, games, champs, rules, game_rows):
+def series_doc(series_id, rows, games, champs, rules, game_rows, by_series=None):
     start = min(game.t for game in rows)
     player_roles, champ_roles = history_roles(games, champs, start)
     pools = pool_counts(games, start)
@@ -229,6 +296,7 @@ def series_doc(series_id, rows, games, champs, rules, game_rows):
             "fearless": rules["rules"].get(league, "both"), "meta_bans": meta_bans(games, start),
             "pool_years": pool_years(games, start), "champion_roles": champion_role_counts(games, start, player_roles),
             "role_meta": {"year": year_of(start), "counts": champion_role_counts(games, start, player_roles, year_of(start))},
+            "opponent_habit": ban_habit(by_series or series_games(games), opponent_id, start, year_of(start)) if opponent_id else None,
             "games": [game_doc(g, champs, rules["rules"].get(league, "both"), player_roles, champ_roles, game_rows)
                       for g in rows]}
 
@@ -244,11 +312,15 @@ def export_lint(games, champs, out_dir=WEB_LINT, game_rows=None):
     for series_id, rows in sorted(by_series.items(), key=lambda item: (item[1][0].t, item[0])):
         if len(rows) < 2 or year_of(rows[0].t) != 2026 or not is_2026({"event": rows[0].event}):
             continue
-        doc = series_doc(series_id, rows, games, champs, rules, game_rows)
+        doc = series_doc(series_id, rows, games, champs, rules, game_rows, by_series)
         (out_dir / f"{series_id}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
         index["series"].append({"id": series_id, "date": doc["date"], "league": doc["league"], "event": doc["event"],
                                 "teams": [t["name"] for t in doc["teams"]], "games": len(rows), "best_of": doc["best_of"],
                                 "score": doc["score"]})
+    nxt = next_doc(games, champs, rules, by_series)
+    (out_dir / "next.json").write_text(json.dumps(nxt, ensure_ascii=False, indent=2) + "\n")
+    index["next"] = [{"id": team["id"], "name": team["name"], "league": team["league"], "series": team["series"]}
+                     for team in nxt["teams"] if team["id"] != nxt["cloud9"]] if nxt["cloud9"] else []
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     return index
 

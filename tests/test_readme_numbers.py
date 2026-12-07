@@ -199,3 +199,33 @@ def test_readme_links_point_at_the_live_app():
     assert "https://hk-cloud9.fly.dev/downloads/draft-linter.zip" in text
     assert "Demo video: see the Devpost page" in text
     assert "VIDEO_URL_TBD" not in text
+
+
+def test_readme_in_series_off_pool_and_pressure_match_numbers_json():
+    lint = numbers()["lint"]
+    text = readme()
+    series = lint["in_series"]
+    for key, label in (("previous_game", "Opponent's previous game only"),
+                       ("all_bans", "Every earlier opponent ban, both phases")):
+        row = series["methods"][key]
+        assert (f"| {label} | {row['warned']:,} | {row['came_true']:,} | {row['precision']:.1f}% | "
+                f"{row['ci95'][0]:.1f}–{row['ci95'][1]:.1f}% |") in text
+    previous, every = (series["differences"][f"repeat_ban_vs_{key}"] for key in ("previous_game", "all_bans"))
+    assert (f"REPEAT_BAN minus previous game: {previous['points']:+.1f} points (95% interval {points(previous['ci95'])}); "
+            f"minus every earlier ban: {every['points']:+.1f} points ({points(every['ci95'])}).") in text
+    assert all(series["shown"].values()) == ("Both intervals exclude zero" in text)
+    cost = lint["off_pool_cost"]
+    any_player, down = cost["any_player"], cost["down_to_one_or_zero"]
+    assert (f"won {any_player['with']['hits']} of {any_player['with']['n']} ({any_player['with']['rate']:.1f}%, "
+            f"{span(any_player['with']['ci95'])}%)") in text.replace("–", "-")
+    assert f"a gap of {any_player['difference']['points']:+.1f} points ({points(any_player['difference']['ci95'])})" in text
+    assert "That is an association, not a measured cost of the pick" in text
+    assert f"{down['difference']['points']:+.1f} points ({points(down['difference']['ci95'])})" in text
+    assert down["shown"] is False and "so a difference is not shown" in text
+    pressure = lint["pressure"]
+    one = pressure["one_left"]
+    assert (f"in {one['n']} player-games where a player had exactly 1 pool champion left, that champion was banned "
+            f"{one['banned']['hits']} times ({one['banned']['rate']:.1f}%, {span(one['banned']['ci95'])}%)") in text.replace("–", "-")
+    zero = pressure["zero_left"]
+    assert f"With 0 left, {zero['hits']} of {zero['n']} went off-pool ({zero['rate']:.1f}%" in text
+    assert one["off_pool_by_ban"]["shown"] is False and "Whether the ban pushes the player off-pool is not shown" in text

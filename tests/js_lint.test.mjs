@@ -5,8 +5,9 @@ import { burnedChampions, canonicalChampion, championNames, fixDiagnostic, gameN
 import { heroState } from "../web/js/lint-hero.js";
 import { lintFromHash, lintHash, parseHash } from "../web/js/hash.js";
 import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/lint-walk.js";
-import { restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
+import { markPlayed, restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
 import { applyPoolLines, bestSimpleList, poolLabel, repeatRateText, runwayRateText } from "../web/js/lint.js";
+import { clampPlayed, lintNext, nextSeriesFacts, opponentHabit, pressureBans } from "../web/js/lint.js";
 
 const facts = JSON.parse(await readFile(new URL("./fixtures/lint_lyon.json", import.meta.url), "utf8"));
 
@@ -247,7 +248,10 @@ test("board picks edit their line in place and preserve unusual game blocks", ()
   const changed = setPickText(text, 3, "jungle", "Sejuani");
   assert.equal(changed, text.replace("jungle: Vi", "jungle: Sejuani"));
   const inserted = setPickText(text, 3, "mid", "Yone");
-  assert.match(inserted, /game 0\ntop: Jax\ngame 3\nmid: Yone\n# keep this\njungle: Vi\ngame 9\nmid: Ahri/);
+  // A new pick line keeps role order: mid goes after jungle, not straight under the header.
+  assert.match(inserted, /game 0\ntop: Jax\ngame 3\n# keep this\njungle: Vi\nmid: Yone\ngame 9\nmid: Ahri/);
+  assert.match(setPickText(inserted, 3, "top", "Gnar"), /game 3\n# keep this\ntop: Gnar\njungle: Vi\nmid: Yone/);
+  assert.match(setPickText(`series ${facts.id}\ngame 4\nsupport: Leona`, 4, "bot", "Varus"), /game 4\nbot: Varus\nsupport: Leona/);
 });
 
 test("fix labels use singular for one game and payoff heroes include the cumulative tally", () => {
@@ -450,4 +454,117 @@ test("the hero counts errors and warnings when the plan has errors", () => {
     { severity: "error", code: "PLAN_SYNTAX", line: 1, col: 1, len: 1, message: "x", fixes: [] },
     { severity: "error", code: "PLAN_SYNTAX", line: 2, col: 1, len: 1, message: "y", fixes: [] }], target: 3, played: 2 });
   assert.match(state.text, /^Plan has 2 errors, 0 warnings\./);
+});
+
+
+// Task 25: bans in plans, PLAYED_THROUGH, upcoming series, pressure bans, role order, played markers.
+
+test("bans lines parse with columns and flag a ban on a champion Fearless already took out", () => {
+  const text = "series 3000378 # played through 2\ngame 3\nbans: Gnar, Vi\njungle: Viego";
+  const plan = parsePlan(text);
+  assert.deepEqual(plan.games[0].bans.map(({ champion, line, col }) => [champion, line, col]), [["Gnar", 3, 7], ["Vi", 3, 13]]);
+  const wasted = lint(plan, facts).filter((item) => item.code === "WASTED_BAN");
+  assert.equal(wasted.length, 1);
+  assert.equal(wasted[0].severity, "warning");
+  assert.deepEqual([wasted[0].line, wasted[0].col, wasted[0].len], [3, 7, 4]);
+  assert.match(wasted[0].message, /^Gnar is already out of this series for LYON: Cloud9 Kia picked it in game 1/);
+});
+
+test("duplicate, unknown, picked and sixth bans are errors with fixes where one exists", () => {
+  const duplicate = lint("series 3000378 # played through 2\ngame 3\nbans: Vi, vi", facts).find((item) => item.code === "DUPLICATE_BAN");
+  assert.equal(duplicate.message, "Vi is banned twice in game 3.");
+  assert.equal(duplicate.fixes[0].replacement, "bans: Vi");
+  const unknown = lint("series 3000378 # played through 2\ngame 3\nbans: Vee", facts).find((item) => item.code === "UNKNOWN_CHAMPION");
+  assert.match(unknown.message, /^Vee is not a known champion; did you mean /);
+  assert.ok(unknown.fixes.some((fix) => fix.replacement === "bans: Vi"), JSON.stringify(unknown.fixes));
+  const both = lint("series 3000378 # played through 2\ngame 3\nbans: Azir\nmid: Azir", facts).find((item) => item.code === "BAN_PICK");
+  assert.equal(both.message, "Azir is in your game 3 bans and picks.");
+  const many = lint("series 3000378 # played through 2\ngame 3\nbans: Vi, Ahri, Yone, Azir, Taliyah, Lulu", facts)
+    .filter((item) => item.code === "TOO_MANY_BANS");
+  assert.equal(many.length, 1);
+  assert.equal(many[0].message, "Game 3 lists 6 bans; a team bans 5 per game.");
+});
+
+test("PLAYED_THROUGH past the series' real games is an error and the plan is read as played through the real ones", () => {
+  const text = "series 3000378 # played through 5\ngame 5\nmid: Azir";
+  const diagnostics = lint(text, facts);
+  const error = diagnostics.find((item) => item.code === "PLAYED_THROUGH");
+  assert.equal(error.severity, "error");
+  assert.equal(error.message, "Played through 5, but this series has 4 real games in the data; games after 4 are read as planned.");
+  assert.equal(error.fixes[0].replacement, "series 3000378 # played through 4");
+  assert.equal(diagnostics.some((item) => item.code === "PLAYED_EDIT"), false);
+  assert.equal(clampPlayed(parsePlan(text), facts).playedThrough, 4);
+  assert.equal(lint(fixDiagnostic(text, error, error.fixes[0]), facts).some((item) => item.code === "PLAYED_THROUGH"), false);
+});
+
+function withLyonPools() {
+  const copy = structuredClone(facts);
+  copy.teams.find((team) => team.name === "LYON").players = [
+    { id: "l-mid", name: "Saint", role: "mid", pool: [{ champion: "Orianna", games: 5 }, { champion: "Syndra", games: 4 }, { champion: "Ahri", games: 3 }] },
+    { id: "l-top", name: "Dhokla", role: "top", pool: [{ champion: "Jax", games: 6 }, { champion: "Garen", games: 4 }, { champion: "Renekton", games: 2 }] },
+  ];
+  return copy;
+}
+
+test("PRESSURE_BAN suggests banning an opponent player's last pool champion and its fix adds the bans line", () => {
+  const lyon = withLyonPools();
+  const text = "series 3000378 # played through 2\ngame 3\njungle: Viego";
+  const pressure = lint(text, lyon).filter((item) => item.code === "PRESSURE_BAN");
+  assert.equal(pressure.length, 1);
+  assert.equal(pressure[0].severity, "info");
+  assert.equal(pressure[0].champion, "Ahri");
+  assert.match(pressure[0].message, /^Ban Ahri in game 3: LYON's mid laner Saint has 1 pool champion left for game 3, Ahri \(3 games\)\. Orianna, Syndra are used in games 1 and 2\./);
+  const fixed = fixDiagnostic(text, pressure[0], pressure[0].fixes[0]);
+  assert.equal(fixed, "series 3000378 # played through 2\ngame 3\nbans: Ahri\njungle: Viego");
+  assert.equal(lint(fixed, lyon).some((item) => item.code === "PRESSURE_BAN" && item.game === 3), false);
+  assert.deepEqual([...pressureBans(lyon, text).keys()], [3]);
+  const withBans = lint("series 3000378 # played through 2\ngame 3\nbans: Vi", lyon).find((item) => item.code === "PRESSURE_BAN");
+  assert.equal(withBans.line, 3);
+  assert.deepEqual(withBans.fixes, [{ label: "Add Ahri to game 3 bans", replacement: "bans: Vi, Ahri" }]);
+});
+
+test("WASTED_BAN offers the opponent's last pool champion first", () => {
+  const wasted = lint("series 3000378 # played through 2\ngame 3\nbans: Orianna", withLyonPools()).find((item) => item.code === "WASTED_BAN");
+  assert.match(wasted.message, /LYON picked it in game 1/);
+  assert.match(wasted.fixes[0].label, /^Ban Ahri instead \(LYON's mid Saint, 3 games, last pool champion\)$/);
+  assert.equal(wasted.fixes[0].replacement, "bans: Ahri");
+});
+
+function nextDoc() {
+  const lyon = withLyonPools().teams.find((team) => team.name === "LYON");
+  lyon.habit = { series: 3, by_game: [{ game: 1, games: 3, bans: [{ champion: "Vi", count: 3 }, { champion: "Ahri", count: 1 }] }] };
+  const own = facts.teams.find((team) => team.name === "Cloud9 Kia");
+  return { id: "next", date: "2026-10-13", cloud9: own.id, champions: facts.champions, fearless: "both", meta_bans: [],
+    teams: [own, lyon, { id: "tl", name: "Team Liquid Alienware", players: [] }] };
+}
+
+test("an upcoming series lints against the named team with did-you-mean on a typo", () => {
+  const doc = nextDoc();
+  const typo = lintNext("series next vs LYNO\ngame 1\nmid: Azir", doc);
+  assert.equal(typo[0].code, "PLAN_SERIES");
+  assert.equal(typo[0].message, "No 2026 team called LYNO; did you mean LYON?");
+  assert.equal(typo[0].fixes[0].replacement, "series next vs LYON");
+  const plan = "series next vs LYON\ngame 1\nmid: Azir\ngame 2\nmid: Azir";
+  const diagnostics = lintNext(plan, doc);
+  assert.deepEqual(diagnostics.map((item) => item.code).filter((code) => code !== "PRESSURE_BAN"), ["DUPLICATE_PICK"]);
+  assert.equal(diagnostics.some((item) => item.code === "NO_SERIES_STATE"), false);
+  const resolved = nextSeriesFacts(doc, "team liquid");
+  assert.equal(resolved.facts.teams[1].name, "Team Liquid Alienware");
+  assert.equal(resolved.facts.games.length, 0);
+  const lyon = nextSeriesFacts(doc, "LYON").facts;
+  assert.deepEqual(opponentHabit(lyon, 1), { series: 3, games: 3, bans: [{ champion: "Vi", count: 3 }, { champion: "Ahri", count: 1 }] });
+  assert.equal(opponentHabit(lyon, 2), null);
+  assert.match(lintNext("series next vs LYON # played through 1\ngame 2", doc).find((item) => item.code === "PLAYED_THROUGH").message,
+    /an upcoming series has no real games yet/);
+});
+
+test("an upcoming series' plan survives the URL hash", () => {
+  const text = "series next vs LYON\ngame 1\nmid: Azir";
+  assert.equal(lintFromHash({ series: "next-lyon", game: "1", plan: encodeURIComponent(text) }).plan, text);
+  assert.equal(lintFromHash({ series: "3000378", game: "1", plan: encodeURIComponent(text) }).plan, "");
+});
+
+test("markPlayed adds the real-draft marker to played game headers without a comment", () => {
+  const text = "series 3000378 # played through 4\ngame 1 # played · real draft\ntop: Gnar\ngame 3\nmid: Azir\ngame 4 # mine\ngame 5";
+  assert.equal(markPlayed(text, 4), "series 3000378 # played through 4\ngame 1 # played · real draft\ntop: Gnar\ngame 3 # played · real draft\nmid: Azir\ngame 4 # mine\ngame 5");
 });

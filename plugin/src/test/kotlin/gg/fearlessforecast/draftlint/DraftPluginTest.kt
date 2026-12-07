@@ -72,6 +72,21 @@ class DraftPluginTest : BasePlatformTestCase() {
         assertEquals(DraftSyntaxHighlighter.COMMENT, highlighter.getTokenHighlights(DraftTokenTypes.COMMENT).single())
     }
 
+    fun testParsesBansPoolLinesAndTheUpcomingSeriesHeader() {
+        val text = "series next vs Team Liquid Alienware bo3\npool Tactical: Jinx, Xayah\ngame 1\nbans: Vi, Nocturne\nmid: Azir\n"
+        val file = myFixture.configureByText(DraftFileType, text) as DraftFile
+        assertNull(PsiTreeUtil.findChildOfType(file, PsiErrorElement::class.java))
+        assertNull(file.header?.seriesId)
+        assertEquals(listOf("mid: Azir"), file.games.single().picks.map { "${it.role}: ${it.champion}" })
+        val tokens = lex("bans: Vi, Nocturne\n")
+        assertEquals(listOf(DraftTokenTypes.BANS, DraftTokenTypes.COLON, DraftTokenTypes.CHAMPION, DraftTokenTypes.EOL), tokens.map { it.first })
+        assertEquals("Vi, Nocturne", tokens.single { it.first == DraftTokenTypes.CHAMPION }.second)
+        assertEquals(DraftSyntaxHighlighter.HEADER, DraftSyntaxHighlighter().getTokenHighlights(DraftTokenTypes.BANS).single())
+        val broken = myFixture.configureByText(DraftFileType, "series 3000378\ngame 3\nbans Vi\n")
+        val errors = PsiTreeUtil.findChildrenOfType(broken, PsiErrorElement::class.java).map { it.errorDescription }
+        assertTrue(errors.toString(), "Expected ':'" in errors)
+    }
+
     fun testInspectionShowsTheEngineDiagnosticsOnTheLyonPlan() {
         configureLinted("week.draft")
         val problems = myFixture.doHighlighting().filter { it.description != null }

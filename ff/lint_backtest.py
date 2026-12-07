@@ -5,7 +5,7 @@ import json
 
 import numpy as np
 
-from ff.data import BAN, BUILD, ROOT, load_all, series_games
+from ff.data import BAN, BUILD, ROOT, data_dir, load_all, load_game_rows, series_games
 from ff.lint_export import fearless_counts
 from ff.metrics import RESAMPLES, SEED, interval, percent, resample_rates
 
@@ -161,8 +161,9 @@ def evidence_report(samples):
     return rows
 
 
-def lint_report(games, champions):
+def lint_report(games, champions, winners=None):
     from ff.runway_backtest import runway_report  # runway_backtest reuses this module's helpers
+    from ff.series_checks import series_checks
 
     rules = fearless_counts(games, series_games(games))
     samples = warning_samples(games, champions, rules)
@@ -171,6 +172,7 @@ def lint_report(games, champions):
             "fearless_rules": rules["rules"], "fearless_counts": rules["counts"],
             "methods": methods, "differences": differences, "by_evidence": evidence_report(samples),
             "by_evidence_min": EVIDENCE_MIN, "runway": runway_report(games, rules),
+            **series_checks(games, champions, rules, winners or {}),
             "protocol": {"warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
                          "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",
                          "outcome": "opponent banned the champion in phase 1 of the current game",
@@ -196,7 +198,8 @@ def write_report(result):
 
 def main():
     games, champions = load_all()
-    write_report(lint_report(games, champions))
+    winners = {game_id: row.get("winner_team_id") for game_id, row in load_game_rows(data_dir()).items()}
+    write_report(lint_report(games, champions, winners))
 
 
 if __name__ == "__main__":

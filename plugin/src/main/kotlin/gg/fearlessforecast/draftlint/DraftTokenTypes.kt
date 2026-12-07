@@ -9,6 +9,8 @@ object DraftTokenTypes {
     @JvmField val GAME = IElementType("GAME", DraftLanguage)
     @JvmField val NUMBER = IElementType("NUMBER", DraftLanguage)
     @JvmField val ROLE = IElementType("ROLE", DraftLanguage)
+    @JvmField val BANS = IElementType("BANS", DraftLanguage)
+    @JvmField val POOL = IElementType("POOL", DraftLanguage)
     @JvmField val COLON = IElementType("COLON", DraftLanguage)
     @JvmField val CHAMPION = IElementType("CHAMPION", DraftLanguage)
     @JvmField val COMMENT = IElementType("COMMENT", DraftLanguage)

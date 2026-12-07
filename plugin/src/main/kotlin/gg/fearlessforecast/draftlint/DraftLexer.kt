@@ -97,6 +97,8 @@ class DraftLexer : LexerBase() {
             "series" -> DraftTokenTypes.SERIES.also { numberExpected = true }
             "game" -> DraftTokenTypes.GAME.also { numberExpected = true }
             "top", "jungle", "mid", "bot", "support" -> DraftTokenTypes.ROLE
+            "ban", "bans" -> DraftTokenTypes.BANS
+            "pool" -> DraftTokenTypes.POOL
             else -> DraftTokenTypes.IDENT
         }
     }

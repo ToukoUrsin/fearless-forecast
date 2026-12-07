@@ -146,6 +146,9 @@ function render() {
     lintBlock(lint),
     evidenceBlock(lint),
     runwayBlock(lint),
+    inSeriesBlock(lint),
+    offPoolBlock(lint),
+    pressureBlock(lint),
     forecastBanLine(numbers.test && numbers.test.bans),
     el("section", { class: "earlier-work", "aria-labelledby": "earlier-title" },
       el("h3", { class: "earlier-head", id: "earlier-title", text: EARLIER }),
@@ -179,7 +182,6 @@ function evidenceBlock(lint) {
   const rows = lint && lint.by_evidence;
   if (!rows || !rows.length) return "";
   const min = lint.by_evidence_min;
-  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
   return el("section", { class: "ban-proof lint-proof proof-evidence", "aria-labelledby": "lint-evidence-title" },
     el("h3", { class: "form-head", id: "lint-evidence-title", text: "Repeat bans by evidence" }),
     el("p", { class: "form-sub", text: `A warning for a champion the opponent banned in k of the n earlier games of the series. A warning quotes its own row when the row has at least ${min} warnings, else the overall rate.` }),
@@ -190,7 +192,105 @@ function evidenceBlock(lint) {
         el("th", { scope: "row", text: `${row.k} of ${row.n}` }),
         el("td", { text: `${row.came_true} of ${row.warned}` }),
         el("td", { text: row.precision === null ? "—" : `${row.precision.toFixed(1)}%` }),
-        el("td", { class: "ci", text: interval(row.ci95) })))))));
+        el("td", { class: "ci", text: sized(row.warned, row.ci95) })))))));
+}
+
+// Intervals on fewer than MIN_SHOWN observations say nothing useful ("0 of 2" gives 0.0-0.0%): they read "n too small".
+const MIN_SHOWN = 10;
+
+function interval(range) {
+  return range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
+}
+
+function sized(n, range) {
+  return n < MIN_SHOWN ? "n too small" : interval(range);
+}
+
+function pct(value) {
+  return value === null || value === undefined ? "—" : `${value.toFixed(1)}%`;
+}
+
+function count(n) {
+  return Number(n).toLocaleString("en-GB");
+}
+
+function rateTable(head, rows) {
+  return el("div", { class: "rel-scroll" }, el("table", { class: "ban-table" },
+    el("thead", {}, el("tr", {}, head.map((text) => el("th", { scope: "col", text })))),
+    el("tbody", {}, rows.map(([label, hits, n, rate, range]) => el("tr", { class: n < MIN_SHOWN ? "is-thin" : "" },
+      el("th", { scope: "row", text: label }), el("td", { text: `${count(hits)} of ${count(n)}` }),
+      el("td", { text: pct(rate) }), el("td", { class: "ci", text: sized(n, range) }))))));
+}
+
+function gapLine(label, difference, shown, n) {
+  if (!difference || difference.points === null || difference.points === undefined || !difference.ci95) {
+    return el("p", { class: "figure-line", text: `${label}: n too small, not shown.` });
+  }
+  const verdict = shown ? "the interval excludes zero" : "the interval includes zero, so a difference is not shown";
+  return el("p", { class: "figure-line", text: `${label}: ${signed(difference.points)} points; 95% interval ${pointsRange(difference.ci95)}; ${verdict}${n ? ` (n=${count(n)})` : ""}.` });
+}
+
+// Task 25's pre-registered checks (numbers.json lint.in_series, lint.off_pool_cost, lint.pressure): the protocol was
+// written into ff/series_checks.py before the results were seen; each figure shows its n and 95% interval.
+const IN_SERIES_ROWS = [["repeat_ban", "REPEAT_BAN"], ["previous_game", "Previous game's bans only"], ["all_bans", "Every earlier ban, both phases"]];
+
+function inSeriesBlock(lint) {
+  const block = lint && lint.in_series;
+  if (!block || !block.methods) return "";
+  const rows = (methods) => IN_SERIES_ROWS.filter(([key]) => methods[key]).map(([key, label]) =>
+    [label, methods[key].came_true, methods[key].warned, methods[key].precision, methods[key].ci95]);
+  const three = block.games_3_plus;
+  const gaps = (part) => IN_SERIES_ROWS.slice(1).map(([key, label]) => gapLine(`REPEAT_BAN vs ${label.toLowerCase()}`,
+    part.differences?.[`repeat_ban_vs_${key}`], part.differences?.[`repeat_ban_vs_${key}`]?.ci95?.[0] > 0));
+  return el("section", { class: "ban-proof lint-proof proof-in-series", "aria-labelledby": "lint-in-series-title" },
+    el("h3", { class: "form-head", id: "lint-in-series-title", text: "Repeat bans against in-series lists" }),
+    el("p", { class: "form-sub", text: `The same warnings against lists built only from this series' earlier games, each flagging the same number of champions: ${count(block.team_games)} team-games from ${block.series} 2026 series (games 2+). A hit is a phase-1 ban by the opponent in the current game. Intervals resample whole series.` }),
+    rateTable(["List", "Came true", "Precision", "95% interval"], rows(block.methods)),
+    ...gaps(block),
+    three ? el("p", { class: "form-sub", text: `Games 3+: ${count(three.team_games)} team-games from ${three.series} series.` }) : "",
+    three ? rateTable(["List", "Came true", "Precision", "95% interval"], rows(three.methods)) : "",
+    ...(three ? gaps(three) : []));
+}
+
+function offPoolBlock(lint) {
+  const block = lint && lint.off_pool_cost;
+  if (!block || !block.any_player) return "";
+  const any = block.any_player;
+  const low = block.down_to_one_or_zero;
+  return el("section", { class: "ban-proof lint-proof proof-off-pool", "aria-labelledby": "lint-off-pool-title" },
+    el("h3", { class: "form-head", id: "lint-off-pool-title", text: "What an off-pool pick costs" }),
+    el("p", { class: "form-sub", text: `Win rate of teams where a player picked a champion with 0 stage games for them before the series, against teams where nobody did: ${count(block.team_games)} team-games from ${block.series} 2026 series. This is an association, not a cause: teams that go off-pool may be weaker for other reasons.` }),
+    rateTable(["Team-games", "Won", "Win rate", "95% interval"], [
+      ["A player off-pool", any.with.hits, any.with.n, any.with.rate, any.with.ci95],
+      ["Nobody off-pool", any.without.hits, any.without.n, any.without.rate, any.without.ci95]]),
+    gapLine("Off-pool vs not", any.difference, any.shown),
+    low ? el("p", { class: "form-sub", text: `Players down to 1 or 0 pool champions (POOL_RUNWAY warned): ${count(low.player_games)} player-games.` }) : "",
+    low ? rateTable(["Player-games", "Won", "Win rate", "95% interval"], [
+      ["Went off-pool", low.with.hits, low.with.n, low.with.rate, low.with.ci95],
+      ["Stayed in pool", low.without.hits, low.without.n, low.without.rate, low.without.ci95]]) : "",
+    low ? gapLine("Off-pool vs in pool, down to 1-0", low.difference, low.shown) : "");
+}
+
+function pressureBlock(lint) {
+  const block = lint && lint.pressure;
+  if (!block || !block.one_left) return "";
+  const one = block.one_left;
+  const open = one.picked_it_when_open;
+  const byBan = one.off_pool_by_ban;
+  return el("section", { class: "ban-proof lint-proof proof-pressure", "aria-labelledby": "lint-pressure-title" },
+    el("h3", { class: "form-head", id: "lint-pressure-title", text: "Pressure bans: the opponent's last pool champion" }),
+    el("p", { class: "form-sub", text: `PRESSURE_BAN suggests banning the last pool champion of an opponent player who has 1 left. On ${count(one.n)} such player-games in 2026 (games 2+), what happened to that champion:` }),
+    rateTable(["Outcome", "Player-games", "Rate", "95% interval"], [
+      ["Banned (either team)", one.banned.hits, one.banned.n, one.banned.rate, one.banned.ci95],
+      ["Banned by the other team", one.banned_by_other_team.hits, one.banned_by_other_team.n, one.banned_by_other_team.rate, one.banned_by_other_team.ci95],
+      ["Picked by that player", one.picked_it.hits, one.picked_it.n, one.picked_it.rate, one.picked_it.ci95],
+      ["Picked by someone else", one.taken_by_other.hits, one.taken_by_other.n, one.taken_by_other.rate, one.taken_by_other.ci95],
+      ...(open ? [["Picked by that player, when still open", open.hits, open.n, open.rate, open.ci95]] : []),
+      ...(block.zero_left ? [["0 left: went off-pool", block.zero_left.hits, block.zero_left.n, block.zero_left.rate, block.zero_left.ci95]] : [])]),
+    byBan ? rateTable(["Off-pool pick", "Player-games", "Rate", "95% interval"], [
+      ["When the last champion was banned", byBan.with.hits, byBan.with.n, byBan.with.rate, byBan.with.ci95],
+      ["When it was not", byBan.without.hits, byBan.without.n, byBan.without.rate, byBan.without.ci95]]) : "",
+    byBan ? gapLine("Banned vs not", byBan.difference, byBan.shown) : "");
 }
 
 // POOL_RUNWAY's backtest: off-pool picks by players down to 1 or 0 pool champions, against same-size lists flagged by
@@ -200,11 +300,9 @@ const RUNWAY_ROWS = [["smallest_pool", "Smallest pool"], ["latest_game", "Latest
 function runwayBlock(lint) {
   const runway = lint && lint.runway;
   if (!runway || runway.warned === undefined) return "";
-  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
-  const rate = (value) => value === null || value === undefined ? "—" : `${value.toFixed(1)}%`;
   const row = (label, n, hits, value, range) => el("tr", {}, el("th", { scope: "row", text: label }),
-    el("td", { text: `${hits.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")}` }), el("td", { text: rate(value) }),
-    el("td", { class: "ci", text: interval(range) }));
+    el("td", { text: `${hits.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")}` }), el("td", { text: pct(value) }),
+    el("td", { class: "ci", text: sized(n, range) }));
   const quoted = runwayRateText(lint).trim();
   const lines = Object.entries(runway.differences || {}).filter(([, value]) => value.points !== null).map(([key, value]) =>
     el("p", { class: "figure-line", text: `POOL_RUNWAY vs ${key.replace("runway_vs_", "").replace("_", " ")}: ${signed(value.points)} points; 95% interval ${value.ci95 ? pointsRange(value.ci95) : "—"}.` }));
@@ -244,10 +342,9 @@ function lintBlock(lint) {
   if (!lint || !lint.methods) return "";
   const methods = LINT_METHODS.map(([key, label]) => ({ key, label, ...lint.methods[key] }));
   const rate = (row) => row.precision === null ? "—" : `${row.precision.toFixed(1)}%`;
-  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
   const rows = methods.map((row) => el("tr", {}, el("th", { scope: "row", text: row.label }),
     el("td", { text: `${row.came_true} of ${row.warned}` }), el("td", { text: rate(row) }),
-    el("td", { class: "ci", text: interval(row.ci95) })));
+    el("td", { class: "ci", text: sized(row.warned, row.ci95) })));
   const comparisons = Object.entries(lint.differences || {}).map(([key, value]) => {
     const label = key.replace("repeat_ban_vs_", "REPEAT_BAN vs ").replace("own_last10", "last 10 games").replace("union", "meta + last-10 union");
     return el("p", { class: "figure-line", text: `${label}: ${signed(value.points)} points; 95% interval ${interval(value.ci95)}.` });

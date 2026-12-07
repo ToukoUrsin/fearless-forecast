@@ -1854,6 +1854,276 @@
         "sensitivity_nonempty_pool": "not pre-registered: the same measures on player-games whose player has a pool"
       }
     },
+    "in_series": {
+      "team_games": 494,
+      "series": 139,
+      "methods": {
+        "repeat_ban": {
+          "warned": 1587,
+          "came_true": 743,
+          "precision": 46.8,
+          "ci95": [
+            43.8,
+            49.8
+          ]
+        },
+        "previous_game": {
+          "warned": 1587,
+          "came_true": 699,
+          "precision": 44.0,
+          "ci95": [
+            40.5,
+            47.6
+          ]
+        },
+        "all_bans": {
+          "warned": 1587,
+          "came_true": 733,
+          "precision": 46.2,
+          "ci95": [
+            43.2,
+            49.2
+          ]
+        }
+      },
+      "differences": {
+        "repeat_ban_vs_previous_game": {
+          "points": 2.8,
+          "ci95": [
+            1.5,
+            4.1
+          ]
+        },
+        "repeat_ban_vs_all_bans": {
+          "points": 0.6,
+          "ci95": [
+            0.2,
+            1.1
+          ]
+        }
+      },
+      "games_3_plus": {
+        "team_games": 216,
+        "series": 83,
+        "methods": {
+          "repeat_ban": {
+            "warned": 753,
+            "came_true": 321,
+            "precision": 42.6,
+            "ci95": [
+              39.1,
+              46.2
+            ]
+          },
+          "previous_game": {
+            "warned": 753,
+            "came_true": 277,
+            "precision": 36.8,
+            "ci95": [
+              32.8,
+              41.3
+            ]
+          },
+          "all_bans": {
+            "warned": 753,
+            "came_true": 311,
+            "precision": 41.3,
+            "ci95": [
+              37.7,
+              45.1
+            ]
+          }
+        },
+        "differences": {
+          "repeat_ban_vs_previous_game": {
+            "points": 5.8,
+            "ci95": [
+              3.2,
+              8.4
+            ]
+          },
+          "repeat_ban_vs_all_bans": {
+            "points": 1.3,
+            "ci95": [
+              0.5,
+              2.2
+            ]
+          }
+        }
+      },
+      "shown": {
+        "repeat_ban_vs_previous_game": true,
+        "repeat_ban_vs_all_bans": true
+      },
+      "protocol": {
+        "universe": "2026 LCS and LEC games 2+, both team perspectives (the repeat-ban universe)",
+        "warning": "REPEAT_BAN: opponent phase-1 bans in at least half of this series' earlier games, not burned, ranked by count",
+        "previous_game": "same number of flags from the opponent's bans in the previous game only: phase 1 first, then phase 2, then the rest by name",
+        "all_bans": "same number of flags from every opponent ban (both phases) in earlier games of this series, ranked by count, then phase-1 count, then the latest game",
+        "phase1_earlier": "phase-1 bans of earlier games ranked by count is the REPEAT_BAN rule itself at the same size, so it is not a separate list",
+        "outcome": "the opponent bans the champion in phase 1 of the current game",
+        "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026",
+        "claim": "a difference is shown only when its 95% interval excludes zero"
+      }
+    },
+    "off_pool_cost": {
+      "team_games": 908,
+      "series": 207,
+      "any_player": {
+        "with": {
+          "n": 503,
+          "hits": 230,
+          "rate": 45.7,
+          "ci95": [
+            43.1,
+            48.6
+          ]
+        },
+        "without": {
+          "n": 405,
+          "hits": 224,
+          "rate": 55.3,
+          "ci95": [
+            51.8,
+            58.8
+          ]
+        },
+        "difference": {
+          "points": -9.6,
+          "ci95": [
+            -15.7,
+            -3.3
+          ]
+        },
+        "shown": true
+      },
+      "down_to_one_or_zero": {
+        "player_games": 84,
+        "with": {
+          "n": 35,
+          "hits": 12,
+          "rate": 34.3,
+          "ci95": [
+            17.9,
+            52.9
+          ]
+        },
+        "without": {
+          "n": 49,
+          "hits": 15,
+          "rate": 30.6,
+          "ci95": [
+            17.0,
+            46.4
+          ]
+        },
+        "difference": {
+          "points": 3.7,
+          "ci95": [
+            -15.5,
+            23.0
+          ]
+        },
+        "shown": false
+      },
+      "protocol": {
+        "universe": "every team-game of 2026 LCS and LEC with a recorded winner",
+        "off_pool": "a player of the team picked a champion with 0 stage games for that player in the data before the series",
+        "down_to_one_or_zero": "runway universe (games 2+): player-games warned by POOL_RUNWAY (1 or 0 pool champions left); win rate when that player went off-pool (0 stage games) against when they did not",
+        "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026; none under 10 observations",
+        "claim": "a difference is claimed only when its 95% interval excludes zero; otherwise not shown"
+      }
+    },
+    "pressure": {
+      "one_left": {
+        "n": 58,
+        "banned": {
+          "n": 58,
+          "hits": 7,
+          "rate": 12.1,
+          "ci95": [
+            4.7,
+            20.7
+          ]
+        },
+        "banned_by_other_team": {
+          "n": 58,
+          "hits": 3,
+          "rate": 5.2,
+          "ci95": [
+            0.0,
+            10.9
+          ]
+        },
+        "picked_it": {
+          "n": 58,
+          "hits": 13,
+          "rate": 22.4,
+          "ci95": [
+            11.8,
+            33.3
+          ]
+        },
+        "taken_by_other": {
+          "n": 58,
+          "hits": 10,
+          "rate": 17.2,
+          "ci95": [
+            8.2,
+            28.6
+          ]
+        },
+        "off_pool_by_ban": {
+          "with": {
+            "n": 7,
+            "hits": 7,
+            "rate": 100.0,
+            "ci95": null
+          },
+          "without": {
+            "n": 51,
+            "hits": 35,
+            "rate": 68.6,
+            "ci95": [
+              55.9,
+              81.6
+            ]
+          },
+          "difference": {
+            "points": 31.4,
+            "ci95": null
+          },
+          "shown": false
+        },
+        "picked_it_when_open": {
+          "n": 41,
+          "hits": 13,
+          "rate": 31.7,
+          "ci95": [
+            17.8,
+            50.0
+          ]
+        }
+      },
+      "zero_left": {
+        "n": 26,
+        "hits": 24,
+        "rate": 92.3,
+        "ci95": [
+          78.9,
+          100.0
+        ]
+      },
+      "min_claim": 30,
+      "protocol": {
+        "universe": "runway universe (2026 LCS and LEC games 2+, every player with a pool)",
+        "one_left": "player-games with exactly 1 pool champion left after Fearless burns and the other team's repeat bans",
+        "banned": "that champion was banned in the game (either team; banned_by_other_team: by the team facing the player)",
+        "off_pool": "the player picked a champion with fewer than 2 stage games before the series (the runway outcome)",
+        "picked_it_when_open": "the player picked their last pool champion, on player-games where it was neither banned nor picked by someone else",
+        "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026; none under 10 observations"
+      }
+    },
     "protocol": {
       "warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
       "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",

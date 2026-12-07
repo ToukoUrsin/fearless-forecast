@@ -4,7 +4,7 @@ import collections
 
 import numpy as np
 
-from ff.data import CLOUD9, day_to_iso, series_games
+from ff.data import BAN, CLOUD9, day_to_iso, series_games
 from ff.lint_backtest import blocked_before, phase1_bans, year_of
 from ff.lint_export import pool_counts
 from ff.metrics import RESAMPLES, SEED, interval, percent, resample_rates
@@ -58,8 +58,12 @@ def player_games(games, rules):
             pools[game.series_id] = pool_counts(games, min(row.t for row in by_series[game.series_id]))
         rule = rules["rules"].get(game.event.split()[0], "both")
         teams = game.teams()
+        game_bans = {action["champ"] for action in game.actions if action["type"] == BAN and action.get("champ")}
+        game_picks = {row["character_name"] for row in game.roster if row["character_name"]}
         for team_id in teams:
             opponent_id = next(other for other in teams if other != team_id)
+            opponent_bans = {action["champ"] for action in game.actions
+                             if action["type"] == BAN and action["team"] == opponent_id and action.get("champ")}
             burned = blocked_before(earlier, team_id, rule)
             banned = repeat_ban_set(earlier, opponent_id)
             for row in game.roster:
@@ -69,7 +73,9 @@ def player_games(games, rules):
                 pool = player_pool(counts)
                 left = runway_left(pool, burned, banned)
                 champion = row["character_name"]
-                rows.append({"series_id": game.series_id, "date": day_to_iso(game.t)[:10], "game": game.number,
+                rows.append({"series_id": game.series_id, "game_id": game.game_id, "team_id": team_id,
+                             "date": day_to_iso(game.t)[:10], "game": game.number,
+                             "game_bans": game_bans, "opponent_bans": opponent_bans, "game_picks": game_picks,
                              "team": game.team_name(team_id), "opponent": game.team_name(opponent_id),
                              "player_id": row["player_id"], "player": row["player_name"].strip(), "pool_size": len(pool),
                              "left": sorted(left, key=lambda name: (-counts[name], name)),

@@ -6,4 +6,6 @@ object DraftElementTypes {
     @JvmField val HEADER = IElementType("DRAFT_HEADER", DraftLanguage)
     @JvmField val GAME_BLOCK = IElementType("DRAFT_GAME", DraftLanguage)
     @JvmField val PICK = IElementType("DRAFT_PICK", DraftLanguage)
+    @JvmField val BANS_LINE = IElementType("DRAFT_BANS", DraftLanguage)
+    @JvmField val POOL_LINE = IElementType("DRAFT_POOL", DraftLanguage)
 }

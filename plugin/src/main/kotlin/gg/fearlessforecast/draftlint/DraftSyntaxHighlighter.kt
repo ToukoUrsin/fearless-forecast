@@ -14,7 +14,7 @@ class DraftSyntaxHighlighter : SyntaxHighlighterBase() {
     override fun getHighlightingLexer() = DraftLexer()
 
     override fun getTokenHighlights(tokenType: IElementType): Array<TextAttributesKey> = when (tokenType) {
-        DraftTokenTypes.SERIES, DraftTokenTypes.GAME -> pack(HEADER)
+        DraftTokenTypes.SERIES, DraftTokenTypes.GAME, DraftTokenTypes.BANS, DraftTokenTypes.POOL -> pack(HEADER)
         DraftTokenTypes.NUMBER -> pack(NUMBER)
         DraftTokenTypes.ROLE -> pack(ROLE)
         DraftTokenTypes.CHAMPION -> pack(CHAMPION)
