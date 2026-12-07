@@ -19,7 +19,11 @@ class DraftCompletionContributor : CompletionContributor() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val file = parameters.originalFile as? DraftFile ?: return
             val series = file.header?.seriesId ?: return
-            val facts = DraftLintService.getInstance().seriesFactsOrNull(series) ?: return
+            val service = DraftLintService.getInstance()
+            val facts = service.cachedSeriesFacts(series) ?: run {
+                service.prefetchSeriesFacts(series)
+                return
+            }
             val matcher = result.withPrefixMatcher(typedName(parameters))
             for (champion in champions(facts)) matcher.addElement(LookupElementBuilder.create(champion))
         }

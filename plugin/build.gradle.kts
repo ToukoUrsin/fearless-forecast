@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "gg.fearlessforecast"
-version = "1.0.0"
+version = "1.0.1"
 
 val platformVersion = "2025.3.2"
 

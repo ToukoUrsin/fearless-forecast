@@ -3,12 +3,15 @@ package gg.fearlessforecast.draftlint
 import com.google.gson.Gson
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class DraftPluginTest : BasePlatformTestCase() {
     private lateinit var fake: RecordedDraftLintClient
@@ -80,6 +83,14 @@ class DraftPluginTest : BasePlatformTestCase() {
         assertEquals("Gnar", myFixture.file.text.substring(gnar.startOffset, gnar.endOffset))
     }
 
+    fun testExternalAnnotatorCallsLintOutsideReadActionAndEdt() {
+        configureLinted("week.draft")
+        myFixture.doHighlighting()
+        assertTrue("The external annotator should call the fake service", fake.lintThreadStates.isNotEmpty())
+        assertTrue("Lint must not run inside a read action: ${fake.lintThreadStates}", fake.lintThreadStates.none { it.first })
+        assertTrue("Lint must not run on the EDT: ${fake.lintThreadStates}", fake.lintThreadStates.none { it.second })
+    }
+
     fun testInfoBecomesWeakWarningAndRangesStayInsideTheLine() {
         val text = "series 3000378\ngame 3\nmid: Ahri\n"
         fake.responses[text] = LintResponse(
@@ -101,6 +112,7 @@ class DraftPluginTest : BasePlatformTestCase() {
 
     fun testRepeatBanFixSwapsTheLineAndTheWarningGoes() {
         configureLinted("week.draft")
+        myFixture.doHighlighting()
         myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("Vi\n"))
         myFixture.launchAction(myFixture.findSingleIntention("Swap to Sejuani (Cloud9's jungle, 15 games)"))
         myFixture.checkResultByFile("week-fixed.draft")
@@ -109,8 +121,20 @@ class DraftPluginTest : BasePlatformTestCase() {
         assertTrue(problems.toString(), problems.any { it.startsWith("Gnar was already picked") })
     }
 
+    fun testRepeatBanFixesKeepEngineOrder() {
+        configureLinted("week.draft")
+        myFixture.doHighlighting()
+        myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("Vi\n"))
+        val expected = Gson().fromJson(File(testDataPath, "week.lint.json").readText(), LintResponse::class.java)
+            .diagnostics.single { it.code == "REPEAT_BAN" }.fixes.map { it.label }
+        val actual = myFixture.availableIntentions.map { it.text }.filter { it.startsWith("Swap to ") }
+        assertEquals(expected, actual)
+        assertEquals("Swap to Sejuani (Cloud9's jungle, 15 games)", actual.first())
+    }
+
     fun testFearlessFixOffersTheSamePlayersChampions() {
         configureLinted("week.draft")
+        myFixture.doHighlighting()
         myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("Gnar"))
         val labels = myFixture.availableIntentions.map { it.text }
         assertTrue(labels.toString(), "Swap to Renekton (Cloud9's top, 20 games)" in labels)
@@ -140,12 +164,18 @@ class DraftPluginTest : BasePlatformTestCase() {
 
     fun testCompletesChampionNamesFromTheSeries() {
         myFixture.configureByText(DraftFileType, "series 3000378\ngame 3\nmid: Se<caret>\n")
+        myFixture.enableInspections(DraftLintInspection())
+        myFixture.doHighlighting()
+        assertTrue(fake.factsLoaded.await(5, TimeUnit.SECONDS))
         val names = myFixture.completeBasic().map { it.lookupString }
         assertTrue(names.toString(), names.containsAll(listOf("Sejuani", "Seraphine")))
     }
 
     fun testCompletionKeepsSpacesInChampionNames() {
         myFixture.configureByText(DraftFileType, "series 3000378\ngame 3\nmid: Aurelion S<caret>\n")
+        myFixture.enableInspections(DraftLintInspection())
+        myFixture.doHighlighting()
+        assertTrue(fake.factsLoaded.await(5, TimeUnit.SECONDS))
         myFixture.completeBasic()
         assertEquals("series 3000378\ngame 3\nmid: Aurelion Sol\n", myFixture.editor.document.text)
     }
@@ -206,9 +236,13 @@ class DraftPluginTest : BasePlatformTestCase() {
         val responses = mutableMapOf<String, LintResponse>()
         var offline = false
         var lintCalls = 0
+        val lintThreadStates = mutableListOf<Pair<Boolean, Boolean>>()
+        val factsLoaded = CountDownLatch(1)
 
         override fun lint(baseUrl: String, series: String, plan: String): LintResponse {
             lintCalls++
+            lintThreadStates += ApplicationManager.getApplication().isReadAccessAllowed to
+                ApplicationManager.getApplication().isDispatchThread
             check(!offline) { "Connection refused" }
             responses[plan]?.let { return it }
             val json = recorded[plan] ?: return LintResponse(series = series)
@@ -217,6 +251,7 @@ class DraftPluginTest : BasePlatformTestCase() {
 
         override fun seriesFacts(baseUrl: String, series: String): SeriesFacts {
             check(!offline) { "Connection refused" }
+            factsLoaded.countDown()
             return gson.fromJson(File(dir, "series-$series.json").readText(), SeriesFacts::class.java)
         }
     }

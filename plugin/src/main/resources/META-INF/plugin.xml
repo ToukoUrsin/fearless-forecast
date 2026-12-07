@@ -18,6 +18,8 @@
         <colorSettingsPage implementation="gg.fearlessforecast.draftlint.DraftColorSettingsPage"/>
         <completion.contributor language="Draft"
                                 implementationClass="gg.fearlessforecast.draftlint.DraftCompletionContributor"/>
+        <externalAnnotator language="Draft"
+                           implementationClass="gg.fearlessforecast.draftlint.DraftLintAnnotator"/>
         <localInspection language="Draft" shortName="DraftLint" displayName="Draft Linter"
                          groupName="Draft Linter" enabledByDefault="true" level="WARNING"
                          implementationClass="gg.fearlessforecast.draftlint.DraftLintInspection"/>
