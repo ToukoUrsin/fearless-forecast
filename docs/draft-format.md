@@ -4,11 +4,11 @@ A `.draft` file is plain UTF-8 text. It contains one `series` header, optional c
 
 ```text
 series 3000378 # played through 2
-pool Zven: Xayah, Varus
+pool Tactical: Jinx, Xayah
 
 game 3
 jungle: Vi
-mid: Seraphine
+mid: Azir
 
 game 4
 mid: Ahri

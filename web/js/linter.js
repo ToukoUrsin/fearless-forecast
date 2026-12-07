@@ -219,7 +219,7 @@ function initialPlan(facts, target) {
     lines.push("", `game ${number}${number <= through ? " # played · real draft" : ""}`);
     const actual = number <= through ? realRolePicks(facts, number, team) : [];
     const demo = facts.id === DEMO_SERIES && target === 3 && number === 3
-      ? [{ role: "jungle", champion: "Vi" }, { role: "mid", champion: "Seraphine" }] : [];
+      ? [{ role: "jungle", champion: "Vi" }, { role: "mid", champion: "Azir" }] : [];
     for (const pick of [...actual, ...demo].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role))) {
       if (ROLES.includes(pick.role)) lines.push(`${pick.role}: ${pick.champion}`);
     }

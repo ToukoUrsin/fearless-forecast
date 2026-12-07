@@ -274,7 +274,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         type_plan(page, edited)
         page.get_by_text("Played game lines come from the real draft; edits were restored.", exact=True).wait_for()
         restored = page.locator(".lint-text").input_value()
-        assert "top: Gnar" in restored and "game 3\njungle: Vi\nmid: Seraphine" in restored
+        assert "top: Gnar" in restored and "game 3\njungle: Vi\nmid: Azir" in restored
         assert page.locator('.lint-diagnostic[data-code="UNKNOWN_CHAMPION"]').count() == 0
 
         jungle = page.locator('.lint-game').nth(3).locator('.lint-role[data-role="jungle"] .lint-role-pick')
@@ -288,7 +288,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         picker.press("Enter")
         assert page.locator('.lint-game').nth(3).locator('.lint-role[data-role="jungle"] .tile').inner_text() == "Lee Sin"
 
-        plan = page.locator(".lint-text").input_value().replace("mid: Seraphine", "mid: Yone")
+        plan = page.locator(".lint-text").input_value().replace("mid: Azir", "mid: Yone")
         page.locator(".lint-text").fill(plan)
         assert "mid: Yone" in page.locator(".lint-text").input_value()
         page.locator(".lint-hero-fixes").get_by_role("button", name="Swap to Viego (Cloud9's jungle, 8 games)").click()
