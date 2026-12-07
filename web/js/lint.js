@@ -403,11 +403,13 @@ export function gameNames(numbers) {
   return `games ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 
-function repeatedBans(facts, opponentId, gameNumber, playedThrough) {
+// The opponent's bans of one phase (1 by default, the measured REPEAT_BAN rule) used in at least half of this series'
+// earlier games: champion -> the games. Phase 2 feeds only the REPEAT_BAN_P2 note, which is not measured.
+function repeatedBans(facts, opponentId, gameNumber, playedThrough, phase = 1) {
   const previous = priorFacts(facts, gameNumber, playedThrough);
   const byChampion = new Map();
   for (const game of previous) {
-    for (const ban of teamBans(game, opponentId).filter((entry) => entry.phase === 1)) {
+    for (const ban of teamBans(game, opponentId).filter((entry) => entry.phase === phase)) {
       const champion = canonicalChampion(facts, ban.champion);
       const rows = byChampion.get(champion) || [];
       rows.push(game.number);
@@ -798,6 +800,7 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
     const history = new Map([...repeatedBans(facts, opponentId, game.number, playedThrough)]
       .filter(([champion]) => !burned.has(champion)));
     const banned = new Set(history.keys());
+    const phaseTwo = repeatedBans(facts, opponentId, game.number, playedThrough, 2);
     const laterPlan = otherPlannedGames(facts, plan, game.number, playedThrough);
     const occupied = new Set();
     for (const pick of game.picks) {
@@ -831,6 +834,15 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
           message: `${opponent ? opponent.name : "The opponent"} banned ${champion} in ${k} of ${n} ${n === 1 ? "game" : "games"}${repeatRateText(rates, repeatRate, k, n)}`,
           source: "Series bans", fixes, evidence };
         diagnostics.push(diagnostic);
+      }
+      // A phase-2 repeat is not what REPEAT_BAN measures, but a clean plan must not hide it: an info note shown with the
+      // warnings (task 28: LYON banned Akali in phase 2 of games 1 and 2).
+      const phaseTwoIn = !bannedIn && !conflict ? phaseTwo.get(champion) : null;
+      if (phaseTwoIn) {
+        const k = new Set(phaseTwoIn).size;
+        pushDiagnostic(diagnostics, pick, "info", "REPEAT_BAN_P2",
+          `${opponent ? opponent.name : "The opponent"} banned ${champion} in phase 2 of ${k} ${k === 1 ? "game" : "games"} (${gameNames([...new Set(phaseTwoIn)])}); the repeat-ban rule and its measured rate cover phase-1 bans only.`,
+          "Series bans");
       }
       if (!bannedIn && (facts.meta_bans || []).some((entry) => championKey(entry.champion) === key)) {
         pushDiagnostic(diagnostics, pick, "info", "META_BAN", `${champion} is on the meta ban list.`, "Meta ban list");
@@ -1135,9 +1147,10 @@ export function seriesState(facts, plan, opponentId) {
     for (const team of game.teams || []) {
       if (team.id === opponentId) {
         for (const ban of team.bans || []) {
-          const row = bans.get(ban.champion) || { champion: ban.champion, count: 0, phase1: 0, games: [] };
+          const row = bans.get(ban.champion) || { champion: ban.champion, count: 0, phase1: 0, phase2: 0, games: [] };
           row.count += 1;
           row.phase1 += ban.phase === 1 ? 1 : 0;
+          row.phase2 += ban.phase === 2 ? 1 : 0;
           row.games.push(game.number);
           bans.set(ban.champion, row);
         }

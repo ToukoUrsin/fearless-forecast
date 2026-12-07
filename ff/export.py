@@ -219,20 +219,21 @@ def roster_players(game, team_id):
     return [(r["player_id"], r["player_name"]) for r in game.roster if r["team_id"] == team_id]
 
 
-def snapshot_doc(history, before, series):
+def snapshot_doc(history, before, series, game=None, digits=None):
     """What Plan needs to forecast game 3 of a real series as Replay does, from the games before game 3 only
     (before, games 1-2 included; history holds exactly those): both teams' form with game 3's players, the meta,
-    the roles and the similarity columns their pools use. Exact values, so Plan's forecasts equal Replay's."""
-    third = series[REAL_SERIES_GAMES - 1]
+    the roles and the similarity columns their pools use. Exact values (digits None), so Plan's forecasts equal
+    Replay's. game: another game of the series, with before and history cut at that game (ff/form_export.py)."""
+    third = game or series[REAL_SERIES_GAMES - 1]
     player_roles, champion_roles = history.roles()
-    teams = [form_doc(history, before, tm, roster_players(third, tm), third.t, player_roles, None)
+    teams = [form_doc(history, before, tm, roster_players(third, tm), third.t, player_roles, digits)
              for tm in third.teams()]
     meta = {**history.meta(third.patch), "recent": history.recent_presence(third.t)}
     return {"series_id": third.series_id, "game": third.number, "as_of": day_to_iso(third.t), "patch": third.patch,
             "patch_games": int(history.patch_games[third.patch]),
-            "meta": {k: rounded(v, None) for k, v in meta.items()}, "teams": teams,
+            "meta": {k: rounded(v, digits) for k, v in meta.items()}, "teams": teams,
             "champion_roles": champion_roles.tolist(),
-            "similarity": similarity_columns(history.similarity(), [p for tm in teams for p in tm["players"]], None)}
+            "similarity": similarity_columns(history.similarity(), [p for tm in teams for p in tm["players"]], digits)}
 
 
 def write_snapshots(games, champs, ids, out_dir):

@@ -16,9 +16,10 @@ export: web/data/model.json web/data/forecast_index.json
 
 lint: data
 	$(PYTHON) -m ff.lint_export
+	$(PYTHON) -m ff.form_export
 	$(PYTHON) -m ff.lint_backtest
 	$(MAKE) forecast-sheet
-	$(PYTHON) -m pytest -q tests/test_lint_export.py tests/test_lint_backtest.py tests/test_runway_backtest.py tests/test_series_checks.py tests/test_forecast_sheet.py tests/test_js_lint.py tests/test_server.py tests/test_lint_browser.py tests/test_web_static.py
+	$(PYTHON) -m pytest -q tests/test_lint_export.py tests/test_form_export.py tests/test_lint_backtest.py tests/test_runway_backtest.py tests/test_series_checks.py tests/test_forecast_sheet.py tests/test_js_lint.py tests/test_server.py tests/test_lint_browser.py tests/test_web_static.py
 
 # Task 27: the ban forecast against the coach's in-series ban sheet (lint.forecast_vs_sheet). Runs after
 # ff.lint_backtest, which rewrites numbers.json's lint block; trains build/model.txt first only when it is missing.

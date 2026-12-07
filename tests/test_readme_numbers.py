@@ -189,7 +189,8 @@ def test_readme_states_lint_counts_in_one_place():
 
 def test_readme_counts_the_task_briefs():
     briefs = len(re.findall(r"^## Task ", (ROOT / "docs" / "junie-tasks.md").read_text(), re.M))
-    words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six", 27: "twenty-seven"}
+    words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six", 27: "twenty-seven",
+             28: "twenty-eight"}
     assert f"from {words[briefs]} task briefs" in readme()
 
 

@@ -52,7 +52,14 @@ def next_doc(facts):
             "fearless": "both", "meta_bans": [], "teams": [own, lyon]}
 
 
-def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True, ended=False):
+def form_doc(teams, series_id, game):
+    """A per-game form file (ff/form_export.py's shape) from the tiny forecast's teams."""
+    return {"series_id": series_id, "game": game, "as_of": "2026-10-01T00:00:00Z", "meta": teams["meta"],
+            "teams": teams["teams"], "champion_roles": []}
+
+
+def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True, ended=False, forms=True,
+                 phase2=False):
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -65,6 +72,10 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
     lyon["picks"].append(
         {"champion": "Skarner", "role": "top"})
     facts["champions"].append("Skarner")
+    if phase2:  # LYON also banned Akali in phase 2 of games 1 and 2 (as in the real 3 Oct series).
+        facts["champions"].append("Akali")
+        for game in facts["games"][:2]:
+            next(team for team in game["teams"] if team["id"] == "lyon")["bans"].append({"champion": "Akali", "phase": 2})
     if ended:  # LYON wins games 3 and 4: the series ends 1-3 and never has a game 5.
         for game in facts["games"][2:]:
             game["winner"] = "lyon"
@@ -99,6 +110,7 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
     if upcoming:
         index["next"] = [{"id": "lyon", "name": "LYON", "league": "LCS", "series": 2}]
     model, teams = tiny_forecast(facts["champions"])
+    form_index = {series_id: [1, 2, 3, 4, 5] for series_id in ("3000378", "3000499", "3000300")} if forms else {}
 
     def handle(route):
         request = route.request
@@ -131,6 +143,12 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
             return route.fulfill(content_type="application/json", body=json.dumps(teams))
         if path.startswith("/data/snapshots/"):
             return route.fulfill(status=404, body="not found")
+        if path == "/data/lint/form/index.json":
+            return route.fulfill(content_type="application/json", body=json.dumps(form_index))
+        form = re.fullmatch(r"/data/lint/form/(\d+)-(\d)\.json", path)
+        if form and int(form.group(2)) in form_index.get(form.group(1), []):
+            return route.fulfill(content_type="application/json",
+                                 body=json.dumps(form_doc(teams, form.group(1), int(form.group(2)))))
         name = unquote(path.lstrip("/")) or "index.html"
         file = (WEB / name).resolve()
         if not file.is_relative_to(WEB) or not file.is_file():
@@ -830,7 +848,7 @@ def test_task26_board_swaps_match_the_api_and_the_empty_status_stays_in_view():
                 code: node.dataset.code, line: Number(node.dataset.line),
                 fixes: [...node.querySelectorAll('.lint-fixes .lint-fix')].map((button) => button.textContent) }))""")
             expected = [{"code": item["code"], "line": item["line"], "fixes": [fix["label"] for fix in item["fixes"]]}
-                        for item in api["diagnostics"] if item["severity"] != "info" or item["code"] == "PRESSURE_BAN"]
+                        for item in api["diagnostics"] if item["severity"] != "info" or item["code"] in ("PRESSURE_BAN", "REPEAT_BAN_P2")]
             assert board == expected, (board, expected)
             assert any(item["code"] == "REPEAT_BAN" and item["fixes"] for item in board), board
 
@@ -929,4 +947,102 @@ def test_task27_bare_url_demo_resume_series_state_role_order_and_next_select():
         box = panel.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= 390, box
         assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+        browser.close()
+
+
+def signed(x):
+    """proof.js signed(): a Unicode minus or a plus, one decimal."""
+    return ("\u2212" if x < 0 else "+") + f"{abs(x):.1f}"
+
+
+def test_task28_phase_two_bans_form_as_of_the_game_real_picks_and_proof_units():
+    """Phase-1 and phase-2 bans are listed apart and a phase-2 repeat is a visible REPEAT_BAN_P2 note; a past series
+    forecasts from the form as of the game (or hides the forecast); the sheet sentence shows once; the picker says
+    "planned" for a champion only planned earlier; a past series opens on the picks really played; Proof differences
+    are in points."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    numbers = json.loads((ROOT / "numbers.json").read_text())
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler(real_numbers=True, phase2=True))
+        page.goto("http://fearless.test/", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+
+        state = page.locator(".lint-series-state")
+        phase1, phase2 = state.locator(".lint-state-phase1"), state.locator(".lint-state-phase2")
+        assert "LYON banned · phase 1" in phase1.text_content() and "LYON banned · phase 2" in phase2.text_content()
+        assert phase1.locator(".lint-state-chip.is-repeat").get_by_text("Vi ×2", exact=True).count() == 1
+        assert phase2.locator(".lint-state-chip.is-repeat").get_by_text("Akali ×2", exact=True).count() == 1
+        assert "Akali" not in phase1.text_content()
+
+        # The forecast reads the form as of game 3, never the latest form; the sheet sentence shows once.
+        forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
+        forecast.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
+        assert "Form as of game 3 of this series" in forecast.text_content()
+        assert "Latest form" not in page.locator(".lint-board-col").text_content()
+        if numbers.get("lint", {}).get("forecast_vs_sheet"):
+            assert page.locator(".lint-forecast-measured").count() == 1
+            assert page.locator('.lint-game[data-game="3"] .lint-forecast-measured').count() == 1
+
+        # Akali at mid: a visible phase-2 note, the hero and the mid badge say so.
+        page.locator(".lint-hero-fixes .lint-fix").first.click()
+        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        plan = page.locator(".lint-text").input_value()
+        assert "mid: Azir" in plan
+        type_plan(page, plan.replace("mid: Azir", "mid: Akali", 1))
+        note = page.locator('.lint-diagnostics .lint-diagnostic[data-code="REPEAT_BAN_P2"]')
+        note.wait_for()
+        assert "LYON banned Akali in phase 2 of 2 games (games 1 and 2)" in note.inner_text()
+        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('No phase-1 repeat bans')")
+        hero = page.locator(".lint-hero-text").inner_text()
+        assert "1 note" in hero and "Akali" in hero and "No repeat bans" not in hero
+        assert page.locator('.lint-game[data-game="3"] .lint-role[data-role="mid"] .lint-badge').inner_text() == "REPEAT_BAN_P2"
+
+        # The game 4 picker: Akali is only planned for game 3, Gnar was played in game 1.
+        page.locator('.lint-game[data-game="4"] .lint-role[data-role="mid"] .lint-role-pick').click()
+        search = page.locator('.lint-game[data-game="4"] .lint-pool-search')
+        search.fill("Akali")
+        page.locator('.lint-game[data-game="4"] .lint-option', has_text="Akali").locator(".games").get_by_text(
+            "planned · G3", exact=True).wait_for()
+        search.fill("Gnar")
+        page.locator('.lint-game[data-game="4"] .lint-option', has_text="Gnar").locator(".games").get_by_text(
+            "gone · G1", exact=True).wait_for()
+        page.keyboard.press("Escape")
+
+        # Proof: a difference of two rates has its interval in points.
+        page.evaluate("location.hash = '#proof'")
+        page.get_by_role("heading", name="How often the checks come true").wait_for()
+        lines = page.locator("[data-screen=proof] .figure-line").all_inner_texts()
+        assert not [line for line in lines if re.search(r"points; 95% interval [^.]*%", line)], lines
+        meta = numbers["lint"]["differences"].get("repeat_ban_vs_meta")
+        if meta and meta.get("ci95"):
+            lo, hi = meta["ci95"]
+            assert (f"REPEAT_BAN vs meta: {signed(meta['points'])} points; 95% interval {signed(lo)} to {signed(hi)}."
+                    in lines), lines
+
+        # Without a form file for the game the forecast is hidden, never read from the latest form.
+        hidden = browser.new_page(viewport={"width": 1440, "height": 900})
+        hidden.route("**/*", make_handler(forms=False))
+        hidden.goto("http://fearless.test/", wait_until="networkidle")
+        hidden.get_by_role("heading", name="Plan for game 3").wait_for()
+        hidden.locator('.lint-game[data-game="3"] .lint-forecast-note').get_by_text(
+            "LYON's ban forecast is hidden: there is no form as of game 3 of this series, and the latest form would use "
+            "games played after it.", exact=True).wait_for()
+        assert hidden.locator(".lint-forecast:not(.lint-habit)").count() == 0
+        assert "Latest form" not in hidden.locator(".lint-board-col").text_content()
+
+        # A past series other than the demo opens on the picks Cloud9 Kia really played in that game.
+        real = browser.new_page(viewport={"width": 1440, "height": 900})
+        real.route("**/*", make_handler())
+        real.goto("http://fearless.test/#lint?series=3000499&game=2", wait_until="networkidle")
+        real.get_by_role("heading", name="Plan for game 2").wait_for()
+        text = real.locator(".lint-text").input_value()
+        block = text.split("game 2 # real picks", 1)[1].split("\ngame ", 1)[0]
+        assert "Jinx" in block, text
+        real.locator('.lint-game[data-game="2"] .lint-game-state').get_by_text(
+            "Planning now · the picks really played", exact=True).wait_for()
+        real.get_by_role("button", name="Play the next real game").click()
+        real.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert "game 2 # played · real draft" in real.locator(".lint-text").input_value()
         browser.close()

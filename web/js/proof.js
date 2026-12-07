@@ -387,7 +387,8 @@ function lintBlock(lint) {
     el("td", { class: "ci", text: sized(row.warned, row.ci95) })));
   const comparisons = Object.entries(lint.differences || {}).map(([key, value]) => {
     const label = key.replace("repeat_ban_vs_", "REPEAT_BAN vs ").replace("own_last10", "last 10 games").replace("union", "meta + last-10 union");
-    return el("p", { class: "figure-line", text: `${label}: ${signed(value.points)} points; 95% interval ${interval(value.ci95)}.` });
+    // A difference of two rates is in points: its interval is too ("+11.8 to +18.1", never "11.8–18.1%").
+    return el("p", { class: "figure-line", text: `${label}: ${signed(value.points)} points; 95% interval ${value.ci95 ? pointsRange(value.ci95) : "—"}.` });
   });
   return el("section", { class: "ban-proof lint-proof", "aria-labelledby": "lint-proof-title" },
     el("h3", { class: "form-head", id: "lint-proof-title", text: "Repeat-ban warnings against simple lists" }),

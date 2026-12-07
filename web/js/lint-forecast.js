@@ -28,21 +28,39 @@ export function banForecast({ model, form, opponent, own, side, game, gone, k = 
   return rank({ ...model, sim: form.sim }, state, k);
 }
 
-// The form the forecast reads: the series' Plan snapshot (as of its game 3) when there is one, else the latest form
-// in teams.json. Null when either team is missing from teams.json.
+// The game whose form a past series' forecast reads: the first game the plan still has to play (played through + 1,
+// games recorded by hand counted as played). Every planned game is forecast from the form as of that game, so a
+// replayed series never reads a game played after the one being planned.
+export function formGame(facts, planIn) {
+  const { plan } = recordedScope(facts, planIn);
+  return (plan.hasPlayedThrough ? Math.max(0, plan.playedThrough || 0) : 0) + 1;
+}
+
+// Where a past series' per-game form lives (ff/form_export.py): data/lint/form/{series}-{game}.json, listed in
+// data/lint/form/index.json as {series: [games]}.
+export function formFile(series, game) {
+  return `${series}-${game}.json`;
+}
+
+export function hasForm(index, series, game) {
+  return Boolean(index?.[String(series)]?.includes(Number(game)));
+}
+
+// The form the forecast reads: a form as of a game of this series (ff/form_export.py, or the Plan snapshot) when one is
+// given, else the latest form in teams.json, which only an upcoming series may use. Null when a team has no form.
 export function forecastForm({ teamsDoc, snapshot, facts }) {
   const own = (facts.teams || []).find((team) => team.id === facts.cloud9?.id) || facts.teams?.[0];
   const opponent = (facts.teams || []).find((team) => team.id !== own?.id);
   const seat = (team) => {
     const base = (teamsDoc.teams || []).find((row) => row.id === team?.id);
-    if (!base) return null;
-    const formed = snapshot ? (snapshot.teams || []).find((row) => row.id === team.id) : null;
-    return { team: formed ? { ...base, ...formed } : base, name: team.name };
+    const formed = snapshot ? (snapshot.teams || []).find((row) => row.id === team?.id) : null;
+    if (!base && !formed) return null;
+    return { team: formed ? { ...(base || {}), ...formed } : base, name: team.name };
   };
   const sides = { own: seat(own), opponent: seat(opponent) };
   if (!sides.own || !sides.opponent) return null;
   const form = snapshot
-    ? { meta: snapshot.meta, sim: snapshotSim(snapshot.similarity), roles: snapshot.champion_roles || [] }
+    ? { meta: snapshot.meta, sim: snapshot.similarity ? snapshotSim(snapshot.similarity) : null, roles: snapshot.champion_roles || [] }
     : { meta: teamsDoc.meta, sim: null, roles: teamsDoc.champion_roles || [] };
   const label = snapshot ? `Form as of game ${snapshot.game} of this series` : `Latest form, games up to ${String(teamsDoc.as_of).slice(0, 10)}`;
   return { form, label, ...sides };

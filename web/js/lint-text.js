@@ -113,7 +113,10 @@ export function setPickText(text, game, role, champion) {
 export function markPlayed(text, through) {
   return String(text).split(/\r?\n/).map((line) => {
     const number = gameNumber(line);
-    if (number === null || number < 1 || number > through || line.includes("#")) return line;
+    if (number === null || number < 1 || number > through) return line;
+    // A game the board opened on its real picks ("game 4 # real picks") is now played like any other.
+    if (/#\s*real picks\s*$/i.test(line)) return line.replace(/\s*#\s*real picks\s*$/i, " # played · real draft");
+    if (line.includes("#")) return line;
     return `${line.replace(/\s+$/, "")} # played · real draft`;
   }).join("\n");
 }

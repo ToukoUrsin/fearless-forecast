@@ -1,6 +1,6 @@
 # Junie task briefs
 
-Tasks 1-12 were run headless with the Junie CLI 26.11.4 (`junie --model custom:claude-opus-5-5 --share-anonymous-statistics=false --trust-project "<task>"`) in this repository. From Task 13 to Task 22 Junie ran in JetBrains Air, alongside PyCharm (the session logs in docs/junie-logs/ list each session's models). Junie read SPEC.md, DESIGN.md and .junie/AGENTS.md, wrote the code, ran the tests on a clean remote machine and reported back. Claude Code reviewed each result before committing it, and did Tasks 23-27 itself after the Junie credits ran out.
+Tasks 1-12 were run headless with the Junie CLI 26.11.4 (`junie --model custom:claude-opus-5-5 --share-anonymous-statistics=false --trust-project "<task>"`) in this repository. From Task 13 to Task 22 Junie ran in JetBrains Air, alongside PyCharm (the session logs in docs/junie-logs/ list each session's models). Junie read SPEC.md, DESIGN.md and .junie/AGENTS.md, wrote the code, ran the tests on a clean remote machine and reported back. Claude Code reviewed each result before committing it, and did Tasks 23-28 itself after the Junie credits ran out.
 
 ## Task 1: pipeline (ff/, tests/)
 
@@ -362,3 +362,14 @@ A coach already keeps a ban sheet: what the opponent banned earlier in the serie
 2. A compact series-state panel above the plan for the next game: the opponent's bans so far with counts ("LYON banned: Vi ×2, ...") and the champions Fearless has burned for each team; it works at 390 px.
 3. Bugs: the bare URL always opens the curated demo (LYON 3 Oct, game 3 with Vi), with state in the URL hash only (Back and reload keep working; a "Resume your last plan" link is optional); "Record game N" leaves empty `<team> bans:` / `<team> picks:` lines, so add a RECORD_INCOMPLETE warning that points at the line; "series 3000378 # played through 9" must not also give NO_SERIES_STATE, and a plan with no header gives one PLAN_SYNTAX error whose fix writes the header; the role picker lists the player's pool, then champions by league-wide 2026 games in that role, then the rest; the "Next series vs" select text is not clipped at 1440 px; in the IDE, info diagnostics (FORECAST_BAN and the rest) draw no squiggle (HighlightSeverity.INFORMATION, no text attributes), board and IDE give the same swaps for plugin/demo/week.draft, rebuild through drun (gradle test buildPlugin verifyPlugin), bump to 1.0.4, update web/downloads/ and docs/plugin.md; say "in JetBrains Air, alongside PyCharm" everywhere.
 4. CI green through drun.
+
+## Task 28: phase-2 repeat bans shown, form as of the game in replays, past series open on the real picks, Proof units (done by Claude Code: the Junie credits ran out after Task 22; scope: ff/, Makefile, web/, deploy/, tests/, docs/, README.md)
+
+Judge review of Task 27 on real data. Each item with a test:
+1. Phase-2 repeat bans: LYON banned Akali in phase 2 of games 1 and 2 of the 3 Oct series, and the board said nothing. Keep REPEAT_BAN's measured rule (phase 1). Show phase-1 and phase-2 bans apart in the series-state panel, add a visible info diagnostic REPEAT_BAN_P2 (listed with the warnings, not under the notes), and never claim "No repeat bans" when a phase-2 repeat exists ("No phase-1 repeat bans or Fearless conflicts; 1 note").
+2. Forecast leak in replays: a past series must forecast from the form as of that game, never "Latest form, games up to 2026-10-13". Compute per-game form in the export (make lint rebuilds it) or hide the forecast with a clear note.
+3. Past series other than the curated LYON 3 Oct demo open on the real decision: the default plan for the next game is the picks Cloud9 Kia really played in it, marked "# real picks"; a game never played keeps the auto-fill. "Play the next real game" keeps working.
+4. Show the forecast-vs-sheet sentence once (under the first planned game).
+5. In the picker, a champion only planned for an earlier game reads "planned · G3", not "gone · G3".
+6. Proof page: intervals of point differences in points (no %); check every row.
+7. CI green through drun.

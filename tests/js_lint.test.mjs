@@ -745,3 +745,70 @@ test("the forecast-vs-sheet line states a win only when the pre-registered rule 
   assert.match(forecastVsSheetText(numbers(false)), /a difference is not shown/);
   assert.equal(forecastVsSheetText({}), "");
 });
+
+// Task 28: LYON banned Akali in phase 2 of games 1 and 2. REPEAT_BAN's measured rule stays phase 1; the phase-2 repeat
+// is a visible info note, the series state splits the phases, and the clean banner does not claim "no repeat bans".
+function phaseTwoFacts() {
+  const copy = structuredClone(facts);
+  copy.champions.push("Akali");
+  for (const game of copy.games.filter((row) => row.number <= 2)) {
+    game.teams.find((team) => team.name === "LYON").bans.push({ champion: "Akali", phase: 2 });
+  }
+  return copy;
+}
+
+test("a phase-2 repeat ban is a REPEAT_BAN_P2 note, not a REPEAT_BAN warning, and the banner names it", () => {
+  const phased = phaseTwoFacts();
+  const plan = parsePlan("series 3000378 # played through 2\ngame 3\njungle: Sejuani\nmid: Akali");
+  const diagnostics = lint(plan, phased);
+  assert.equal(diagnostics.some((item) => item.code === "REPEAT_BAN"), false);
+  const note = diagnostics.find((item) => item.code === "REPEAT_BAN_P2");
+  assert.deepEqual({ severity: note.severity, line: note.line, message: note.message }, { severity: "info", line: 4,
+    message: "LYON banned Akali in phase 2 of 2 games (games 1 and 2); the repeat-ban rule and its measured rate cover phase-1 bans only." });
+  const hero = heroState({ facts: phased, plan, diagnostics, target: 3, played: null, warned: new Set() });
+  assert.equal(hero.text, "No phase-1 repeat bans or Fearless conflicts; 1 note: LYON banned Akali in phase 2 of 2 games (games 1 and 2).");
+  // Phase 1 is unchanged: Vi still warns, and a plan with no phase-2 repeat keeps the old banner.
+  assert.deepEqual(lint("series 3000378 # played through 2\ngame 3\njungle: Vi", phased).filter((item) => item.code.startsWith("REPEAT_BAN"))
+    .map((item) => item.code), ["REPEAT_BAN"]);
+  const clean = parsePlan("series 3000378 # played through 2\ngame 3\njungle: Sejuani");
+  assert.equal(heroState({ facts: phased, plan: clean, diagnostics: lint(clean, phased), target: 3, played: null, warned: new Set() }).text,
+    "No repeat bans or Fearless conflicts in this plan.");
+  // Phase 2 of 1 of 2 games is half, REPEAT_BAN's own threshold: still a note; of none: no note.
+  const once = structuredClone(phased);
+  once.games[1].teams.find((team) => team.name === "LYON").bans.pop();
+  assert.equal(lint(plan, once).some((item) => item.code === "REPEAT_BAN_P2"), true);
+  once.games[0].teams.find((team) => team.name === "LYON").bans.pop();
+  assert.equal(lint(plan, once).some((item) => item.code === "REPEAT_BAN_P2"), false);
+});
+
+test("series state counts phase-1 and phase-2 bans apart", () => {
+  const { facts: scoped, plan } = recordedScope(phaseTwoFacts(), parsePlan("series 3000378 # played through 2\ngame 3\nmid: Azir"));
+  const lyon = facts.teams.find((team) => team.name === "LYON");
+  const rows = new Map(seriesState(scoped, plan, lyon.id).bans.map((row) => [row.champion, row]));
+  assert.deepEqual({ phase1: rows.get("Vi").phase1, phase2: rows.get("Vi").phase2 }, { phase1: 2, phase2: 0 });
+  assert.deepEqual({ phase1: rows.get("Akali").phase1, phase2: rows.get("Akali").phase2 }, { phase1: 0, phase2: 2 });
+});
+
+test("on the real 3 Oct series, LYON's phase-2 Akali bans in games 1 and 2 give REPEAT_BAN_P2 for an Akali plan", { skip: !realLint }, async () => {
+  const real = JSON.parse(await readFile(new URL("../web/data/lint/3000378.json", import.meta.url), "utf8"));
+  const diagnostics = lint("series 3000378 # played through 2\ngame 3\nmid: Akali", real);
+  assert.equal(diagnostics.some((item) => item.code === "REPEAT_BAN"), false);
+  assert.match(diagnostics.find((item) => item.code === "REPEAT_BAN_P2").message,
+    /^LYON banned Akali in phase 2 of 2 games \(games 1 and 2\); the repeat-ban rule and its measured rate cover phase-1 bans only\.$/);
+});
+
+test("a game the board opened on its real picks is marked played like any other", () => {
+  const text = "series 3000372 # played through 3\ngame 3\ntop: Camille\n\ngame 4 # real picks\nbot: Corki";
+  assert.equal(markPlayed(text, 4), "series 3000372 # played through 3\ngame 3 # played · real draft\ntop: Camille\n\ngame 4 # played · real draft\nbot: Corki");
+  assert.equal(markPlayed(text, 3).includes("game 4 # real picks"), true);
+});
+
+test("a past series forecasts from the form as of the plan's next game", async () => {
+  const { formGame, formFile, hasForm } = await import("../web/js/lint-forecast.js");
+  assert.equal(formGame(facts, parsePlan("series 3000378 # played through 2\ngame 3\njungle: Vi")), 3);
+  assert.equal(formGame(facts, parsePlan("series 3000378 # played through 0\ngame 1\njungle: Vi")), 1);
+  assert.equal(formFile("3000372", 4), "3000372-4.json");
+  assert.equal(hasForm({ 3000372: [1, 2, 3, 4] }, "3000372", 4), true);
+  assert.equal(hasForm({ 3000372: [1, 2, 3, 4] }, "3000372", 5), false);
+  assert.equal(hasForm({}, "3000372", 1), false);
+});

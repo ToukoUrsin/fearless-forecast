@@ -84,5 +84,12 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
   const warnings = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "warning").length;
   if (errors) return { tone: "error", text: `Plan has ${errors} ${errors === 1 ? "error" : "errors"}, ${warnings} ${warnings === 1 ? "warning" : "warnings"}. Check the diagnostics below.`, diagnostic: null };
   if (warnings) return { tone: "warning", text: `Plan has ${warnings} ${warnings === 1 ? "warning" : "warnings"}. Check the diagnostics below.`, diagnostic: null };
+  // A phase-2 repeat ban (REPEAT_BAN_P2, a note) is still a repeat ban: the clean line names it instead of saying "no repeat bans".
+  const phaseTwo = (diagnostics || []).filter((diagnostic) => diagnostic.code === "REPEAT_BAN_P2");
+  if (phaseTwo.length) {
+    const first = String(phaseTwo[0].message).split(";")[0];
+    return { tone: "clean", text: `No phase-1 repeat bans or Fearless conflicts; ${phaseTwo.length} ${phaseTwo.length === 1 ? "note" : "notes"}: ${first}.`,
+      diagnostic: null };
+  }
   return { tone: "clean", text: "No repeat bans or Fearless conflicts in this plan.", diagnostic: null };
 }

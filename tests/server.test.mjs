@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -112,6 +112,11 @@ async function writeTinyForecast(dir, champions) {
 test("POST /api/lint adds FORECAST_BAN from the same forecast model as the board", async () => {
   const facts = JSON.parse(await readFile(join(dataDir, "3000378.json"), "utf8"));
   await writeTinyForecast(dataDir, facts.champions);
+  // A past series reads the form as of the plan's next game (ff/form_export.py): game 3 here, and none for game 2.
+  const teams = JSON.parse(await readFile(join(dataDir, "teams.json"), "utf8"));
+  await mkdir(join(dataDir, "form"), { recursive: true });
+  await writeFile(join(dataDir, "form", "3000378-3.json"), JSON.stringify({ series_id: "3000378", game: 3,
+    as_of: "2026-10-03T22:00:00Z", meta: teams.meta, teams: teams.teams, champion_roles: [] }));
   const forecastServer = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath, dataRoot: dataDir });
   await new Promise((resolveListen) => forecastServer.listen(0, "127.0.0.1", resolveListen));
   try {
@@ -124,6 +129,11 @@ test("POST /api/lint adds FORECAST_BAN from the same forecast model as the board
     assert.equal(note.message, "LYON's forecast puts Vi in its top 5 bans for game 3 "
       + "(on 2026 data the real ban was in the forecast's top 5 on 57.7% of ban turns).");
     assert.deepEqual(body.diagnostics.map((item) => item.severity), ["warning", "info"]);
+    // No form as of game 2 of this past series: no forecast note, never one from the latest form (later games).
+    const early = await fetch(`http://127.0.0.1:${forecastServer.address().port}/api/lint`, { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ series: "3000378", plan: "series 3000378 # played through 1\ngame 2\njungle: Vi" }) }).then((response) => response.json());
+    assert.equal(early.diagnostics.some((item) => item.code === "FORECAST_BAN"), false);
   } finally {
     await new Promise((resolveClose) => forecastServer.close(resolveClose));
   }
