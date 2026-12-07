@@ -35,7 +35,21 @@ function playedHeadline(facts, target, warned) {
     : `Game ${target}: ${opponent?.name || "The opponent"} did not ban ${champion} this time.` };
 }
 
-export function heroState({ facts, plan, diagnostics, target, played, warned }) {
+export function heroState({ facts, plan, diagnostics, target, played, warned, walked = [] }) {
+  if (played !== null && played !== undefined) {
+    const latest = (walked || []).find((entry) => entry.game === played);
+    if (latest) {
+      const results = (walked || []).flatMap((entry) => entry.results || []);
+      const result = latest.results?.find((item) => item.hit) || latest.results?.[0];
+      const opponent = result?.opponent || opponentOf(facts)?.name || "The opponent";
+      const payoff = !result ? `Game ${played} played: no repeat-ban warnings in that plan.`
+        : result.hit ? `Game ${played}: ${opponent} banned ${result.champion} again${result.swapped ? ", you swapped it out" : ""}.`
+          : `Game ${played}: ${opponent} did not ban ${result.champion} this time.`;
+      const tally = results.length
+        ? ` ${results.filter((item) => item.hit).length} of ${results.length} repeat-ban warnings came true.` : "";
+      return { tone: "played", text: `${payoff}${tally}`, diagnostic: null };
+    }
+  }
   const picks = (plan.games || []).find((game) => game.number === target)?.picks || [];
   const forTarget = (code) => (diagnostics || []).find((diagnostic) => diagnostic.code === code
     && picks.some((pick) => pick.line === diagnostic.line));
@@ -61,9 +75,14 @@ export function heroState({ facts, plan, diagnostics, target, played, warned }) 
       diagnostic: { ...repeat, fixes: (repeat.fixes || []).slice(0, 2) } };
   }
 
+  const runway = (diagnostics || []).find((diagnostic) => diagnostic.code === "POOL_RUNWAY");
+  if (runway && !(diagnostics || []).some((diagnostic) => diagnostic.severity === "error")) {
+    return { tone: "warning", text: runway.message, diagnostic: { ...runway, fixes: (runway.fixes || []).slice(0, 2) } };
+  }
+
   const errors = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "warning").length;
   if (errors) return { tone: "error", text: `Plan has ${errors} ${errors === 1 ? "error" : "errors"}. Check the diagnostics below.`, diagnostic: null };
   if (warnings) return { tone: "warning", text: `Plan has ${warnings} ${warnings === 1 ? "warning" : "warnings"}. Check the diagnostics below.`, diagnostic: null };
-  return { tone: "clean", text: "Plan builds: 0 errors, 0 warnings.", diagnostic: null };
+  return { tone: "clean", text: "No repeat bans or Fearless conflicts in this plan.", diagnostic: null };
 }

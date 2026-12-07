@@ -3,7 +3,9 @@ import { createServer as httpServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { lint, parsePlan, summary } from "../web/js/lint.js";
+import { lint, parsePlan, sortDiagnostics, summary } from "../web/js/lint.js";
+import { forecastForm, forecastRate, planForecasts } from "../web/js/lint-forecast.js";
+import { prepare } from "../web/js/model.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const DEFAULT_WEB = resolve(HERE, "../web");
@@ -51,16 +53,21 @@ async function readJson(req) {
   }
 }
 
-async function api(req, res, url, lintDir, repeatRate) {
+async function api(req, res, url, lintDir, assets) {
   if (url.pathname === "/api/lint" && req.method === "POST") {
     try {
       const body = await readJson(req);
-      if (!body || typeof body.series !== "string" || typeof body.plan !== "string" || !safeId(body.series)) {
+      const series = typeof body?.series === "string" ? body.series
+        : typeof body?.series === "number" && Number.isSafeInteger(body.series) ? String(body.series) : "";
+      if (!body || !series || typeof body.plan !== "string" || !safeId(series)) {
         return sendJson(res, 400, { error: "Expected a series id and plan text." });
       }
-      const facts = JSON.parse(await readFile(resolve(lintDir, `${body.series}.json`), "utf8"));
-      const diagnostics = lint(parsePlan(body.plan), facts, { repeatRate: await repeatRate() });
-      return sendJson(res, 200, { series: body.series, diagnostics, summary: summary(diagnostics) });
+      const facts = JSON.parse(await readFile(resolve(lintDir, `${series}.json`), "utf8"));
+      const plan = parsePlan(body.plan);
+      const diagnostics = lint(plan, facts, { repeatRate: await assets.repeatRate() });
+      diagnostics.push(...await forecastNotes(plan, facts, series, assets));
+      sortDiagnostics(diagnostics);
+      return sendJson(res, 200, { series, diagnostics, summary: summary(diagnostics) });
     } catch (error) {
       if (error.code === "ENOENT") return sendJson(res, 404, { error: "Series not found." });
       return sendJson(res, error.status || 500, { error: error.status ? error.message : "Could not lint this plan." });
@@ -87,6 +94,20 @@ async function api(req, res, url, lintDir, repeatRate) {
   }
   if (url.pathname.startsWith("/api/")) return sendJson(res, 404, { error: "API route not found." });
   return false;
+}
+
+// FORECAST_BAN notes from the same model as the board; none when the model, teams or a team are missing.
+async function forecastNotes(plan, facts, series, assets) {
+  const forecast = await assets.forecast();
+  if (!forecast) return [];
+  const snapshot = await readFile(resolve(assets.dataRoot, "snapshots", `${series}.json`), "utf8").then(JSON.parse).catch(() => null);
+  const setup = forecastForm({ teamsDoc: forecast.teams, snapshot, facts });
+  if (!setup) return [];
+  return planForecasts({ facts, plan, model: forecast.model, setup, rate: forecastRate(forecast.numbers) }).diagnostics;
+}
+
+function readJsonFile(path) {
+  return readFile(path, "utf8").then(JSON.parse);
 }
 
 async function notFound(res, webRoot, method) {
@@ -129,17 +150,23 @@ async function staticFile(req, res, url, webRoot) {
   }
 }
 
-export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, numbersPath = null } = {}) {
+export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, numbersPath = null, dataRoot = null } = {}) {
   const root = resolve(webRoot);
   const data = resolve(lintDir);
-  const numbers = resolve(numbersPath || resolve(root, "data/numbers.json"));
-  let repeatRatePromise;
-  const repeatRate = () => {
-    repeatRatePromise ||= readFile(numbers, "utf8").then((text) => {
-      const value = Number(JSON.parse(text).lint?.methods?.repeat_ban?.precision);
+  const modelData = resolve(dataRoot || resolve(root, "data"));
+  const numbers = resolve(numbersPath || resolve(modelData, "numbers.json"));
+  let numbersPromise;
+  let forecastPromise;
+  const numbersDoc = () => (numbersPromise ||= readJsonFile(numbers).catch(() => null));
+  const assets = {
+    dataRoot: modelData,
+    repeatRate: async () => {
+      const value = (await numbersDoc())?.lint?.methods?.repeat_ban?.precision;
       return Number.isFinite(value) ? value : null;
-    }).catch(() => null);
-    return repeatRatePromise;
+    },
+    forecast: () => (forecastPromise ||= Promise.all([readJsonFile(resolve(modelData, "model.json")),
+      readJsonFile(resolve(modelData, "teams.json")), numbersDoc()])
+      .then(([model, teams, doc]) => ({ model: prepare(model), teams, numbers: doc })).catch(() => null)),
   };
   return httpServer(async (req, res) => {
     let url;
@@ -149,7 +176,7 @@ export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, nu
       return notFound(res, root, req.method);
     }
     try {
-      if (await api(req, res, url, data, repeatRate) !== false) return;
+      if (await api(req, res, url, data, assets) !== false) return;
       if (req.method !== "GET" && req.method !== "HEAD") return notFound(res, root, req.method);
       return await staticFile(req, res, url, root);
     } catch {

@@ -141,3 +141,10 @@ def test_readme_draft_linter_matches_numbers_json():
         difference = lint["differences"][f"repeat_ban_vs_{key}"]
         ci = f"{difference['ci95'][0]:+.1f} to {difference['ci95'][1]:+.1f}"
         assert f"| {label} | {difference['points']:+.1f} | {ci} |" in text
+
+
+def test_readme_states_lint_counts_in_one_place():
+    repeat = numbers()["lint"]["methods"]["repeat_ban"]
+    text = readme()
+    for figure in (f"{repeat['came_true']:,}", f"{repeat['precision']:.1f}%"):
+        assert len(re.findall(rf"(?<![\d.,]){re.escape(figure)}", text)) == 1, figure

@@ -1,12 +1,12 @@
 # Fearless Forecast: Draft Linter
 
 In a best-of-five League of Legends series, teams ban the champions they fear.
-The Draft Linter checks a coach's plan for the next games against what the opponent already banned in this series, and against Fearless Draft.
-It flags each problem with one-click swaps ranked by that Cloud9 Kia player's own games, on a web board and in any JetBrains IDE.
+The Draft Linter checks a coach's plan for the next games against what the opponent already banned in this series, what Fearless Draft burns, and how many champions each Cloud9 Kia player has left for the games still to come.
+It flags each problem with one-click swaps ranked by that player's own games, on a web board and in any JetBrains IDE.
 
 **Live:** https://hk-cloud9.fly.dev
 
-**The number:** on 494 team-games in 139 series of 2026 LCS and LEC, repeat-ban warnings came true 743 of 1,587 times (46.8%). A meta ban list of the same size: 31.8%. That is **+15.0 points (95% CI 11.8 to 18.1)**. About half the warnings are still wrong, so the board says what happened ("banned in G1 and G2"), not what will happen.
+**The number:** on held-out 2026 LCS and LEC series, repeat-ban warnings come true clearly more often than a meta ban list of the same size; the counts, rates and intervals are in one place, the [Draft Linter](#draft-linter) tables below. About half the warnings are still wrong, so the board says what happened ("banned in G1 and G2"), not what will happen.
 
 ## Try it
 
@@ -26,7 +26,15 @@ The older forecast screens (Series, Replay, Plan, Proof) are still in the app; t
 
 ## Draft Linter
 
-The default `#lint` screen checks a five-game `.draft` plan against the opponent's earlier phase-1 bans and the series' Fearless rule. It pre-fills completed games from real series data, shows player pools from games before the series, offers one-click champion swaps, and shows a meta ban list as information rather than a prediction. The forecasting `#plan` screen remains available separately.
+The default `#lint` screen checks a five-game `.draft` plan. It pre-fills completed games from real series data, shows player pools from games before the series and offers one-click champion swaps. The checks:
+
+- `FEARLESS` (error, a rule): the champion was already picked earlier in this series. A champion repeated only inside the plan reads "also in your game 3 plan" (`DUPLICATE_PICK`).
+- `REPEAT_BAN` (warning, measured below): the opponent banned it in phase 1 of at least half of this series' earlier games.
+- `POOL_RUNWAY` (warning, a count): if the plan holds, a Cloud9 Kia player is down to 1 or 0 of their own champions (2+ games before the series) for a game still to come, after Fearless burns and the opponent's repeat bans. Each planned game shows the runway per player ("Blaber 3 left").
+- `FORECAST_BAN` (info, from the forecast model): a planned pick is in the opponent's forecast top 5 bans for that game, as of the series state with the plan's earlier games burned; the rate quoted is the forecast's measured top-5 ban hit rate from `numbers.json` (`test.bans`). The board lists the opponent's five likely bans under the planned game.
+- `META_BAN` (info): on the 21-day meta ban list, information only.
+
+Swaps never hide a clash with the coach's own later games: a champion already in another planned game is marked "also in your game 4 plan" and ranked last. The forecasting screens (Forecast: Series, Replay, Plan) remain available in the menu.
 
 The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, and Fearless rule counts. The Proof screen reads these same figures.
 
@@ -146,8 +154,10 @@ A full rebuild takes a few minutes on 4 CPUs. Training is deterministic, so a se
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from fourteen task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from twenty-two task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
+- **JetBrains Air**: from the Series screen (Task 13) on, Junie ran in JetBrains Air next to PyCharm.
+- **IntelliJ Platform plugin**: `plugin/` (Kotlin, IntelliJ Platform Gradle Plugin 2.x) brings the same checks into IntelliJ IDEA and PyCharm 2025.3+ through `POST /api/lint`, with quick fixes and a gutter popup per game ([docs/plugin.md](docs/plugin.md)).
 - **Qodana (JetBrains' code quality platform)** checked the Python code: 11 naming notes, no warnings or errors ([docs/qodana.md](docs/qodana.md), `sh scripts/qodana.sh`).
 - The prototype in `research/` and the deploy files were written with Claude Code. See [AI_SHOWCASE.md](AI_SHOWCASE.md).
 

@@ -1,0 +1,83 @@
+// The forecast inside the Linter: the opponent's likely bans for a planned game, from the same model and board state
+// as the Plan screen, with the plan's earlier games applied as Fearless burns. No DOM, so node can test it.
+
+import { boardSides, boardState } from "./board.js";
+import { ORDER } from "./draft.js";
+import { championKey, closedFor } from "./lint.js";
+import { rank, snapshotSim } from "./model.js";
+
+// The opponent's first ban turn on its side (a phase-1 ban).
+export function firstBanTurn(side) {
+  return ORDER.find((action) => action.side === side && action.type === "ban").index;
+}
+
+// The side the opponent had in its last played game, blue if none: a coach preparing the next game does not know it.
+export function opponentSide(facts, opponentId, before) {
+  const played = (facts.games || []).filter((game) => game.number < before)
+    .map((game) => (game.teams || []).find((team) => team.id === opponentId)?.side).filter(Boolean);
+  return played.at(-1) === "red" ? "red" : "blue";
+}
+
+// Top-k bans for the opponent at its first ban turn of game `game`. gone: champion names burned before that game.
+export function banForecast({ model, form, opponent, own, side, game, gone, k = 5 }) {
+  const index = new Map(model.champions.map((name, i) => [championKey(name), i]));
+  const unavailable = [...new Set(gone.map((name) => index.get(championKey(name))).filter((i) => i !== undefined))];
+  const sides = boardSides({ opp: opponent, own, side, draft: [], sim: form.sim, roles: form.roles || [] });
+  const state = boardState({ k: firstBanTurn(side), game, unavailable, nBurned: unavailable.length, sides,
+    meta: form.meta, n: model.champions.length });
+  return rank({ ...model, sim: form.sim }, state, k);
+}
+
+// The form the forecast reads: the series' Plan snapshot (as of its game 3) when there is one, else the latest form
+// in teams.json. Null when either team is missing from teams.json.
+export function forecastForm({ teamsDoc, snapshot, facts }) {
+  const own = (facts.teams || []).find((team) => team.id === facts.cloud9?.id) || facts.teams?.[0];
+  const opponent = (facts.teams || []).find((team) => team.id !== own?.id);
+  const seat = (team) => {
+    const base = (teamsDoc.teams || []).find((row) => row.id === team?.id);
+    if (!base) return null;
+    const formed = snapshot ? (snapshot.teams || []).find((row) => row.id === team.id) : null;
+    return { team: formed ? { ...base, ...formed } : base, name: team.name };
+  };
+  const sides = { own: seat(own), opponent: seat(opponent) };
+  if (!sides.own || !sides.opponent) return null;
+  const form = snapshot
+    ? { meta: snapshot.meta, sim: snapshotSim(snapshot.similarity), roles: snapshot.champion_roles || [] }
+    : { meta: teamsDoc.meta, sim: null, roles: teamsDoc.champion_roles || [] };
+  const label = snapshot ? `Form as of game ${snapshot.game} of this series` : `Latest form, games up to ${String(teamsDoc.as_of).slice(0, 10)}`;
+  return { form, label, ...sides };
+}
+
+// The opponent's top 5 bans for every planned game still to play, and the FORECAST_BAN notes they raise.
+export function planForecasts({ facts, plan, model, setup, rate }) {
+  const byGame = new Map();
+  const diagnostics = [];
+  const playedThrough = plan.hasPlayedThrough ? plan.playedThrough : 0;
+  const form = { ...setup.form, sim: setup.form.sim || model.sim };
+  const games = new Set((plan.games || []).filter((game) => game.number > playedThrough && !game.outOfRange).map((game) => game.number));
+  for (const game of [...games].sort((a, b) => a - b)) {
+    const gone = [...closedFor(facts, plan, game).burned.keys()];
+    const top = banForecast({ model, form, opponent: setup.opponent, own: setup.own,
+      side: opponentSide(facts, setup.opponent.team.id, game), game, gone });
+    byGame.set(game, top);
+    diagnostics.push(...forecastDiagnostics(plan, game, top, setup.opponent.name, rate));
+  }
+  return { byGame, diagnostics };
+}
+
+export function forecastRate(numbers) {
+  const rate = numbers?.test?.bans?.model?.top5;
+  return Number.isFinite(rate) ? rate : null;
+}
+
+// FORECAST_BAN (info): a planned Cloud9 Kia pick of this game that is in the opponent's forecast top 5 bans.
+export function forecastDiagnostics(plan, game, top, opponentName, rate) {
+  const keys = new Set(top.map((entry) => championKey(entry.champion)));
+  const picks = (plan.games || []).find((entry) => entry.number === game)?.picks || [];
+  const measured = rate === null ? "" : ` (on 2026 data the real ban was in the forecast's top 5 on ${rate}% of ban turns)`;
+  return picks.filter((pick) => keys.has(championKey(pick.champion))).map((pick) => ({
+    line: pick.line, col: pick.col, len: pick.len, severity: "info", code: "FORECAST_BAN",
+    message: `${opponentName}'s forecast puts ${pick.champion} in its top 5 bans for game ${game}${measured}.`,
+    source: "Ban forecast", fixes: [],
+  }));
+}

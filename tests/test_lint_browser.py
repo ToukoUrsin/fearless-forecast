@@ -12,8 +12,30 @@ FIXTURE = ROOT / "tests" / "fixtures" / "lint_lyon.json"
 SERIES_FIXTURE = ROOT / "tests" / "fixtures" / "series_c9_sample.json"
 
 
-def test_linter_at_phone_and_desktop_and_capture_screenshots():
-    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+def type_plan(page, text):
+    """One input event, like a user edit; fill() retries when the board rewrites played lines."""
+    page.locator(".lint-text").evaluate(
+        "(node, text) => { node.value = text; node.dispatchEvent(new InputEvent('input')); }", text)
+
+
+def tiny_forecast(champions):
+    """A hand-made model with no trees: the shortlist order decides, and LYON's ban habit puts Vi first."""
+    zeros = [0] * len(champions)
+
+    def team(team_id, name, banned):
+        habit = {"bans": [5 if c == banned else 0 for c in champions], "picks": zeros, "banned_against": zeros}
+        return {"id": team_id, "name": name, "banned_30d": zeros, "history": habit, "players": [
+            {"id": f"{team_id}-1", "name": f"{name} One", "role": 0, "counts": zeros, "recent": zeros,
+             "days_since": [999] * len(champions)}]}
+
+    model = {"feature_names": [], "champions": champions, "shortlist": 8, "trees": [],
+             "similarity": [[1 if i == j else 0 for j in range(len(champions))] for i in range(len(champions))]}
+    teams = {"as_of": "2026-10-01", "champion_roles": [], "meta": {key: zeros for key in ("pick", "pres", "ban", "recent")},
+             "teams": [team("c9", "Cloud9 Kia", ""), team("lyon", "LYON", "Vi")]}
+    return model, teams
+
+
+def make_handler():
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -41,7 +63,9 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         team["real_picks"] = []
     numbers = {"lint": {"team_games": 120, "series": 60, "methods": {
         "repeat_ban": {"warned": 5, "came_true": 3, "precision": 60.0},
-        "meta": {"warned": 5, "came_true": 2, "precision": 40.0}}}}
+        "meta": {"warned": 5, "came_true": 2, "precision": 40.0}}},
+        "test": {"bans": {"model": {"top5": 57.7}}}}
+    model, teams = tiny_forecast(facts["champions"])
 
     def handle(route):
         request = route.request
@@ -62,19 +86,112 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
             return route.fulfill(content_type="application/json", body=json.dumps(doc))
         if path == "/data/numbers.json":
             return route.fulfill(content_type="application/json", body=json.dumps(numbers))
+        if path == "/data/model.json":
+            return route.fulfill(content_type="application/json", body=json.dumps(model))
+        if path == "/data/teams.json":
+            return route.fulfill(content_type="application/json", body=json.dumps(teams))
+        if path.startswith("/data/snapshots/"):
+            return route.fulfill(status=404, body="not found")
         name = unquote(path.lstrip("/")) or "index.html"
         file = (WEB / name).resolve()
         if not file.is_relative_to(WEB) or not file.is_file():
             return route.fulfill(status=404, body="not found")
         return route.fulfill(path=file)
 
+    return handle
+
+
+def launch(playwright):
+    try:
+        return playwright.chromium.launch(headless=True)
+    except Exception as error:
+        pytest.skip(f"Headless Chromium is unavailable: {error}")
+
+
+def test_linter_keeps_state_across_tabs_hashes_and_keyboard():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    handle = make_handler()
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", handle)
+        page.goto("http://fearless.test/", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".strap-long").inner_text().startswith(
+            "Check a best-of-five draft plan against what the opponent already banned, what Fearless burns, "
+            "and how many champions each player has left.")
+        intro = page.locator(".lint-intro")
+        assert intro.get_by_role("link", name="download the plugin").get_attribute("href") == "/downloads/draft-linter.zip"
+        assert "Bo5" in page.locator("#lint-series option").first.inner_text()
+
+        page.locator(".lint-hero-fixes .lint-fix").first.click()
+        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        swapped = page.locator(".lint-text").input_value()
+        page.get_by_role("link", name="Forecast: Series", exact=True).click()
+        page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
+        page.locator(".brand a").click()
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".lint-text").input_value() == swapped
+        assert "null" not in page.url
+
+        page.evaluate("location.hash = '#lint?series=3000378'")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".lint-text").input_value() == swapped and "null" not in page.url
+        page.evaluate("location.hash = '#lint?series=3000378&game=1'")
+        page.get_by_role("heading", name="Plan for game 1").wait_for()
+        assert "game=1" in page.url and "null" not in page.url
+        page.evaluate("location.hash = '#lint?series=9999'")
+        page.get_by_text("Series 9999 was not found; opened the default series.", exact=False).wait_for()
+        assert page.locator("#lint-series").input_value() == "3000378"
+
+        page.locator("#lint-game").select_option("3")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".lint-marks").get_attribute("tabindex") == "-1"
+        button = page.locator('.lint-game[data-game="4"] .lint-role[data-role="top"] .lint-role-pick')
+        button.focus()
+        page.keyboard.press("Enter")
+        search = page.locator('.lint-game[data-game="4"] .lint-pool-search')
+        assert search.evaluate("node => node === document.activeElement")
+        search.fill("zzzz")
+        page.get_by_text("No champion matches.", exact=True).wait_for()
+        search.fill("Akshan")
+        assert page.locator(".lint-option", has_text="Akshan").count() == 1
+        page.keyboard.press("Escape")
+        assert page.locator(".lint-picker").count() == 0
+        assert page.evaluate("document.activeElement.matches('.lint-game[data-game=\"4\"] .lint-role[data-role=\"top\"] .lint-role-pick')")
+
+        text = page.locator(".lint-text").input_value()
+        type_plan(page, text.replace("game 3\n", "game 0\ntop: Jax\ngame 3\n", 1))
+        kept = page.locator(".lint-text").input_value()
+        assert "game 0\ntop: Jax\ngame 3\n" in kept
+        page.locator('.lint-diagnostic[data-code="GAME_RANGE"]').wait_for()
+        assert page.locator(".lint-edit-note").inner_text() == ""
+
+        page.locator("#lint-series").select_option("3000499")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        page.locator("#lint-series").select_option("3000378")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".lint-text").input_value() == kept
+
+        big = "series 3000378 # played through 2\n" + "\n".join(["# note"] * 250)
+        type_plan(page, big)
+        page.get_by_text("Plan is limited to 200 lines and 20 KB.", exact=True).wait_for()
+        assert "plan=" not in page.url or len(page.url) < 6000
+
+        page.set_viewport_size({"width": 430, "height": 900})
+        type_plan(page, kept)
+        assert page.locator(".lint-editor").evaluate("node => node.getBoundingClientRect().width") > 300
+        assert page.locator(".lint-game").first.evaluate("node => node.getBoundingClientRect().width") > 300
+        browser.close()
+
+
+def test_linter_at_phone_and_desktop_and_capture_screenshots():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    handle = make_handler()
     shots = Path(os.environ.get("LINT_SCREENSHOTS_DIR", ROOT / "build"))
     shots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        try:
-            browser = playwright.chromium.launch(headless=True)
-        except Exception as error:
-            pytest.skip(f"Headless Chromium is unavailable: {error}")
+        browser = launch(playwright)
         page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
         page.route("**/*", handle)
         page.goto("http://fearless.test/#lint", wait_until="networkidle")
@@ -115,6 +232,8 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.locator(".lint-text").fill(planned.replace("game 4\n", "game 4\njungle: Skarner\n", 1))
         fearless = page.locator('.lint-diagnostic[data-code="FEARLESS"]')
         fearless.get_by_text("already picked by", exact=False).wait_for()
+        page.locator(".lint-text").blur()
+        page.evaluate("scrollTo(0, 0); document.querySelector('.lint-source-col').scrollTop = 0")
         repeated = page.locator('.lint-diagnostic[data-code="REPEAT_BAN"]')
         assert fearless.evaluate("node => node.getBoundingClientRect().top") < repeated.evaluate(
             "node => node.getBoundingClientRect().top")
@@ -137,7 +256,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         planned = page.locator(".lint-text").input_value()
         assert "game 1 # played · real draft" in planned
         edited = planned.replace("top: Gnar", "top: UnknownChamp")
-        page.locator(".lint-text").fill(edited)
+        type_plan(page, edited)
         page.get_by_text("Played game lines and the header come from the real draft; edits were restored.", exact=True).wait_for()
         restored = page.locator(".lint-text").input_value()
         assert "top: Gnar" in restored and "game 3\njungle: Vi\nmid: Seraphine" in restored
@@ -150,15 +269,16 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         gone = page.locator('.lint-option.is-burned').filter(has_text="gone · G1")
         gone.wait_for()
         assert gone.is_disabled()
-        picker.fill("Wuk")
+        picker.fill("Lee S")
         picker.press("Enter")
-        assert page.locator('.lint-game').nth(3).locator('.lint-role[data-role="jungle"] .tile').inner_text() == "Wukong"
+        assert page.locator('.lint-game').nth(3).locator('.lint-role[data-role="jungle"] .tile').inner_text() == "Lee Sin"
 
         plan = page.locator(".lint-text").input_value().replace("mid: Seraphine", "mid: Yone")
         page.locator(".lint-text").fill(plan)
         assert "mid: Yone" in page.locator(".lint-text").input_value()
         page.locator(".lint-hero-fixes").get_by_role("button", name="Swap to Viego (Cloud9's jungle, 8 games)").click()
-        page.get_by_text("Plan builds: 0 errors, 0 warnings.", exact=True).wait_for()
+        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        assert page.locator(".lint-status").inner_text() == "Plan builds: 0 errors, 0 warnings"
         assert page.locator(".lint-status").evaluate("node => node.classList.contains('is-clean')")
         assert page.locator(".lint-mark.is-warning").count() == 0
         row = page.locator(".lint-game").first.element_handle()
@@ -167,10 +287,16 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.get_by_role("button", name="Play the next real game").click()
         page.locator('.lint-game[data-game="3"] .lint-game-results').get_by_text(
             "Vi re-banned by LYON, you swapped it out.", exact=True).wait_for()
+        assert page.locator(".lint-hero-text").inner_text() == (
+            "Game 3: LYON banned Vi again, you swapped it out. 1 of 1 repeat-ban warnings came true.")
         page.get_by_role("heading", name="Plan for game 4").wait_for()
         page.get_by_role("button", name="Play the next real game").click()
-        page.get_by_role("heading", name="Plan for game 5").wait_for()
-        assert page.get_by_role("button", name="No more games").is_disabled()
+        page.get_by_role("heading", name="No more real games: Cloud9 Kia 1–1 LYON").wait_for()
+        assert page.locator(".lint-game.is-current").count() == 0
+        ended = page.get_by_role("button", name="No more games")
+        assert ended.is_disabled()
+        colours = ended.evaluate("node => [getComputedStyle(node).color, getComputedStyle(node).backgroundColor]")
+        assert colours[0] != colours[1] and colours[1] != "rgb(22, 21, 15)", colours
         page.get_by_text("1 of 1 repeat-ban warnings came true. No more games.", exact=True).wait_for()
         page.screenshot(path=str(shots / "lint-played.png"), full_page=True)
 
@@ -185,7 +311,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.get_by_role("heading", name="Plan for game 5").wait_for()
         assert page.locator("#lint-series").input_value() == "3000378"
 
-        page.get_by_role("link", name="Series", exact=True).click()
+        page.get_by_role("link", name="Forecast: Series", exact=True).click()
         page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
         assert page.locator("#series-picker option").first.get_attribute("value") == "900200"
         figures = page.locator(".tally .tally-n").all_inner_texts()
@@ -194,4 +320,78 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         game_five = page.locator(".prep-title", has_text="Game 5")
         assert game_five.evaluate("node => getComputedStyle(node).whiteSpace") == "nowrap"
         assert game_five.evaluate("node => node.getBoundingClientRect().height <= 24")
+        browser.close()
+
+def test_linter_runway_forecast_history_and_one_product():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    handle = make_handler()
+    shots = Path(os.environ.get("LINT_SCREENSHOTS_DIR", ROOT / "build")) / "t22"
+    shots.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 830})
+        page.route("**/*", handle)
+        page.goto("http://fearless.test/", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".brand").inner_text() == "Fearless Forecast: Draft Linter"
+        assert page.locator(".strap-long").inner_text() == ("Check a best-of-five draft plan against what the opponent "
+                                                            "already banned, what Fearless burns, and how many champions each player has left.")
+        assert page.locator(".skip").inner_text() == "Skip to the board"
+        assert page.locator(".nav a").all_text_contents() == [
+            "Linter", "Forecast: Series", "Forecast: Replay", "Forecast: Plan", "Proof"]
+
+        forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
+        forecast.get_by_role("heading", name="LYON's likely bans next game").wait_for()
+        assert forecast.locator("li").count() == 5
+        assert forecast.locator("li").first.inner_text().startswith("Vi")
+        page.locator(".lint-notes summary").click()
+        page.get_by_text("LYON's forecast puts Vi in its top 5 bans for game 3 (on 2026 data the real ban was in the "
+                         "forecast's top 5 on 57.7% of ban turns).", exact=True).wait_for()
+        runway = page.locator('.lint-game[data-game="3"] .lint-runway')
+        assert "Blaber 3 left" in runway.inner_text()
+        page.screenshot(path=str(shots / "lint-default-1440x830.png"), full_page=False)
+
+        default = page.locator(".lint-text").input_value()
+        page.locator(".lint-hero-fixes .lint-fix").first.click()
+        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        page.go_back()
+        page.locator(".lint-hero").get_by_text("LYON banned Vi in games 1 and 2.", exact=False).wait_for()
+        assert page.locator(".lint-text").input_value() == default
+        assert page.url.startswith("http://fearless.test/")
+        page.locator("#lint-game").select_option("4")
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        page.go_back()
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        page.get_by_role("button", name="Play the next real game").click()
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        page.go_back()
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.get_by_role("button", name="Play the next real game").is_enabled()
+        assert page.locator(".lint-game-results").count() == 0
+
+        planned = default.replace("jungle: Vi", "jungle: Viego").replace("game 4\n", "game 4\njungle: Sejuani\n", 1)
+        type_plan(page, planned)
+        warning = page.locator('.lint-diagnostic[data-code="POOL_RUNWAY"]')
+        warning.get_by_text("If this plan holds, Blaber has 1 jungler left for game 5: Wukong (2 games).",
+                            exact=False).wait_for()
+        assert "Vi is repeat-banned; Viego, Sejuani, Skarner are used in games 1, 3 and 4." in warning.inner_text()
+        assert page.locator('.lint-game[data-game="4"] .lint-role[data-role="jungle"] .lint-badge').inner_text() == "POOL_RUNWAY"
+        assert page.locator(".lint-edit-note").inner_text() == ""
+        assert page.locator(".lint-hero-text").inner_text().startswith("If this plan holds, Blaber has 1 jungler left")
+        low = page.locator('.lint-game[data-game="5"] .lint-runway-player.is-low')
+        assert low.inner_text() == "Blaber 1 left"
+        page.locator(".lint-text").blur()
+        page.evaluate("scrollTo(0, 0)")
+        page.screenshot(path=str(shots / "lint-runway-1440x830.png"), full_page=False)
+        page.set_viewport_size({"width": 1920, "height": 1080})
+        page.screenshot(path=str(shots / "lint-runway-1920.png"), full_page=True)
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= 390")
+        page.screenshot(path=str(shots / "lint-runway-390.png"), full_page=True)
+
+        type_plan(page, "")
+        page.get_by_text("The plan is empty. Add a game line, or press Reset to the real series.", exact=True).first.wait_for()
+        assert page.locator(".lint-status").inner_text() == "The plan is empty. Add a game line, or press Reset to the real series."
+        page.get_by_role("button", name="Reset to the real series").click()
+        assert page.locator(".lint-text").input_value().startswith("series 3000378 # played through 2")
         browser.close()

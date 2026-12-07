@@ -223,7 +223,8 @@ def export_lint(games, champs, out_dir=WEB_LINT, game_rows=None):
         doc = series_doc(series_id, rows, games, champs, rules, game_rows)
         (out_dir / f"{series_id}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
         index["series"].append({"id": series_id, "date": doc["date"], "league": doc["league"], "event": doc["event"],
-                                "teams": [t["name"] for t in doc["teams"]], "games": len(rows), "best_of": doc["best_of"]})
+                                "teams": [t["name"] for t in doc["teams"]], "games": len(rows), "best_of": doc["best_of"],
+                                "score": doc["score"]})
     (out_dir / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     return index
 

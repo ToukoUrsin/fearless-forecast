@@ -8,7 +8,7 @@ Returns the exported facts document for one 2026 series. Unknown ids return `404
 
 ## `POST /api/lint`
 
-Request:
+Request (`series` accepts a string or integer id):
 
 ```json
 {"series":"3000378","plan":"series 3000378 # played through 2\ngame 3\njungle: Vi"}
@@ -77,8 +77,14 @@ The response follows this JSON Schema (Draft 2020-12):
 
 Malformed JSON and missing request fields return `400`; oversized request bodies return `413`; an unknown series returns `404`.
 
-`evidence` is optional and only appears on `REPEAT_BAN`: one entry per earlier phase-1 ban, with the game, the ban's number in that draft and the 1-based Replay step. The rate in the message is the measured REPEAT_BAN precision from `numbers.json`; without it the message ends "Plan for it gone."
+`evidence` is optional and only appears on `REPEAT_BAN`: one entry per earlier phase-1 ban, with the game, the ban's number in that draft and the 1-based Replay step. The rate in the message is the measured REPEAT_BAN precision from `numbers.json`; without it the message ends "Plan for it gone." Plans are limited to 200 lines and 20 KB; oversized plans return one `PLAN_SIZE` diagnostic.
 
 Diagnostics are ordered by severity (`error`, `warning`, then `info`), then by source line and column. The API and board use the same order.
 
-Codes: `PLAN_SYNTAX`, `PLAN_SERIES`, `GAME_RANGE` (a game outside 1–5; its picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS`, `REPEAT_BAN` and `META_BAN` (info). Champion names match regardless of case, spaces and punctuation.
+Codes: `PLAN_SYNTAX`, `PLAN_SIZE`, `PLAN_SERIES` (an absent played-through header is an info note; all games are treated as unplayed), `PLAYED_EDIT` (info when a played block differs from the real draft), `GAME_RANGE` (outside the series' best-of; picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line; also a champion repeated across planned games, "Azir is also in your game 3 plan"), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS` (only for champions picked in played games), `REPEAT_BAN`, `POOL_RUNWAY`, `FORECAST_BAN` (info) and `META_BAN` (info). Champion names match regardless of case, spaces and punctuation.
+
+Swap fixes never silently reuse a champion from another planned game: such a swap is labelled "also in your game N plan" and ranked last.
+
+`POOL_RUNWAY` (warning): for each Cloud9 Kia player and each game still to play up to the last possible game (5 in a Bo5, 3 in a Bo3), the champions with 2+ games in the player's pool before the series, minus Fearless burns (played games and the plan's earlier picks, either team) and minus the opponent's repeat bans (once flagged in this series, they stay closed). It fires once per player, when a plan line uses one of those champions and the player is down to 1 or 0 for a game still to come; it sits on the plan line that used up the second-to-last option. Example: "If this plan holds, Blaber has 1 jungler left for game 5: Poppy (7 games). Vi is repeat-banned; Sejuani, Skarner, Wukong are used in games 2 to 4." Fixes swap that line to a champion outside the player's runway, ranked by games.
+
+`FORECAST_BAN` (info): the opponent's top 5 bans for each planned game from the forecast model in `web/js/model.js` (the Plan screen's model), at its first ban turn, with the plan's earlier games burned. Form: the series' Plan snapshot (as of game 3) when one exists, else the latest `teams.json`. Fires when a planned Cloud9 Kia pick of that game is in the top 5: "LYON's forecast puts Vi in its top 5 bans for game 3 (on 2026 data the real ban was in the forecast's top 5 on 57.7% of ban turns)". The rate is `numbers.json` `test.bans.model.top5`. The model is plain JavaScript, so the server runs it too and `/api/lint` returns `FORECAST_BAN`; when `model.json` or `teams.json` is missing, or a team is not in `teams.json`, the note is simply absent.

@@ -83,3 +83,4 @@ def test_export_adds_winners_format_score_and_cloud9_first(tmp_path):
     assert doc["games"][0]["teams"][0]["name"] == "Cloud9 Kia"
     assert index["series"][0]["teams"][0] == "Cloud9 Kia"
     assert index["series"][0]["best_of"] == 5
+    assert index["series"][0]["score"] == {"cloud9": 1, "opponent": 1}

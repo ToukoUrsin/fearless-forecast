@@ -11,9 +11,20 @@ def nav(page):
 
 
 def test_linter_is_first_screen_in_the_nav_on_every_page():
-    wanted = [("lint", "Linter"), ("series", "Series"), ("replay", "Replay"), ("plan", "Plan"), ("proof", "Proof")]
+    wanted = [("lint", "Linter"), ("series", "Forecast: Series"), ("replay", "Forecast: Replay"),
+              ("plan", "Forecast: Plan"), ("proof", "Proof")]
     for page in ("index.html", "built.html", "404.html"):
         assert nav(page) == wanted, page
+
+
+def test_every_page_presents_one_product_with_the_linter_tagline():
+    tagline = ("Check a best-of-five draft plan against what the opponent already banned, what Fearless burns, "
+               "and how many champions each player has left.")
+    for page in ("index.html", "built.html", "404.html"):
+        html = (WEB / page).read_text()
+        assert re.search(r'class="brand"><a [^>]*>Fearless Forecast: Draft Linter</a>', html), page
+        assert f'<span class="strap-long">{tagline}</span>' in html, page
+    assert '<a class="skip" href="#main">Skip to the board</a>' in (WEB / "index.html").read_text()
 
 
 def test_linter_is_the_default_route_and_the_only_screen_shown_before_the_router_runs():

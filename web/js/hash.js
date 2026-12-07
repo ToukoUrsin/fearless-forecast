@@ -101,11 +101,15 @@ export function proofHash({ slice }) {
 
 export function lintFromHash(raw) {
   const series = decode(raw.series || "");
-  const plan = decode(raw.plan || "");
+  const candidate = decode(raw.plan || "");
+  const plan = new TextEncoder().encode(candidate).length <= 4096 ? candidate : "";
   const planSeries = plan.match(/^\s*series\s+([^\s#]+)/im)?.[1] || "";
-  return { series, game: count(raw.game, 3, GAMES), plan: planSeries === series ? plan : "" };
+  return { series, game: count(raw.game, 1, GAMES), plan: planSeries === series ? plan : "" };
 }
 
 export function lintHash({ series, game, plan = "" }) {
-  return `#lint${query([["series", encodeURIComponent(series)], ["game", game], ["plan", plan ? encodeURIComponent(plan) : ""]])}`;
+  const selectedGame = count(String(game ?? ""), 1, GAMES) || 1;
+  const selectedPlan = new TextEncoder().encode(plan).length <= 4096 ? plan : "";
+  return `#lint${query([["series", encodeURIComponent(series)], ["game", selectedGame],
+    ["plan", selectedPlan ? encodeURIComponent(selectedPlan) : ""]])}`;
 }

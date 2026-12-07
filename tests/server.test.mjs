@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -16,8 +16,9 @@ before(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "draft-lint-server-"));
   await cp(join(root, "tests/fixtures/lint_lyon.json"), join(dataDir, "3000378.json"));
   numbersPath = join(dataDir, "numbers.json");
-  await writeFile(numbersPath, JSON.stringify({ lint: { methods: { repeat_ban: { precision: 47 } } } }));
-  server = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath });
+  await writeFile(numbersPath, JSON.stringify({ lint: { methods: { repeat_ban: { precision: 47 } } },
+    test: { bans: { model: { top5: 57.7 } } } }));
+  server = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath, dataRoot: dataDir });
   await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -46,6 +47,13 @@ test("POST /api/lint matches champion names regardless of case, spaces and punct
   assert.equal(body.diagnostics.some((item) => item.code === "UNKNOWN_CHAMPION"), false);
 });
 
+test("POST /api/lint accepts a numeric series id", async () => {
+  const response = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: 3000378, plan: "series 3000378\ngame 3\njungle: Vi" }) });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).series, "3000378");
+});
+
 test("GET /api/series/:id returns facts and unknown ids are 404", async () => {
   const response = await fetch(`${base}/api/series/3000378`);
   assert.equal(response.status, 200);
@@ -69,4 +77,36 @@ test("invalid API requests fail with a client error", async () => {
   const response = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
     body: "not-json" });
   assert.equal(response.status, 400);
+});
+// A hand-made model with no trees: the shortlist order decides, and LYON's ban habit puts Vi first.
+async function writeTinyForecast(dir, champions) {
+  const zeros = () => champions.map(() => 0);
+  const habit = (banned) => ({ bans: champions.map((name) => (name === banned ? 5 : 0)), picks: zeros(), banned_against: zeros() });
+  const team = (id, name, banned) => ({ id, name, banned_30d: zeros(), history: habit(banned),
+    players: [{ id: `${id}-1`, name: `${name} One`, role: 0, counts: zeros(), recent: zeros(), days_since: champions.map(() => 999) }] });
+  await writeFile(join(dir, "model.json"), JSON.stringify({ feature_names: [], champions, shortlist: 8, trees: [],
+    similarity: champions.map((_, i) => champions.map((__, j) => (i === j ? 1 : 0))) }));
+  await writeFile(join(dir, "teams.json"), JSON.stringify({ as_of: "2026-10-01", champion_roles: [],
+    meta: { pick: zeros(), pres: zeros(), ban: zeros(), recent: zeros() },
+    teams: [team("c9", "Cloud9 Kia", ""), team("lyon", "LYON", "Vi")] }));
+}
+
+test("POST /api/lint adds FORECAST_BAN from the same forecast model as the board", async () => {
+  const facts = JSON.parse(await readFile(join(dataDir, "3000378.json"), "utf8"));
+  await writeTinyForecast(dataDir, facts.champions);
+  const forecastServer = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath, dataRoot: dataDir });
+  await new Promise((resolveListen) => forecastServer.listen(0, "127.0.0.1", resolveListen));
+  try {
+    const response = await fetch(`http://127.0.0.1:${forecastServer.address().port}/api/lint`, { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ series: "3000378", plan: "series 3000378 # played through 2\ngame 3\njungle: Vi" }) });
+    const body = await response.json();
+    const note = body.diagnostics.find((item) => item.code === "FORECAST_BAN");
+    assert.equal(note.severity, "info");
+    assert.equal(note.message, "LYON's forecast puts Vi in its top 5 bans for game 3 "
+      + "(on 2026 data the real ban was in the forecast's top 5 on 57.7% of ban turns).");
+    assert.deepEqual(body.diagnostics.map((item) => item.severity), ["warning", "info"]);
+  } finally {
+    await new Promise((resolveClose) => forecastServer.close(resolveClose));
+  }
 });

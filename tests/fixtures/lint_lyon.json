@@ -4,17 +4,152 @@
   "league": "LCS",
   "best_of": 5,
   "fearless": "both",
-  "champions": ["Ahri", "Garen", "Gnar", "Jinx", "K'Sante", "Lulu", "Nami", "Orianna", "Seraphine", "Syndra", "Vi", "Viego", "Wukong", "Yone"],
+  "champions": [
+    "Ahri",
+    "Garen",
+    "Gnar",
+    "Jinx",
+    "K'Sante",
+    "Lulu",
+    "Nami",
+    "Orianna",
+    "Seraphine",
+    "Syndra",
+    "Vi",
+    "Viego",
+    "Wukong",
+    "Yone",
+    "Sejuani",
+    "Skarner",
+    "Azir",
+    "Taliyah",
+    "Renekton",
+    "Jax",
+    "Kai'Sa",
+    "Ezreal",
+    "Rakan",
+    "Nautilus"
+  ],
   "teams": [
     {
       "id": "c9",
       "name": "Cloud9 Kia",
       "players": [
-        {"id": "c-top", "name": "Thanatos", "role": "top", "pool": [{"champion": "Gnar", "games": 8}, {"champion": "Garen", "games": 5}]},
-        {"id": "c-jng", "name": "Blaber", "role": "jungle", "pool": [{"champion": "Vi", "games": 10}, {"champion": "Viego", "games": 8}, {"champion": "Wukong", "games": 2}]},
-        {"id": "c-mid", "name": "Loki", "role": "mid", "pool": [{"champion": "Seraphine", "games": 9}, {"champion": "Ahri", "games": 7}, {"champion": "Yone", "games": 10}]},
-        {"id": "c-bot", "name": "Zven", "role": "bot", "pool": [{"champion": "Jinx", "games": 12}]},
-        {"id": "c-sup", "name": "Vulcan", "role": "support", "pool": [{"champion": "Lulu", "games": 8}]}
+        {
+          "id": "c-top",
+          "name": "Thanatos",
+          "role": "top",
+          "pool": [
+            {
+              "champion": "Gnar",
+              "games": 8
+            },
+            {
+              "champion": "Garen",
+              "games": 5
+            },
+            {
+              "champion": "Renekton",
+              "games": 6
+            },
+            {
+              "champion": "Jax",
+              "games": 4
+            }
+          ]
+        },
+        {
+          "id": "c-jng",
+          "name": "Blaber",
+          "role": "jungle",
+          "pool": [
+            {
+              "champion": "Vi",
+              "games": 10
+            },
+            {
+              "champion": "Viego",
+              "games": 8
+            },
+            {
+              "champion": "Wukong",
+              "games": 2
+            },
+            {
+              "champion": "Sejuani",
+              "games": 6
+            },
+            {
+              "champion": "Skarner",
+              "games": 5
+            }
+          ]
+        },
+        {
+          "id": "c-mid",
+          "name": "Loki",
+          "role": "mid",
+          "pool": [
+            {
+              "champion": "Seraphine",
+              "games": 9
+            },
+            {
+              "champion": "Ahri",
+              "games": 7
+            },
+            {
+              "champion": "Yone",
+              "games": 10
+            },
+            {
+              "champion": "Azir",
+              "games": 5
+            },
+            {
+              "champion": "Taliyah",
+              "games": 3
+            }
+          ]
+        },
+        {
+          "id": "c-bot",
+          "name": "Zven",
+          "role": "bot",
+          "pool": [
+            {
+              "champion": "Jinx",
+              "games": 12
+            },
+            {
+              "champion": "Kai'Sa",
+              "games": 7
+            },
+            {
+              "champion": "Ezreal",
+              "games": 5
+            }
+          ]
+        },
+        {
+          "id": "c-sup",
+          "name": "Vulcan",
+          "role": "support",
+          "pool": [
+            {
+              "champion": "Lulu",
+              "games": 8
+            },
+            {
+              "champion": "Rakan",
+              "games": 6
+            },
+            {
+              "champion": "Nautilus",
+              "games": 4
+            }
+          ]
+        }
       ]
     },
     {
@@ -23,15 +158,50 @@
       "players": []
     }
   ],
-  "cloud9": {"id": "c9", "name": "Cloud9 Kia"},
-  "meta_bans": [{"champion": "Yone", "games": 4}],
+  "cloud9": {
+    "id": "c9",
+    "name": "Cloud9 Kia"
+  },
+  "meta_bans": [
+    {
+      "champion": "Yone",
+      "games": 4
+    }
+  ],
   "games": [
     {
       "number": 1,
       "winner": "c9",
       "teams": [
-        {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Gnar"}], "bans": []},
-        {"id": "lyon", "name": "LYON", "picks": [{"champion": "Orianna"}], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Ahri", "phase": 1}]}
+        {
+          "id": "c9",
+          "name": "Cloud9 Kia",
+          "picks": [
+            {
+              "champion": "Gnar"
+            }
+          ],
+          "bans": []
+        },
+        {
+          "id": "lyon",
+          "name": "LYON",
+          "picks": [
+            {
+              "champion": "Orianna"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Vi",
+              "phase": 1
+            },
+            {
+              "champion": "Ahri",
+              "phase": 1
+            }
+          ]
+        }
       ],
       "actions": []
     },
@@ -39,8 +209,31 @@
       "number": 2,
       "winner": "lyon",
       "teams": [
-        {"id": "c9", "name": "Cloud9 Kia", "picks": [{"champion": "Jinx"}], "bans": []},
-        {"id": "lyon", "name": "LYON", "picks": [{"champion": "Syndra"}], "bans": [{"champion": "Vi", "phase": 1}]}
+        {
+          "id": "c9",
+          "name": "Cloud9 Kia",
+          "picks": [
+            {
+              "champion": "Jinx"
+            }
+          ],
+          "bans": []
+        },
+        {
+          "id": "lyon",
+          "name": "LYON",
+          "picks": [
+            {
+              "champion": "Syndra"
+            }
+          ],
+          "bans": [
+            {
+              "champion": "Vi",
+              "phase": 1
+            }
+          ]
+        }
       ],
       "actions": []
     },
@@ -48,8 +241,27 @@
       "number": 3,
       "winner": null,
       "teams": [
-        {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
-        {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Vi", "phase": 1}, {"champion": "Seraphine", "phase": 1}]}
+        {
+          "id": "c9",
+          "name": "Cloud9 Kia",
+          "picks": [],
+          "bans": []
+        },
+        {
+          "id": "lyon",
+          "name": "LYON",
+          "picks": [],
+          "bans": [
+            {
+              "champion": "Vi",
+              "phase": 1
+            },
+            {
+              "champion": "Seraphine",
+              "phase": 1
+            }
+          ]
+        }
       ],
       "actions": []
     },
@@ -57,8 +269,23 @@
       "number": 4,
       "winner": null,
       "teams": [
-        {"id": "c9", "name": "Cloud9 Kia", "picks": [], "bans": []},
-        {"id": "lyon", "name": "LYON", "picks": [], "bans": [{"champion": "Seraphine", "phase": 1}]}
+        {
+          "id": "c9",
+          "name": "Cloud9 Kia",
+          "picks": [],
+          "bans": []
+        },
+        {
+          "id": "lyon",
+          "name": "LYON",
+          "picks": [],
+          "bans": [
+            {
+              "champion": "Seraphine",
+              "phase": 1
+            }
+          ]
+        }
       ],
       "actions": []
     }

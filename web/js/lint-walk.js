@@ -1,4 +1,4 @@
-import { championKey } from "./lint.js";
+import { championKey, seriesBestOf } from "./lint.js";
 
 const CLOUD9 = "Cloud9 Kia";
 
@@ -23,12 +23,8 @@ export function seriesFormat(facts) {
     if (winner && winner === own?.id) score.cloud9 += 1;
     if (winner && winner === opponent?.id) score.opponent += 1;
   }
+  const bestOf = seriesBestOf(facts);
   const explicit = Number(facts.best_of);
-  let bestOf = [3, 5].includes(explicit) ? explicit : null;
-  if (!bestOf) {
-    bestOf = Math.max(score.cloud9, score.opponent) >= 3 ? 5
-      : Math.max(score.cloud9, score.opponent) >= 2 ? 3 : (facts.games || []).length <= 3 ? 3 : 5;
-  }
   const ended = Math.max(score.cloud9, score.opponent) >= Math.ceil(bestOf / 2);
   const endReason = ended ? `series ended ${score.cloud9}–${score.opponent}`
     : (facts.games || []).length >= bestOf ? `best of ${bestOf === 3 ? "three" : "five"}` : "no more games";
