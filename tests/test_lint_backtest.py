@@ -57,6 +57,17 @@ def test_warning_repro_and_comparators_have_equal_flag_counts():
     assert report["methods"]["repeat_ban"]["ci95"] is not None
 
 
+def test_came_true_rate_is_measured_per_evidence_bucket():
+    games = sample_games()
+    report = lint_report(games, champion_list(games))
+    assert report["by_evidence_min"] == 30
+    rows = report["by_evidence"]
+    assert [(row["k"], row["n"], row["warned"], row["came_true"]) for row in rows] == [(1, 1, 6, 1)]
+    assert rows[0]["precision"] == 16.7
+    assert rows[0]["ci95"] is not None
+    assert sum(row["warned"] for row in rows) == report["methods"]["repeat_ban"]["warned"]
+
+
 def test_write_report_merges_lint_and_keeps_other_numbers(tmp_path, monkeypatch):
     import ff.lint_backtest as backtest
 

@@ -16,7 +16,8 @@ before(async () => {
   dataDir = await mkdtemp(join(tmpdir(), "draft-lint-server-"));
   await cp(join(root, "tests/fixtures/lint_lyon.json"), join(dataDir, "3000378.json"));
   numbersPath = join(dataDir, "numbers.json");
-  await writeFile(numbersPath, JSON.stringify({ lint: { methods: { repeat_ban: { precision: 47 } } },
+  await writeFile(numbersPath, JSON.stringify({ lint: { methods: { repeat_ban: { precision: 47, warned: 1587 } },
+    by_evidence: [{ k: 2, n: 2, warned: 212, came_true: 129, precision: 60.8 }], by_evidence_min: 30 },
     test: { bans: { model: { top5: 57.7 } } } }));
   server = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath, dataRoot: dataDir });
   await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
@@ -35,8 +36,25 @@ test("POST /api/lint uses the shared engine and returns diagnostics", async () =
   const body = await response.json();
   assert.equal(body.diagnostics[0].code, "REPEAT_BAN");
   assert.deepEqual(body.summary, { errors: 0, warnings: 1, info: 0 });
-  assert.match(body.diagnostics[0].message, /came true 47 percent of the time/);
+  assert.equal(body.diagnostics[0].message, "LYON banned Vi in 2 of 2 games; on 2026 data that came true 61% of the time, n=212.");
   assert.deepEqual(body.diagnostics[0].evidence, [{ game: 1, ban: 1, step: 1 }, { game: 2, ban: 1, step: 1 }]);
+});
+
+test("POST /api/lint warns NO_SERIES_STATE without a header and accepts a playedThrough field", async () => {
+  const post = (payload) => fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload) });
+  const bare = await (await post({ series: "3000378", plan: "series 3000378\ngame 3\njungle: Vi" })).json();
+  const state = bare.diagnostics.find((item) => item.code === "NO_SERIES_STATE");
+  assert.equal(state.severity, "warning");
+  assert.equal(state.line, 1);
+  assert.equal(bare.diagnostics.some((item) => item.code === "REPEAT_BAN"), false);
+  const field = await (await post({ series: "3000378", plan: "series 3000378\ngame 3\njungle: Vi", playedThrough: 2 })).json();
+  assert.equal(field.diagnostics.some((item) => item.code === "NO_SERIES_STATE"), false);
+  assert.ok(field.diagnostics.some((item) => item.code === "REPEAT_BAN"));
+  const header = await (await post({ series: "3000378", plan: "series 3000378 played through 0\ngame 3\njungle: Vi", playedThrough: 2 })).json();
+  assert.equal(header.diagnostics.some((item) => item.code === "REPEAT_BAN"), false);
+  assert.equal((await post({ series: "3000378", plan: "game 3", playedThrough: "two" })).status, 400);
+  assert.equal((await post({ series: "3000378", plan: "game 3", playedThrough: 9 })).status, 400);
 });
 
 test("POST /api/lint matches champion names regardless of case, spaces and punctuation", async () => {

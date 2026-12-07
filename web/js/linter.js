@@ -1,11 +1,12 @@
 import { CLOUD9, loadLintIndex, loadLintSeries, loadModel, loadNumbers, loadSnapshot, loadTeams } from "./data.js";
-import { burnedChampions, championKey, championNames, lint, parsePlan, poolRunway, remainingPools, sortDiagnostics, summary } from "./lint.js";
+import { applyPoolLines, burnedChampions, championKey, championNames, lint, parsePlan, poolLabel, poolRunway, remainingPools, sortDiagnostics,
+  summary } from "./lint.js";
 import { forecastForm, forecastRate, planForecasts } from "./lint-forecast.js";
 import { prepare } from "./model.js";
 import { heroState } from "./lint-hero.js";
 import { cameTrue, endLabel, planHeading, seriesFormat, seriesSummary } from "./lint-walk.js";
 import { lintFromHash, lintHash, parseHash, replayHash } from "./hash.js";
-import { restorePlayed, setPickText } from "./lint-text.js";
+import { restorePlayed, setPickText, withHeader } from "./lint-text.js";
 import { el, formatDate, notice, tile } from "./ui.js";
 
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
@@ -13,6 +14,8 @@ const DEMO_SERIES = "3000378";
 const MAX_PLAN_BYTES = 20 * 1024;
 const MAX_PLAN_LINES = 200;
 const EMPTY_PLAN = "The plan is empty. Add a game line, or press Reset to the real series.";
+const FORMAT_WORDS = { 3: "best-of-three", 5: "best-of-five" };
+let straps = null;
 
 let root;
 let view;
@@ -28,6 +31,21 @@ export async function mount(section) {
     return;
   }
   await start();
+}
+
+// Leaving the Linter: the masthead goes back to its own wording (the Linter sets it to the open series' format).
+export function pause() {
+  setStrap(null);
+}
+
+function setStrap(bestOf) {
+  const long = document.querySelector(".strap-long");
+  const short = document.querySelector(".strap-short");
+  if (!long || !short) return;
+  straps ||= { long: long.textContent, short: short.textContent };
+  const words = FORMAT_WORDS[bestOf];
+  long.textContent = words ? straps.long.replace(/best-of-\w+/, words) : straps.long;
+  short.textContent = words ? straps.short.replace(/best-of-\w+/, words) : straps.short;
 }
 
 export async function hashChanged() {
@@ -236,6 +254,7 @@ function buildView(eligible) {
     note: el("p", { class: "field-note", "aria-live": "polite" }),
     fallback: el("p", { class: "field-note lint-fallback", "aria-live": "polite" }),
     board: el("div", { class: "lint-games" }),
+    poolNote: el("p", { class: "field-note lint-pool-note" }),
     pools: el("div", { class: "lint-pools" }),
     actual: el("div", { class: "lint-actual" }),
     source: el("textarea", { class: "lint-text", spellcheck: "false", "aria-label": "Editable draft plan",
@@ -269,7 +288,7 @@ function buildView(eligible) {
     view.play);
   const boardCol = el("section", { class: "lint-board-col", "aria-label": "Fearless plan board" },
     el("div", { class: "lint-board-head" }, view.planHeading, view.status),
-    view.note, view.fallback, view.board,
+    view.note, view.fallback, view.board, view.poolNote,
     view.poolSection, view.actual, view.walkSummary);
   const sourceCol = el("section", { class: "lint-source-col", "aria-labelledby": "lint-source-title" },
     view.sourceHead,
@@ -293,6 +312,7 @@ function render() {
   view.meta.textContent = `${orderedTeams(s.facts.teams).map((team) => team.name).join(" vs ")} · ${s.facts.event || s.facts.league} · ${formatDate(s.facts.date)} · Fearless: ${s.facts.fearless === "own" ? "team-only" : "either team"}`;
   view.series.value = s.series;
   updateGameOptions();
+  setStrap(format.bestOf);
   const nextGame = s.facts.games.some((game) => game.number === s.target)
     && !s.walked.some((entry) => entry.game === s.target);
   view.play.disabled = s.walkFinished || !nextGame;
@@ -336,7 +356,7 @@ function parsedPicks(gameNumber) {
 }
 
 function localDiagnostics(plan) {
-  const diagnostics = lint(plan, s.facts, { repeatRate: repeatRate() });
+  const diagnostics = lint(plan, s.facts, { rates: s.numbers?.lint || null });
   s.forecasts = new Map();
   if (diagnostics.some((item) => item.code === "PLAN_SIZE")) return diagnostics;
   const setup = s.forecast && s.snapshots.has(s.series)
@@ -397,10 +417,18 @@ function renderBoard() {
   view.sourceHead.style.order = String(s.target * 10 + 1);
   view.editNote.style.order = String(s.target * 10 + 2);
   view.sourceWrap.style.order = String(s.target * 10 + 3);
+  view.poolNote.style.order = "99";
+  view.poolNote.textContent = poolNote(s.facts.pool_years);
   view.poolSection.style.order = "100";
   view.actual.style.order = "101";
   view.walkSummary.style.order = "102";
   view.diagnosticSection.style.order = "103";
+}
+
+// One muted line under the runway rows: where the pools come from (the real year range of the data) and how to widen them.
+function poolNote(years) {
+  const span = !years ? "" : years.from === years.to ? ` ${years.from}` : ` ${years.from}-${years.to}`;
+  return `Pools: stage games${span} with 2+ games. Add scrim pools with a pool line.`;
 }
 
 function renderRole(gameNumber, role, pick, planned, played, team) {
@@ -449,7 +477,8 @@ function togglePool(game, role) {
 }
 
 function poolPicker(game, role, team) {
-  const player = team?.players.find((row) => row.role === role);
+  const scoped = applyPoolLines(s.facts, s.parsed || parsePlan(s.text)).facts;
+  const player = (scoped.teams.find((row) => row.id === team?.id) || team)?.players.find((row) => row.role === role);
   const input = el("input", { class: "lint-pool-search", type: "search", autocomplete: "off", placeholder: `Search ${role} champions`,
     "aria-label": `Search ${role} champions`, value: s.query, oninput: (event) => {
       s.query = event.target.value;
@@ -473,20 +502,21 @@ function poolPicker(game, role, team) {
 }
 
 function poolOptions(game, role, player) {
-  const pool = new Map((player?.pool || []).map((entry) => [entry.champion, entry.games]));
+  const pool = new Map((player?.pool || []).map((entry) => [entry.champion, entry]));
   const burned = burnedChampions(s.facts, s.parsed, game);
   const query = championKey(s.query);
   const names = [...new Set([...championNames(s.facts), ...pool.keys()])]
     .filter((name) => championKey(name).includes(query))
     .sort((a, b) => Number(burned.has(a)) - Number(burned.has(b))
-      || (pool.get(b) || 0) - (pool.get(a) || 0) || a.localeCompare(b)).slice(0, 16);
+      || Number(Boolean(pool.get(b)?.listed)) - Number(Boolean(pool.get(a)?.listed))
+      || (pool.get(b)?.games || 0) - (pool.get(a)?.games || 0) || a.localeCompare(b)).slice(0, 16);
   if (!names.length) return [el("p", { class: "lint-picker-empty", text: "No champion matches." })];
   return names.map((name) => {
     const gone = burned.get(name);
     return el("button", { class: `lint-option${gone ? " is-burned" : ""}`, type: "button", disabled: Boolean(gone),
       onclick: () => setPick(game, role, name) }, tile(name),
     gone ? el("span", { class: "games", text: `gone · G${gone}` })
-      : pool.has(name) ? el("span", { class: "games", text: `${pool.get(name)} games` }) : null);
+      : pool.has(name) ? el("span", { class: "games", text: poolLabel(pool.get(name)) }) : null);
   });
 }
 
@@ -515,16 +545,22 @@ function sourceChanged(text, push = false) {
     render();
     return;
   }
-  const restored = text.trim() ? restorePlayed(text, s.facts, playedThrough(s.facts, s.target)) : { text, changed: false };
+  const restored = text.trim() ? restorePlayed(text, s.facts, textPlayedThrough(text)) : { text, changed: false };
   s.text = restored.text;
   s.played = null;
-  view.source.value = s.text;
-  view.editNote.textContent = restored.changed ? "Played game lines and the header come from the real draft; edits were restored." : "";
+  if (view.source.value !== s.text) view.source.value = s.text;
+  view.editNote.textContent = restored.changed ? "Played game lines come from the real draft; edits were restored." : "";
   s.parsed = parsePlan(s.text);
   savePlan(s.series, s.text);
   if (push) writeHash(true);
   render();
   scheduleLint(150);
+}
+
+// The played games the text itself declares, never more than the real games in the data.
+function textPlayedThrough(text) {
+  const plan = parsePlan(text);
+  return plan.hasPlayedThrough ? Math.min(plan.playedThrough, playedThrough(s.facts, 6)) : 0;
 }
 
 function resetPlan() {
@@ -554,11 +590,6 @@ function savePlan(series, text) {
   } catch {
     return;
   }
-}
-
-function repeatRate() {
-  const value = Number(s.numbers?.lint?.methods?.repeat_ban?.precision);
-  return Number.isFinite(value) ? value : null;
 }
 
 function scheduleLint(delay) {
@@ -606,8 +637,8 @@ async function checkPlan() {
 function renderStatus() {
   const counts = summary(s.diagnostics);
   const empty = !s.text.trim();
-  view.status.textContent = empty ? EMPTY_PLAN
-    : `Plan builds: ${counts.errors} ${counts.errors === 1 ? "error" : "errors"}, ${counts.warnings} ${counts.warnings === 1 ? "warning" : "warnings"}`;
+  const tally = `${counts.errors} ${counts.errors === 1 ? "error" : "errors"}, ${counts.warnings} ${counts.warnings === 1 ? "warning" : "warnings"}`;
+  view.status.textContent = empty ? EMPTY_PLAN : counts.errors ? `Plan has ${tally}` : `Plan builds: ${tally}`;
   view.status.classList.toggle("has-errors", !empty && counts.errors > 0);
   view.status.classList.toggle("has-warnings", empty || counts.warnings > 0);
   view.status.classList.toggle("is-clean", !empty && counts.errors === 0 && counts.warnings === 0);
@@ -811,7 +842,8 @@ function playRealGame() {
   s.warned = new Set();
   s.warnedRoles = new Map();
   s.request += 1;
-  s.text = restorePlayed(s.text, s.facts, Math.max(gameNumber, playedThrough(s.facts, gameNumber))).text;
+  const through = Math.max(gameNumber, playedThrough(s.facts, gameNumber));
+  s.text = withHeader(restorePlayed(s.text, s.facts, through).text, s.facts, through);
   savePlan(s.series, s.text);
   s.parsed = parsePlan(s.text);
   view.source.value = s.text;

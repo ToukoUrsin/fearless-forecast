@@ -21,13 +21,24 @@ function gameNumber(line) {
   return match ? Number(match[1]) : null;
 }
 
-export function restorePlayed(text, facts, through) {
-  const original = String(text);
-  const lines = original.split(/\r?\n/);
+const PICK_LINE = /^\s*(top|jungle|mid|bot|support)\s*:/i;
+
+// The series header the board writes. Only Reset, a series change and "Play the next real game" call this; typing and
+// pasting never add or rewrite a header, so the text and its diagnostics' line numbers stay the user's own.
+export function withHeader(text, facts, through) {
+  const lines = String(text).split(/\r?\n/);
   const header = `series ${facts.id} # played through ${through}`;
   const headerIndex = lines.findIndex((line) => /^\s*series\b/i.test(line));
   if (headerIndex < 0) lines.unshift(header);
   else lines[headerIndex] = header;
+  return lines.join("\n");
+}
+
+// Pick lines of played games (1..through) are facts: put the real picks back. Every other line of a played block
+// (comments, pool lines, half-typed text) stays where it is; the header is never touched here.
+export function restorePlayed(text, facts, through) {
+  const original = String(text);
+  const lines = original.split(/\r?\n/);
   const output = [];
   const team = ownTeam(facts);
   for (let index = 0; index < lines.length;) {
@@ -39,13 +50,17 @@ export function restorePlayed(text, facts, through) {
     let end = index + 1;
     while (end < lines.length && gameNumber(lines[end]) === null) end += 1;
     const picks = realPicks(facts, number, team);
-    if (!picks.length) {
+    const block = lines.slice(index + 1, end);
+    const real = picks.slice().sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role))
+      .map((pick) => `${pick.role}: ${pick.champion}`);
+    const written = block.filter((line) => PICK_LINE.test(line)).map((line) => line.trim()).sort();
+    const same = written.length === real.length && real.slice().sort().every((line, at) => line === written[at]);
+    if (!picks.length || same) {
       output.push(...lines.slice(index, end));
     } else {
-      const block = lines.slice(index + 1, end);
       const trailing = block.length - block.findLastIndex((line) => line.trim()) - 1;
-      output.push(`game ${number} # played · real draft`, ...picks.map((pick) => `${pick.role}: ${pick.champion}`),
-        ...block.slice(block.length - trailing));
+      const kept = block.slice(0, block.length - trailing).filter((line) => line.trim() && !PICK_LINE.test(line));
+      output.push(lines[index], ...real, ...kept, ...block.slice(block.length - trailing));
     }
     index = end;
   }

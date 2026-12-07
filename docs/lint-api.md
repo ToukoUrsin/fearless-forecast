@@ -14,6 +14,14 @@ Request (`series` accepts a string or integer id):
 {"series":"3000378","plan":"series 3000378 # played through 2\ngame 3\njungle: Vi"}
 ```
 
+`playedThrough` (optional integer, 0 to 5) says how many real games are complete when the plan has no played-through header. A header in the plan wins over the field. Any other value returns `400`.
+
+```json
+{"series":"3000378","plan":"game 3\njungle: Vi","playedThrough":2}
+```
+
+The header can be written `series 3000378 # played through 2` or `series 3000378 played through 2`.
+
 Response:
 
 ```json
@@ -27,7 +35,7 @@ Response:
       "len": 2,
       "severity": "warning",
       "code": "REPEAT_BAN",
-      "message": "LYON banned Vi in phase 1 of games 1 and 2. Repeat bans like this came true 47 percent of the time.",
+      "message": "LYON banned Vi in 2 of 2 games; on 2026 data that came true 54% of the time, n=240.",
       "source": "Series bans",
       "fixes": [{"label": "Swap to Viego (Cloud9's jungle, 8 games)", "replacement": "jungle: Viego"}],
       "evidence": [{"game": 1, "ban": 2, "step": 2}, {"game": 2, "ban": 1, "step": 1}]
@@ -77,14 +85,20 @@ The response follows this JSON Schema (Draft 2020-12):
 
 Malformed JSON and missing request fields return `400`; oversized request bodies return `413`; an unknown series returns `404`.
 
-`evidence` is optional and only appears on `REPEAT_BAN`: one entry per earlier phase-1 ban, with the game, the ban's number in that draft and the 1-based Replay step. The rate in the message is the measured REPEAT_BAN precision from `numbers.json`; without it the message ends "Plan for it gone." Plans are limited to 200 lines and 20 KB; oversized plans return one `PLAN_SIZE` diagnostic.
+`evidence` is optional and only appears on `REPEAT_BAN`: one entry per earlier phase-1 ban, with the game, the ban's number in that draft and the 1-based Replay step. The rate in the message is measured on 2026 data and read from `numbers.json` `lint`. A warning for a champion banned in k of n earlier games quotes its own k-of-n bucket (`lint.by_evidence`) when that bucket has at least `lint.by_evidence_min` (30) warnings: "LYON banned Vi in 2 of 2 games; on 2026 data that came true 54% of the time, n=240." Otherwise it quotes the overall REPEAT_BAN rate (`lint.methods.repeat_ban`): "…; on 2026 data repeat-ban warnings came true 47% of the time, n=1,587." Without either, the message ends "Plan for it gone." The figures in these examples come from the current `numbers.json`. Plans are limited to 200 lines and 20 KB; oversized plans return one `PLAN_SIZE` diagnostic.
 
 Diagnostics are ordered by severity (`error`, `warning`, then `info`), then by source line and column. The API and board use the same order.
 
-Codes: `PLAN_SYNTAX`, `PLAN_SIZE`, `PLAN_SERIES` (an absent played-through header is an info note; all games are treated as unplayed), `PLAYED_EDIT` (info when a played block differs from the real draft), `GAME_RANGE` (outside the series' best-of; picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line; also a champion repeated across planned games, "Azir is also in your game 3 plan"), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS` (only for champions picked in played games), `REPEAT_BAN`, `POOL_RUNWAY`, `FORECAST_BAN` (info) and `META_BAN` (info). Champion names match regardless of case, spaces and punctuation.
+Codes: `PLAN_SYNTAX`, `PLAN_SIZE`, `PLAN_SERIES` (the header names another series), `NO_SERIES_STATE` (warning on line 1 when there is no played-through header and no `playedThrough` field: "No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series <id> played through N'."), `PLAYED_EDIT` (info when a played block differs from the real draft), `GAME_RANGE` (outside the series' best-of; picks are skipped), `DUPLICATE_ROLE`, `DUPLICATE_PICK` (reported once, on the second line; also a champion repeated across planned games, "Azir is also in your game 3 plan"), `UNKNOWN_CHAMPION` (fixes are the closest names, or the role player's top open champions), `FEARLESS` (only for champions picked in played games), `REPEAT_BAN`, `POOL_RUNWAY`, `FORECAST_BAN` (info), `META_BAN` (info) and `OFF_ROLE` (info). Champion names match regardless of case, spaces and punctuation.
 
 Swap fixes never silently reuse a champion from another planned game: such a swap is labelled "also in your game N plan" and ranked last.
 
-`POOL_RUNWAY` (warning): for each Cloud9 Kia player and each game still to play up to the last possible game (5 in a Bo5, 3 in a Bo3), the champions with 2+ games in the player's pool before the series, minus Fearless burns (played games and the plan's earlier picks, either team) and minus the opponent's repeat bans (once flagged in this series, they stay closed). It fires once per player, when a plan line uses one of those champions and the player is down to 1 or 0 for a game still to come; it sits on the plan line that used up the second-to-last option. Example: "If this plan holds, Blaber has 1 jungler left for game 5: Poppy (7 games). Vi is repeat-banned; Sejuani, Skarner, Wukong are used in games 2 to 4." Fixes swap that line to a champion outside the player's runway, ranked by games.
+`POOL_RUNWAY` (warning): for each Cloud9 Kia player and each game still to play up to the last possible game (5 in a Bo5, 3 in a Bo3), the champions with 2+ games in the player's pool before the series, minus Fearless burns (played games and the plan's earlier picks, either team) and minus the opponent's repeat bans (once flagged in this series, they stay closed). It fires once per player, when a plan line uses one of those champions and the player is down to 1 or 0 for a game still to come; it sits on the plan line that used up the second-to-last option. Example: "If this plan holds, Blaber has 1 jungler left for game 5: Poppy (7 games). Vi is repeat-banned; Sejuani, Skarner, Wukong are used in games 2 to 4." Fixes swap that line to a champion outside the player's runway.
+
+Pools are every stage game in the data before the series (the years are `pool_years` in the facts document; 2025-2026 today). A `pool <player>: Champion, Champion` line anywhere in the plan adds champions to that player's pool for `POOL_RUNWAY` and for swap fixes, for example `pool Tactical: Jinx, Xayah, Kai'Sa` for scrim champions. An unknown player or champion on a pool line is a `PLAN_SYNTAX` error with a did-you-mean fix ("Unknown champion Xaya in a pool line; did you mean Xayah?").
+
+Swap fixes rank pool champions first (2+ stage games or listed on a pool line), by games; champions with a single stage game come last and are labelled "(1 stage game)".
+
+`OFF_ROLE` (info): a planned champion with 2+ stage games in the data but fewer than 2 in the planned role for any player, from the facts document's `champion_roles`: "Kalista has 0 support games in the data."
 
 `FORECAST_BAN` (info): the opponent's top 5 bans for each planned game from the forecast model in `web/js/model.js` (the Plan screen's model), at its first ban turn, with the plan's earlier games burned. Form: the series' Plan snapshot (as of game 3) when one exists, else the latest `teams.json`. Fires when a planned Cloud9 Kia pick of that game is in the top 5: "LYON's forecast puts Vi in its top 5 bans for game 3 (on 2026 data the real ban was in the forecast's top 5 on 57.7% of ban turns)". The rate is `numbers.json` `test.bans.model.top5`. The model is plain JavaScript, so the server runs it too and `/api/lint` returns `FORECAST_BAN`; when `model.json` or `teams.json` is missing, or a team is not in `teams.json`, the note is simply absent.

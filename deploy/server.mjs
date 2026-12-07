@@ -63,8 +63,13 @@ async function api(req, res, url, lintDir, assets) {
         return sendJson(res, 400, { error: "Expected a series id and plan text." });
       }
       const facts = JSON.parse(await readFile(resolve(lintDir, `${series}.json`), "utf8"));
-      const plan = parsePlan(body.plan);
-      const diagnostics = lint(plan, facts, { repeatRate: await assets.repeatRate() });
+      const through = body.playedThrough;
+      if (through !== undefined && through !== null && !(Number.isInteger(through) && through >= 0 && through <= 5)) {
+        return sendJson(res, 400, { error: "playedThrough must be an integer from 0 to 5." });
+      }
+      // A 'played through' header in the plan wins; the JSON field only stands in when the header has none.
+      const plan = parsePlan(body.plan, { playedThrough: through ?? null });
+      const diagnostics = lint(plan, facts, { rates: await assets.lintRates() });
       diagnostics.push(...await forecastNotes(plan, facts, series, assets));
       sortDiagnostics(diagnostics);
       return sendJson(res, 200, { series, diagnostics, summary: summary(diagnostics) });
@@ -160,10 +165,7 @@ export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, nu
   const numbersDoc = () => (numbersPromise ||= readJsonFile(numbers).catch(() => null));
   const assets = {
     dataRoot: modelData,
-    repeatRate: async () => {
-      const value = (await numbersDoc())?.lint?.methods?.repeat_ban?.precision;
-      return Number.isFinite(value) ? value : null;
-    },
+    lintRates: async () => (await numbersDoc())?.lint || null,
     forecast: () => (forecastPromise ||= Promise.all([readJsonFile(resolve(modelData, "model.json")),
       readJsonFile(resolve(modelData, "teams.json")), numbersDoc()])
       .then(([model, teams, doc]) => ({ model: prepare(model), teams, numbers: doc })).catch(() => null)),

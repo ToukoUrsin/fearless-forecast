@@ -1,4 +1,4 @@
-"""Every percentage, interval and count in the README's results must equal numbers.json."""
+"""Every percentage, interval and count in the README's results (and docs/forecast.md) must equal numbers.json."""
 import json
 import re
 from pathlib import Path
@@ -21,6 +21,11 @@ def readme():
     return (ROOT / "README.md").read_text()
 
 
+def forecast_doc():
+    """The forecast's full results moved to docs/forecast.md; the README keeps one short paragraph."""
+    return (ROOT / "docs" / "forecast.md").read_text()
+
+
 def table_rows(text, names=ROWS, width=4):
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -41,7 +46,7 @@ def points(lo_hi):
 
 
 def test_readme_table_matches_numbers_json():
-    rows = [r for r in table_rows(readme()) if "to" not in r[3]]
+    rows = [r for r in table_rows(forecast_doc()) if "to" not in r[3]]
     assert len(rows) == len(ROWS)
     for name, n, model, naive in rows:
         group, key = ROWS[name]
@@ -52,7 +57,7 @@ def test_readme_table_matches_numbers_json():
 
 
 def test_readme_intervals_match_numbers_json():
-    rows = [r for r in table_rows(readme(), INTERVAL_ROWS) if "to" in r[3]]
+    rows = [r for r in table_rows(forecast_doc(), INTERVAL_ROWS) if "to" in r[3]]
     assert len(rows) == len(INTERVAL_ROWS)
     for name, model, naive, diff in rows:
         group, key = INTERVAL_ROWS[name]
@@ -68,12 +73,12 @@ def test_readme_data_counts_match_numbers_json():
     assert (f"{feed['all']['games_read']:,} games read from the feed; {skipped['fewer_than_18_actions']} skipped for "
             f"fewer than 18 draft actions and {skipped['unknown_team']} for an unknown team; "
             f"{feed['all']['games_used']:,} used. In 2026: {feed['test']['games_read']} read, "
-            f"{feed['test']['games_used']} used.") in readme()
+            f"{feed['test']['games_used']} used.") in forecast_doc()
 
 
 def test_readme_ban_suggestion_matches_numbers_json():
     bans = numbers()["ban_suggestion"]
-    text = readme()
+    text = forecast_doc()
     rows = list(table_rows(text, BAN_ROWS, 5))
     assert len(rows) == len(BAN_ROWS)
     for name, n, ours, simple, presence in rows:
@@ -91,10 +96,10 @@ def test_readme_ban_suggestion_matches_numbers_json():
 def test_readme_ban_selection_matches_numbers_json():
     selection = numbers()["ban_suggestion"]["selection"]
     rates = ", ".join(f"{SCORER_LABELS[k]} {v:.1f}%" for k, v in selection["rates"].items())
-    assert f"Hit rate on {selection['n']:,} validation ban turns: {rates}." in readme()
+    assert f"Hit rate on {selection['n']:,} validation ban turns: {rates}." in forecast_doc()
     assert selection["chosen"] == numbers()["ban_suggestion"]["scorer"]
     if selection["chosen"] == "usual_plus_meta":
-        assert "the app's suggestion is the opponent's usual picks plus the current meta" in readme()
+        assert "the app's suggestion is the opponent's usual picks plus the current meta" in forecast_doc()
 
 
 def test_readme_reliability_line_matches_numbers_json():
@@ -102,7 +107,7 @@ def test_readme_reliability_line_matches_numbers_json():
     first, beyond = slices["first_bans"], slices["beyond_staples"]
     assert all(v == "wins" for s in slices.values() for v in s["verdict"].values())
     assert min(slices, key=lambda name: slices[name]["difference"]["top5"]) == "first_bans"
-    text = readme()
+    text = forecast_doc()
     assert "beats the best simple ranking in every draft phase and beyond the staples" in text
     assert (f"(top 5 {first['model']['top5']:.1f}% vs {first['best_simple']['top5']:.1f}%, "
             f"{points(first['ci95']['difference']['top5'])} points)") in text
@@ -148,3 +153,17 @@ def test_readme_states_lint_counts_in_one_place():
     text = readme()
     for figure in (f"{repeat['came_true']:,}", f"{repeat['precision']:.1f}%"):
         assert len(re.findall(rf"(?<![\d.,]){re.escape(figure)}", text)) == 1, figure
+
+
+def test_readme_counts_the_task_briefs():
+    briefs = len(re.findall(r"^## Task ", (ROOT / "docs" / "junie-tasks.md").read_text(), re.M))
+    words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five"}
+    assert f"from {words[briefs]} task briefs" in readme()
+
+
+def test_readme_links_point_at_the_live_app():
+    text = readme()
+    assert "**Live:** https://hk-cloud9.fly.dev" in text
+    assert "https://hk-cloud9.fly.dev/downloads/draft-linter.zip" in text
+    assert "Demo video: see the Devpost page" in text
+    assert "VIDEO_URL_TBD" not in text

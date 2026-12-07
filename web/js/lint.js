@@ -65,10 +65,35 @@ function gameBlock(games, number, line) {
   return game;
 }
 
-// series <id>, optional "# played through N", game N, then role: Champion lines. Source positions are 1-based.
-export function parsePlan(text) {
+function setPlayedThrough(plan, number, line, col, len) {
+  if (number < 0 || number > 5) plan.diagnostics.push(parseError(line, col, len, "Played-through game must be between 0 and 5."));
+  else {
+    plan.playedThrough = number;
+    plan.hasPlayedThrough = true;
+  }
+}
+
+// "pool Tactical: Jinx, Xayah, Kai'Sa": champion names with their 1-based columns in the raw line.
+function poolLine(raw, line, match) {
+  const nameAt = raw.indexOf(match[1], raw.toLowerCase().indexOf("pool") + 4);
+  const listAt = raw.indexOf(":", nameAt + match[1].length) + 1;
+  const champions = [];
+  let at = listAt;
+  for (const part of match[2].split(",")) {
+    const name = part.trim();
+    const offset = raw.indexOf(part, at);
+    if (name) champions.push({ name, col: raw.indexOf(name, offset) + 1, len: name.length });
+    at = offset + part.length + 1;
+  }
+  return { line, raw, player: match[1], playerCol: nameAt + 1, champions };
+}
+
+// series <id> with "# played through N" (or "played through N" after the id), game N blocks of role: Champion lines,
+// and pool <player>: Champion, Champion lines anywhere. Source positions are 1-based. options.playedThrough stands in
+// for a missing played-through header (the API's JSON field).
+export function parsePlan(text, options = {}) {
   const source = String(text);
-  const plan = { seriesId: "", playedThrough: 0, hasPlayedThrough: false, games: [], diagnostics: [] };
+  const plan = { seriesId: "", playedThrough: 0, hasPlayedThrough: false, games: [], pools: [], diagnostics: [] };
   if (source.split(/\r?\n/).length > MAX_PLAN_LINES || new TextEncoder().encode(source).length > MAX_PLAN_BYTES) {
     plan.diagnostics.push({ line: 1, col: 1, len: 1, severity: "error", code: "PLAN_SIZE",
       message: `Plan exceeds the limit of ${MAX_PLAN_LINES} lines or ${MAX_PLAN_BYTES / 1024} KB.`, source: "Draft limits", fixes: [] });
@@ -81,25 +106,28 @@ export function parsePlan(text) {
     const line = index + 1;
     const [body, comment] = commentParts(raw);
     const played = comment.trim().match(/^played through\s*:?\s*(\d+)$/i);
-    if (played) {
-      const number = Number(played[1]);
-      if (number < 0 || number > 5) plan.diagnostics.push(parseError(line, raw.indexOf("#") + 1, comment.length,
-        "Played-through game must be between 0 and 5."));
-      else {
-        plan.playedThrough = number;
-        plan.hasPlayedThrough = true;
-      }
-    }
+    if (played) setPlayedThrough(plan, Number(played[1]), line, raw.indexOf("#") + 1, comment.length);
     const value = body.trim();
     if (!value) continue;
-    const series = value.match(/^series\s*:?\s*([^\s]+)\s*$/i);
+    const series = value.match(/^series\s*:?\s*([^\s]+)(?:\s+played\s+through\s*:?\s*(\d+))?\s*$/i);
     if (series) {
       if (sawSeries) plan.diagnostics.push(parseError(line, raw.indexOf(value) + 1, value.length,
         "Use one series header."));
       else {
         plan.seriesId = series[1];
         sawSeries = true;
+        if (series[2] !== undefined) setPlayedThrough(plan, Number(series[2]), line, raw.indexOf(value) + 1, value.length);
       }
+      continue;
+    }
+    const pool = value.match(/^pool\s+([^:]*?)\s*:\s*(.*)$/i);
+    if (pool) {
+      const entry = poolLine(raw, line, pool);
+      if (!pool[1]) plan.diagnostics.push(parseError(line, raw.indexOf(value) + 1, value.length,
+        "Name the player: pool <player>: Champion, Champion."));
+      else if (!entry.champions.length) plan.diagnostics.push(parseError(line, raw.indexOf(value) + 1, value.length,
+        `List champions after pool ${pool[1]}:, separated by commas.`));
+      else plan.pools.push(entry);
       continue;
     }
     const game = value.match(/^game\s+(\d+)\s*:?\s*$/i);
@@ -137,13 +165,19 @@ export function parsePlan(text) {
     active.picks.push({ role, champion, line, col, len: champion.length });
   }
   if (!sawSeries) plan.diagnostics.push(parseError(1, 1, 1, "Add a series <id> header."));
+  const fallback = Number(options.playedThrough);
+  if (!plan.hasPlayedThrough && options.playedThrough !== undefined && options.playedThrough !== null
+    && Number.isInteger(fallback) && fallback >= 0 && fallback <= 5) {
+    plan.playedThrough = fallback;
+    plan.hasPlayedThrough = true;
+  }
   plan.games.sort((a, b) => a.number - b.number);
   const playedLines = new Set();
   let gameNumber = 0;
   for (const [index, raw] of source.split(/\r?\n/).entries()) {
     const header = raw.match(/^\s*game\s+(\d+)\b/i);
     if (header) gameNumber = Number(header[1]);
-    if (gameNumber > 0 && gameNumber <= plan.playedThrough) playedLines.add(index + 1);
+    if (gameNumber > 0 && gameNumber <= plan.playedThrough && !/^\s*pool\s/i.test(raw)) playedLines.add(index + 1);
   }
   plan.diagnostics = plan.diagnostics.filter((diagnostic) => !playedLines.has(diagnostic.line));
   return plan;
@@ -267,22 +301,85 @@ function replacementFixes(facts, team, role, blocked, sameGame, laterPlan = new 
   const players = preferred.length ? preferred : (team.players || []);
   const unavailable = new Set([...blocked, ...sameGame].map(championKey));
   const owner = team.name === "Cloud9 Kia" ? "Cloud9's" : `${team.name}'s`;
-  const open = [];
-  const planned = [];
+  const ranked = [];
   for (const player of players) {
-    const pool = (player.pool || []).slice().sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion));
-    for (const entry of pool) {
+    for (const entry of (player.pool || []).slice().sort(byGames)) {
       const key = championKey(entry.champion);
       if (unavailable.has(key)) continue;
       unavailable.add(key);
-      const games = `${entry.games} ${entry.games === 1 ? "game" : "games"}`;
       const later = laterPlan.get(key);
-      const fix = { label: `Swap to ${entry.champion} (${owner} ${role}, ${games}${later ? `; also in your game ${later} plan` : ""})`,
-        replacement: `${role}: ${entry.champion}` };
-      (later ? planned : open).push(fix);
+      ranked.push({ later: Boolean(later), thin: !inPool(entry), games: entry.games, fix: {
+        label: `Swap to ${entry.champion} (${owner} ${role}, ${poolLabel(entry)}${later ? `; also in your game ${later} plan` : ""})`,
+        replacement: `${role}: ${entry.champion}` } });
     }
   }
-  return [...open, ...planned].slice(0, 5);
+  return ranked.sort((a, b) => Number(a.later) - Number(b.later) || Number(a.thin) - Number(b.thin))
+    .slice(0, 5).map((row) => row.fix);
+}
+
+function byGames(a, b) {
+  return b.games - a.games || a.champion.localeCompare(b.champion);
+}
+
+// A player's pool: champions with 2+ stage games before the series, plus any the plan adds with a pool line.
+function inPool(entry) {
+  return entry.games >= MIN_POOL_GAMES || Boolean(entry.listed);
+}
+
+export function poolLabel(entry) {
+  const games = entry.games >= MIN_POOL_GAMES ? `${entry.games} games` : entry.games === 1 ? "1 stage game" : "";
+  return entry.listed && entry.games < MIN_POOL_GAMES ? [games, "pool line"].filter(Boolean).join(", ") : games;
+}
+
+function nameKey(name) {
+  return championKey(String(name || "").trim());
+}
+
+function closestName(name, names) {
+  const key = nameKey(name);
+  return names.map((candidate) => ({ candidate, distance: editDistance(key, nameKey(candidate)) }))
+    .sort((a, b) => a.distance - b.distance || a.candidate.localeCompare(b.candidate))[0]?.candidate || "";
+}
+
+function replaceAt(raw, col, len, text) {
+  return `${raw.slice(0, col - 1)}${text}${raw.slice(col - 1 + len)}`;
+}
+
+// Pool lines widen a player's pool for the runway, the remaining pools and swaps. Returns facts with the extra
+// champions (games kept from the data, marked listed) and a PLAN_SYNTAX error with a suggestion per unknown name.
+export function applyPoolLines(facts, plan) {
+  const diagnostics = [];
+  if (!plan?.pools?.length) return { facts, diagnostics };
+  const teams = (facts.teams || []).map((team) => ({ ...team,
+    players: (team.players || []).map((player) => ({ ...player, pool: (player.pool || []).map((entry) => ({ ...entry })) })) }));
+  const scoped = { ...facts, teams, cloud9: teams.find((team) => team.id === facts.cloud9?.id) || facts.cloud9 };
+  const players = teams.flatMap((team) => team.players);
+  const names = players.map((player) => String(player.name || "").trim()).filter(Boolean);
+  const known = championNames(facts);
+  for (const entry of plan.pools) {
+    const player = players.find((row) => nameKey(row.name) === nameKey(entry.player));
+    if (!player) {
+      const best = closestName(entry.player, names);
+      diagnostics.push({ ...parseError(entry.line, entry.playerCol, entry.player.length,
+        `Unknown player ${entry.player} in a pool line; did you mean ${best}?`),
+      fixes: best ? [{ label: `Use ${best}`, replacement: replaceAt(entry.raw, entry.playerCol, entry.player.length, best) }] : [] });
+      continue;
+    }
+    for (const champion of entry.champions) {
+      const name = known.find((candidate) => championKey(candidate) === championKey(champion.name));
+      if (!name) {
+        const best = closestName(champion.name, known);
+        diagnostics.push({ ...parseError(entry.line, champion.col, champion.len,
+          `Unknown champion ${champion.name} in a pool line; did you mean ${best}?`),
+        fixes: best ? [{ label: `Use ${best}`, replacement: replaceAt(entry.raw, champion.col, champion.len, best) }] : [] });
+        continue;
+      }
+      const existing = player.pool.find((row) => championKey(row.champion) === championKey(name));
+      if (existing) existing.listed = true;
+      else player.pool.push({ champion: name, games: 0, listed: true });
+    }
+  }
+  return { facts: scoped, diagnostics };
 }
 
 // Champion key -> the planned game (not this one, not played) that already uses it.
@@ -325,8 +422,7 @@ export function closedFor(facts, plan, gameNumber, teamId = planTeam(facts)?.id)
 }
 
 function poolOf(player) {
-  return (player.pool || []).filter((entry) => entry.games >= MIN_POOL_GAMES)
-    .slice().sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion));
+  return (player.pool || []).filter(inPool).slice().sort(byGames);
 }
 
 function isClosed(closed, champion) {
@@ -335,7 +431,8 @@ function isClosed(closed, champion) {
 }
 
 // Each Cloud9 player's champions still open in every game left to play, if the plan holds.
-export function poolRunway(facts, plan) {
+export function poolRunway(baseFacts, plan) {
+  const facts = applyPoolLines(baseFacts, plan).facts;
   const own = planTeam(facts);
   const players = (own?.players || []).filter((player) => ROLE_ORDER.includes(player.role))
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
@@ -359,7 +456,7 @@ function gameSpan(numbers) {
 
 function runwayMessage(row, game) {
   const noun = ROLE_NOUNS[row.role] || "champion";
-  const left = row.open.map((entry) => `${entry.champion} (${entry.games} ${entry.games === 1 ? "game" : "games"})`).join(", ");
+  const left = row.open.map((entry) => `${entry.champion} (${poolLabel(entry)})`).join(", ");
   const banned = row.pool.filter((entry) => [...row.closed.banned.keys()].some((name) => championKey(name) === championKey(entry.champion)))
     .map((entry) => entry.champion);
   const used = row.pool.filter((entry) => !banned.includes(entry.champion) && isClosed(row.closed, entry.champion))
@@ -452,16 +549,22 @@ function pushDiagnostic(out, pick, severity, code, message, source, fixes = []) 
 }
 
 // Check parsed picks against the exported facts; playedThrough prevents a later real game from leaking into this plan.
-export function lint(planOrText, facts, { repeatRate = null } = {}) {
-  const plan = typeof planOrText === "string" ? parsePlan(planOrText) : planOrText;
+// rates: numbers.json "lint" (methods.repeat_ban and by_evidence); repeatRate: a bare overall rate when only that is known.
+// playedThrough: used when the text has no played-through header (the API's JSON field).
+export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, playedThrough: requested = null } = {}) {
+  const plan = typeof planOrText === "string" ? parsePlan(planOrText, { playedThrough: requested }) : planOrText;
   const diagnostics = [...(plan.diagnostics || [])];
   if (diagnostics.some((diagnostic) => diagnostic.code === "PLAN_SIZE")) return diagnostics;
+  const { facts, diagnostics: poolDiagnostics } = applyPoolLines(baseFacts, plan);
+  diagnostics.push(...poolDiagnostics);
   if (plan.seriesId && String(plan.seriesId) !== String(facts.id)) {
     diagnostics.push({ line: 1, col: 1, len: plan.seriesId.length, severity: "error", code: "PLAN_SERIES",
       message: `Plan series ${plan.seriesId} does not match ${facts.id}.`, source: "Series", fixes: [] });
   }
-  if (!plan.hasPlayedThrough) diagnostics.push({ line: 1, col: 1, len: 1, severity: "info", code: "PLAN_SERIES",
-    message: "No played-through header; all games are treated as unplayed.", source: "Series", fixes: [] });
+  if (!plan.hasPlayedThrough) diagnostics.push({ line: 1, col: 1, len: 1, severity: "warning", code: "NO_SERIES_STATE",
+    message: `No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series ${facts.id} played through N'.`,
+    source: "Series", fixes: [] });
+  const roleCounts = championRoleCounts(facts);
   const own = planTeam(facts);
   const opponent = (facts.teams || []).find((team) => own && team.id !== own.id);
   const ownId = own && own.id;
@@ -516,6 +619,8 @@ export function lint(planOrText, facts, { repeatRate = null } = {}) {
         continue;
       }
       pick.champion = champion;
+      const offRole = offRoleNote(roleCounts, champion, pick);
+      if (offRole) diagnostics.push(offRole);
       const conflict = previous.find((entry) => championKey(entry.champion) === key && isBurned(entry, ownId, rule));
       if (conflict?.origin === "plan") {
         pushDiagnostic(diagnostics, pick, "error", "DUPLICATE_PICK", `${champion} is also in your game ${conflict.game} plan.`,
@@ -527,11 +632,11 @@ export function lint(planOrText, facts, { repeatRate = null } = {}) {
       occupied.add(key);
       const bannedIn = history.get(champion);
       if (bannedIn) {
-        const names = gameNames([...new Set(bannedIn)].sort((a, b) => a - b));
+        const k = new Set(bannedIn).size;
+        const n = priorFacts(facts, game.number, playedThrough).length;
         const evidence = repeatEvidence(facts, opponentId, champion, bannedIn);
-        const rate = repeatRate !== null && repeatRate !== "" && Number.isFinite(Number(repeatRate)) ? ` Repeat bans like this came true ${Math.round(Number(repeatRate))} percent of the time.` : " Plan for it gone.";
         const diagnostic = { line: pick.line, col: pick.col, len: pick.len, severity: "warning", code: "REPEAT_BAN",
-          message: `${opponent ? opponent.name : "The opponent"} banned ${champion} in phase 1 of ${names}.${rate}`,
+          message: `${opponent ? opponent.name : "The opponent"} banned ${champion} in ${k} of ${n} ${n === 1 ? "game" : "games"}${repeatRateText(rates, repeatRate, k, n)}`,
           source: "Series bans", fixes, evidence };
         diagnostics.push(diagnostic);
       }
@@ -542,6 +647,42 @@ export function lint(planOrText, facts, { repeatRate = null } = {}) {
   }
   diagnostics.push(...runwayDiagnostics(facts, plan));
   return sortDiagnostics(diagnostics);
+}
+
+function count(value) {
+  return Number(value).toLocaleString("en-US");
+}
+
+// The came-true rate a REPEAT_BAN quotes: its own k-of-n bucket when that bucket has enough warnings, else the overall
+// rate, else no rate at all. Every figure comes from numbers.json (lint.by_evidence, lint.methods.repeat_ban).
+export function repeatRateText(rates, repeatRate, k, n) {
+  const minimum = Number(rates?.by_evidence_min);
+  const bucket = (rates?.by_evidence || []).find((row) => row.k === k && row.n === n);
+  if (bucket && Number.isFinite(minimum) && bucket.warned >= minimum && Number.isFinite(bucket.precision)) {
+    return `; on 2026 data that came true ${Math.round(bucket.precision)}% of the time, n=${count(bucket.warned)}.`;
+  }
+  const overall = rates?.methods?.repeat_ban;
+  const value = Number.isFinite(overall?.precision) ? overall.precision
+    : repeatRate !== null && repeatRate !== "" && Number.isFinite(Number(repeatRate)) ? Number(repeatRate) : null;
+  if (value === null) return ". Plan for it gone.";
+  const warned = Number.isFinite(overall?.warned) ? `, n=${count(overall.warned)}` : "";
+  return `; on 2026 data repeat-ban warnings came true ${Math.round(value)}% of the time${warned}.`;
+}
+
+// champion key -> {role: games} from facts.champion_roles (stage games before the series, by the player's role).
+function championRoleCounts(facts) {
+  return new Map(Object.entries(facts.champion_roles || {}).map(([champion, roles]) => [championKey(champion), roles]));
+}
+
+// OFF_ROLE (info): the champion has 2+ stage games in the data, but fewer than 2 in this role for any player.
+function offRoleNote(roleCounts, champion, pick) {
+  const roles = roleCounts.get(championKey(champion));
+  if (!roles) return null;
+  const total = Object.values(roles).reduce((sum, value) => sum + value, 0);
+  const here = roles[pick.role] || 0;
+  if (total < MIN_POOL_GAMES || here >= MIN_POOL_GAMES) return null;
+  return { line: pick.line, col: pick.col, len: pick.len, severity: "info", code: "OFF_ROLE",
+    message: `${champion} has ${here} ${pick.role} ${here === 1 ? "game" : "games"} in the data.`, source: "Role data", fixes: [] };
 }
 
 export function sortDiagnostics(diagnostics) {
@@ -583,8 +724,9 @@ export function summary(diagnostics) {
     info: diagnostics.filter((item) => item.severity === "info").length };
 }
 
-// Each team's pool (champions with 2+ games before the series) still open in a game; never grows game to game.
-export function remainingPools(facts, plan, gameNumber) {
+// Each team's pool (champions with 2+ games before the series, or on a pool line) still open in a game; never grows game to game.
+export function remainingPools(baseFacts, plan, gameNumber) {
+  const facts = applyPoolLines(baseFacts, plan).facts;
   const own = planTeam(facts);
   const scoped = { ...plan, hasPlayedThrough: true, playedThrough: plan.playedThrough || 0 };
   return (facts.teams || []).slice().sort((a, b) => Number(b.id === own?.id) - Number(a.id === own?.id)).map((team) => {

@@ -1,6 +1,7 @@
-// Proof: the measured top-5 hit rate on held-out 2026 drafts, model against the best naive baseline, with 95%
-// intervals, the series prep lists (when numbers.json has them) and the ban suggestion's own backtest. The "Cloud9
-// Kia's opponents" toggle is in the URL.
+// Proof: the linter's own numbers first (REPEAT_BAN against a same-size meta list, the by-evidence buckets and the
+// forecast-ban rate), then, under "Earlier work: the series forecast", the measured top-5 hit rate of the forecast on
+// held-out 2026 drafts with its 95% intervals, the series prep lists and the ban suggestion's backtest. The "Cloud9
+// Kia's opponents" toggle is in the URL. Every figure is read from numbers.json.
 
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
@@ -72,7 +73,25 @@ async function start() {
 }
 
 function heading() {
-  return el("header", { class: "screen-head" }, el("h2", { id: "proof-title", tabindex: "-1", text: "How often it calls it" }));
+  return el("header", { class: "screen-head" }, el("h2", { id: "proof-title", tabindex: "-1", text: "How often the checks come true" }));
+}
+
+const EARLIER = "Earlier work: the series forecast";
+
+// The linter's headline: REPEAT_BAN's came-true rate against a same-size meta list, the gap, each with its interval.
+function lintHeadline(lint) {
+  const repeat = lint.methods.repeat_ban;
+  const meta = lint.methods.meta;
+  const diff = lint.differences?.repeat_ban_vs_meta;
+  return el("div", { class: "headline" },
+    el("p", { class: "tally" },
+      el("span", { class: "tally-figure" }, el("strong", { class: "tally-n", text: `${repeat.precision.toFixed(1)}%` })),
+      el("span", { class: "tally-caption" },
+        el("span", { class: "tally-line", text: "of repeat-ban warnings came true" }), ci(repeat.ci95))),
+    el("dl", { class: "figures" },
+      figure("Same-size meta list", `${meta.precision.toFixed(1)}%`, meta.ci95),
+      diff ? figure("Difference", `${signed(diff.points)} points`, diff.ci95, pointsRange) : null,
+      figure("Warnings", repeat.warned.toLocaleString("en-GB"))));
 }
 
 function signed(x) {
@@ -107,8 +126,8 @@ function headline(row, live) {
     live ? el("p", { class: "tally-note live-line", text: live }) : null);
 }
 
-function figure(label, value, range) {
-  return el("div", { class: "figure-stat" }, el("dt", { text: label }), el("dd", {}, el("span", { class: "figure-n", text: value }), ci(range)));
+function figure(label, value, range, format) {
+  return el("div", { class: "figure-stat" }, el("dt", { text: label }), el("dd", {}, el("span", { class: "figure-n", text: value }), ci(range, format)));
 }
 
 function render() {
@@ -116,13 +135,22 @@ function render() {
   const all = numbers.test.all;
   const shortlist = numbers.settings.shortlist;
   const head = heading();
-  head.classList.add("has-tally");
   const live = scope === "test" ? liveLine(numbers.live_assignment) : "";
-  head.append(headline(slices.all, live),
-    el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." }));
+  const lint = numbers.lint && numbers.lint.methods ? numbers.lint : null;
+  if (lint) {
+    head.classList.add("has-tally");
+    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `Share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against a meta list of the same size.` }));
+  }
   root.replaceChildren(head,
+    lintBlock(lint),
+    evidenceBlock(lint),
+    forecastBanLine(numbers.test && numbers.test.bans),
+    el("section", { class: "earlier-work", "aria-labelledby": "earlier-title" },
+      el("h3", { class: "earlier-head", id: "earlier-title", text: EARLIER }),
+      el("p", { class: "form-sub", text: "Before the linter, this project was a series forecast. Its measured numbers stay here." })),
+    el("div", { class: "screen-head has-tally earlier-tally" }, headline(slices.all, live),
+      el("p", { class: "screen-meta", text: "Share of real bans and picks that landed in the forecast's top 5, on drafts the model never saw." })),
     reliabilityBlock(numbers.reliability),
-    lintBlock(numbers.lint),
     prepBlock(numbers.series),
     el("div", { class: "pills segmented", role: "group", "aria-label": "Which drafts" },
       Object.entries(SCOPES).map(([key, label]) => el("button", {
@@ -139,7 +167,34 @@ function render() {
       el("p", { text: "The 95% intervals come from 1,000 bootstrap resamples of whole games with a fixed seed: they show how far each figure could move with a different set of games." }),
       el("p", { text: `What it is compared with: simple rankings a coach could make by hand: ${Object.values(BASELINES).join("; ")}. The outlined bar is whichever of these scored best on that row, chosen after the fact, which flatters the baseline.` })),
     el("p", { class: "source" }, el("a", { href: REPO, rel: "noopener" }, "How it works / source", icon("out")),
-      el("a", { href: "built.html" }, "How it was built")));
+      el("a", { href: "built.html" }, "How it was built")),
+    el("p", { class: "quiet-link" }, el("a", { href: "#series", text: EARLIER })));
+}
+
+// REPEAT_BAN by evidence: banned in k of the n earlier games. Buckets with at least by_evidence_min warnings are the
+// ones a warning quotes; smaller ones quote the overall rate.
+function evidenceBlock(lint) {
+  const rows = lint && lint.by_evidence;
+  if (!rows || !rows.length) return "";
+  const min = lint.by_evidence_min;
+  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
+  return el("section", { class: "ban-proof lint-proof proof-evidence", "aria-labelledby": "lint-evidence-title" },
+    el("h3", { class: "form-head", id: "lint-evidence-title", text: "Repeat bans by evidence" }),
+    el("p", { class: "form-sub", text: `A warning for a champion the opponent banned in k of the n earlier games of the series. A warning quotes its own row when the row has at least ${min} warnings, else the overall rate.` }),
+    el("div", { class: "rel-scroll" }, el("table", { class: "ban-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Banned in" }), el("th", { scope: "col", text: "Came true" }),
+        el("th", { scope: "col", text: "Rate" }), el("th", { scope: "col", text: "95% interval" }))),
+      el("tbody", {}, rows.map((row) => el("tr", { class: row.warned >= min ? "" : "is-thin" },
+        el("th", { scope: "row", text: `${row.k} of ${row.n}` }),
+        el("td", { text: `${row.came_true} of ${row.warned}` }),
+        el("td", { text: row.precision === null ? "—" : `${row.precision.toFixed(1)}%` }),
+        el("td", { class: "ci", text: interval(row.ci95) })))))));
+}
+
+// FORECAST_BAN quotes the forecast's measured top-5 ban rate; show the same figure here.
+function forecastBanLine(bans) {
+  if (!bans || !bans.model || !Number.isFinite(bans.model.top5)) return "";
+  return el("p", { class: "figure-line lint-forecast-rate", text: `FORECAST_BAN notes: on 2026 data the real ban was in the forecast's top 5 on ${bans.model.top5.toFixed(1)}% of ${bans.n.toLocaleString("en-GB")} ban turns.` });
 }
 
 const LINT_METHODS = [
@@ -160,12 +215,12 @@ function lintBlock(lint) {
     return el("p", { class: "figure-line", text: `${label}: ${signed(value.points)} points; 95% interval ${interval(value.ci95)}.` });
   });
   return el("section", { class: "ban-proof lint-proof", "aria-labelledby": "lint-proof-title" },
-    el("h3", { class: "form-head", id: "lint-proof-title", text: "Plan checks" }),
+    el("h3", { class: "form-head", id: "lint-proof-title", text: "Repeat-ban warnings against simple lists" }),
     el("p", { class: "form-sub", text: `Across ${lint.team_games.toLocaleString("en-GB")} team-games from ${lint.series} 2026 series, a warning fires when the opponent used a phase-1 ban in at least half the earlier games, unless Fearless has burned that champion. The outcome is a phase-1 ban in the current game. Intervals resample whole series.` }),
-    el("table", { class: "ban-table" },
+    el("div", { class: "rel-scroll" }, el("table", { class: "ban-table" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "List" }), el("th", { scope: "col", text: "Came true" }),
         el("th", { scope: "col", text: "Precision" }), el("th", { scope: "col", text: "95% interval" }))),
-      el("tbody", {}, rows)),
+      el("tbody", {}, rows))),
     ...comparisons);
 }
 

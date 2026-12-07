@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -35,7 +36,7 @@ def tiny_forecast(champions):
     return model, teams
 
 
-def make_handler():
+def make_handler(real_numbers=False, bo3=False):
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -65,6 +66,14 @@ def make_handler():
         "repeat_ban": {"warned": 5, "came_true": 3, "precision": 60.0},
         "meta": {"warned": 5, "came_true": 2, "precision": 40.0}}},
         "test": {"bans": {"model": {"top5": 57.7}}}}
+    if real_numbers:
+        numbers = json.loads((ROOT / "numbers.json").read_text())
+        facts["pool_years"] = {"from": 2025, "to": 2026}
+    third_facts = deepcopy(facts)
+    third_facts.update({"id": "3000300", "date": "2026-09-20", "best_of": 3, "games": third_facts["games"][:2]})
+    if bo3:
+        index["series"].append({"id": "3000300", "date": "2026-09-20", "league": "LCS", "event": "LCS 2026 Split 3",
+                                "teams": ["LYON", "Cloud9 Kia"], "games": 2, "best_of": 3})
     model, teams = tiny_forecast(facts["champions"])
 
     def handle(route):
@@ -76,6 +85,8 @@ def make_handler():
             return route.fulfill(content_type="application/json", body=json.dumps(index))
         if path == "/data/lint/3000378.json":
             return route.fulfill(content_type="application/json", body=json.dumps(facts))
+        if path == "/data/lint/3000300.json" and bo3:
+            return route.fulfill(content_type="application/json", body=json.dumps(third_facts))
         if path == "/data/lint/3000499.json":
             return route.fulfill(content_type="application/json", body=json.dumps(second_facts))
         if path == "/data/forecast_index.json":
@@ -127,7 +138,7 @@ def test_linter_keeps_state_across_tabs_hashes_and_keyboard():
         page.locator(".lint-hero-fixes .lint-fix").first.click()
         page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
         swapped = page.locator(".lint-text").input_value()
-        page.get_by_role("link", name="Forecast: Series", exact=True).click()
+        page.evaluate("location.hash = '#series'")
         page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
         page.locator(".brand a").click()
         page.get_by_role("heading", name="Plan for game 3").wait_for()
@@ -257,7 +268,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         assert "game 1 # played · real draft" in planned
         edited = planned.replace("top: Gnar", "top: UnknownChamp")
         type_plan(page, edited)
-        page.get_by_text("Played game lines and the header come from the real draft; edits were restored.", exact=True).wait_for()
+        page.get_by_text("Played game lines come from the real draft; edits were restored.", exact=True).wait_for()
         restored = page.locator(".lint-text").input_value()
         assert "top: Gnar" in restored and "game 3\njungle: Vi\nmid: Seraphine" in restored
         assert page.locator('.lint-diagnostic[data-code="UNKNOWN_CHAMPION"]').count() == 0
@@ -311,7 +322,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.get_by_role("heading", name="Plan for game 5").wait_for()
         assert page.locator("#lint-series").input_value() == "3000378"
 
-        page.get_by_role("link", name="Forecast: Series", exact=True).click()
+        page.evaluate("location.hash = '#series'")
         page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
         assert page.locator("#series-picker option").first.get_attribute("value") == "900200"
         figures = page.locator(".tally .tally-n").all_inner_texts()
@@ -337,8 +348,7 @@ def test_linter_runway_forecast_history_and_one_product():
         assert page.locator(".strap-long").inner_text() == ("Check a best-of-five draft plan against what the opponent "
                                                             "already banned, what Fearless burns, and how many champions each player has left.")
         assert page.locator(".skip").inner_text() == "Skip to the board"
-        assert page.locator(".nav a").all_text_contents() == [
-            "Linter", "Forecast: Series", "Forecast: Replay", "Forecast: Plan", "Proof"]
+        assert page.locator(".nav a").all_text_contents() == ["Linter", "Proof"]
 
         forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
         forecast.get_by_role("heading", name="LYON's likely bans next game").wait_for()
@@ -394,4 +404,59 @@ def test_linter_runway_forecast_history_and_one_product():
         assert page.locator(".lint-status").inner_text() == "The plan is empty. Add a game line, or press Reset to the real series."
         page.get_by_role("button", name="Reset to the real series").click()
         assert page.locator(".lint-text").input_value().startswith("series 3000378 # played through 2")
+        browser.close()
+
+
+def test_one_product_fits_390_and_keeps_the_typed_text():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    numbers = json.loads((ROOT / "numbers.json").read_text())
+    handle = make_handler(real_numbers=True, bo3=True)
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+        page.route("**/*", handle)
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".nav a").all_text_contents() == ["Linter", "Proof"]
+        assert page.locator(".lint-pool-note").inner_text() == (
+            "Pools: stage games 2025-2026 with 2+ games. Add scrim pools with a pool line.")
+
+        typed = "game 3\njungle: Vi\nmid: Zzzzz"
+        type_plan(page, typed)
+        page.locator('.lint-diagnostic[data-code="NO_SERIES_STATE"]').wait_for()
+        assert page.locator(".lint-text").input_value() == typed
+        page.locator('.lint-diagnostic[data-code="UNKNOWN_CHAMPION"]').wait_for()
+        status = page.locator(".lint-status").inner_text()
+        assert re.fullmatch(r"Plan has \d+ errors?, \d+ warnings?", status), status
+        page.get_by_role("button", name="Reset to the real series").click()
+        assert page.locator(".lint-text").input_value().startswith("series 3000378 # played through 2")
+
+        for screen, ready in (("lint", "Plan for game 3"), ("proof", "How often the checks come true"),
+                              ("series", "Before game 1: the rest of the series")):
+            page.evaluate(f"location.hash = '#{screen}'")
+            page.get_by_role("heading", name=ready).wait_for()
+            page.wait_for_timeout(200)
+            width = page.evaluate("document.documentElement.scrollWidth")
+            assert width <= 390, (screen, width)
+            for right in page.locator(".nav a").evaluate_all("nodes => nodes.map((node) => node.getBoundingClientRect().right)"):
+                assert right <= 390, (screen, right)
+
+        page.evaluate("location.hash = '#proof'")
+        repeat = numbers["lint"]["methods"]["repeat_ban"]
+        assert page.locator("[data-screen=proof] .tally-n").first.inner_text() == f"{repeat['precision']:.1f}%"
+        meta = numbers["lint"]["methods"]["meta"]["precision"]
+        assert f"{meta:.1f}%" in page.locator("[data-screen=proof] .figures").first.inner_text()
+        evidence = numbers["lint"].get("by_evidence") or []
+        assert page.locator(".proof-evidence tbody tr").count() == len(evidence)
+        assert f"{numbers['test']['bans']['model']['top5']:.1f}%" in page.locator(".lint-forecast-rate").inner_text()
+        page.get_by_role("heading", name="Earlier work: the series forecast").wait_for()
+        link = page.locator(".quiet-link a", has_text="Earlier work: the series forecast")
+        assert link.get_attribute("href") == "#series"
+        link.click()
+        page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
+
+        page.evaluate("location.hash = '#lint?series=3000300'")
+        page.wait_for_function("document.querySelector('.strap-long').textContent.includes('best-of-three')")
+        assert "best-of-three" in page.locator(".strap-long").inner_text()
+        assert "best-of-three" in page.locator(".strap-short").inner_text()
         browser.close()

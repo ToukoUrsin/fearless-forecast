@@ -59,6 +59,25 @@ def pool_counts(games, before):
     return pools
 
 
+def pool_years(games, before):
+    """The first and last year of the stage games every pool and role count is built from (all before the series)."""
+    years = [year_of(game.t) for game in games if game.t < before]
+    return {"from": min(years), "to": max(years)} if years else None
+
+
+def champion_role_counts(games, before, player_roles):
+    """{champion: {role: games}} from stage games before the series; each pick takes its player's inferred role."""
+    counts = collections.defaultdict(collections.Counter)
+    for game in games:
+        if game.t >= before:
+            break
+        for row in game.roster:
+            role = player_roles.get(row["player_id"], NO_ROLE)
+            if row["character_name"] and role != NO_ROLE:
+                counts[row["character_name"]][role_label(role)] += 1
+    return {champ: dict(sorted(roles.items())) for champ, roles in sorted(counts.items())}
+
+
 def meta_bans(games, before):
     counts = collections.Counter()
     for game in games:
@@ -205,6 +224,7 @@ def series_doc(series_id, rows, games, champs, rules, game_rows):
             "champions": [name for name in champs if name],
             "teams": teams, "cloud9": next((t for t in teams if t["name"] == CLOUD9), None),
             "fearless": rules["rules"].get(league, "both"), "meta_bans": meta_bans(games, start),
+            "pool_years": pool_years(games, start), "champion_roles": champion_role_counts(games, start, player_roles),
             "games": [game_doc(g, champs, rules["rules"].get(league, "both"), player_roles, champ_roles, game_rows)
                       for g in rows]}
 

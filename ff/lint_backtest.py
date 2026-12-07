@@ -14,6 +14,7 @@ BUILD_NUMBERS = BUILD / "numbers.json"
 LINT_REPORT = BUILD / "lint.json"
 WEB_NUMBERS = ROOT / "web" / "data" / "numbers.json"
 METHODS = ("repeat_ban", "meta", "own_last10", "union")
+EVIDENCE_MIN = 30
 META_DAYS = 21
 META_TOP = 10
 LAST_GAMES = 10
@@ -73,7 +74,7 @@ def ranked(counter, candidates, n):
 
 def warning_flags(previous, game, team_id, opponent_id, rule, games, champions):
     if not previous:
-        return {key: [] for key in METHODS}
+        return {key: [] for key in (*METHODS, "evidence")}
     burned = blocked_before(previous, team_id, rule)
     prior_bans = collections.Counter(champ for old in previous for champ in phase1_bans(old, opponent_id))
     threshold = len(previous) / 2
@@ -81,7 +82,9 @@ def warning_flags(previous, game, team_id, opponent_id, rule, games, champions):
                     key=lambda champ: (-prior_bans[champ], champ))
     n = len(repeat)
     if not n:
-        return {key: [] for key in METHODS}
+        return {key: [] for key in (*METHODS, "evidence")}
+    actual = set(phase1_bans(game, opponent_id))
+    evidence = [((prior_bans[champ], len(previous)), int(champ in actual)) for champ in repeat]
     meta = banned_before(games, game.t, after=game.t - META_DAYS)
     # Keep the comparison list aligned with the visible ten-champion meta list where possible.
     meta_ranked = ranked(meta, (c for c in champions if c not in burned), max(META_TOP, n))
@@ -93,8 +96,7 @@ def warning_flags(previous, game, team_id, opponent_id, rule, games, champions):
     own_ranked = ranked(own, candidates, n)
     union_ranked = sorted(candidates, key=lambda champion:
                           (-(meta[champion] + own[champion]), champion))[:n]
-    actual = set(phase1_bans(game, opponent_id))
-    return {"repeat_ban": [(champ, int(champ in actual)) for champ in repeat],
+    return {"repeat_ban": [(champ, int(champ in actual)) for champ in repeat], "evidence": evidence,
             "meta": [(champ, int(champ in actual)) for champ in meta_ranked[:n]],
             "own_last10": [(champ, int(champ in actual)) for champ in own_ranked],
             "union": [(champ, int(champ in actual)) for champ in union_ranked]}
@@ -145,16 +147,32 @@ def method_report(samples):
     return report, differences
 
 
+def evidence_report(samples):
+    """REPEAT_BAN came-true rate per evidence bucket: banned in k of the n earlier games of the series."""
+    buckets = collections.defaultdict(list)
+    for sample in samples:
+        for (k, n), hit in sample["flags"].get("evidence", []):
+            buckets[(k, n)].append((sample["series_id"], hit))
+    rows = []
+    for (k, n), entries in sorted(buckets.items(), key=lambda item: (item[0][1], item[0][0])):
+        hits = [hit for _, hit in entries]
+        ci95 = interval(resample_rates([series_id for series_id, _ in entries], [hits], resamples=RESAMPLES, seed=SEED)[0])
+        rows.append({"k": k, "n": n, "warned": len(hits), "came_true": sum(hits), "precision": percent(hits), "ci95": ci95})
+    return rows
+
+
 def lint_report(games, champions):
     rules = fearless_counts(games, series_games(games))
     samples = warning_samples(games, champions, rules)
     methods, differences = method_report(samples)
     return {"team_games": len(samples), "series": len({s["series_id"] for s in samples}),
             "fearless_rules": rules["rules"], "fearless_counts": rules["counts"],
-            "methods": methods, "differences": differences,
+            "methods": methods, "differences": differences, "by_evidence": evidence_report(samples),
+            "by_evidence_min": EVIDENCE_MIN,
             "protocol": {"warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
                          "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",
                          "outcome": "opponent banned the champion in phase 1 of the current game",
+                         "by_evidence": f"warnings grouped by k of n: banned in phase 1 in k of the n earlier games of the series; a warning quotes its own bucket when the bucket has at least {EVIDENCE_MIN} warnings, else the overall rate",
                          "intervals": f"95% bootstrap percentile intervals over series, {RESAMPLES} resamples, seed {SEED}"}}
 
 

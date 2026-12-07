@@ -5,7 +5,8 @@ import { burnedChampions, canonicalChampion, championNames, fixDiagnostic, gameN
 import { heroState } from "../web/js/lint-hero.js";
 import { lintFromHash, lintHash, parseHash } from "../web/js/hash.js";
 import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/lint-walk.js";
-import { restorePlayed, setPickText } from "../web/js/lint-text.js";
+import { restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
+import { applyPoolLines, poolLabel, repeatRateText } from "../web/js/lint.js";
 
 const facts = JSON.parse(await readFile(new URL("./fixtures/lint_lyon.json", import.meta.url), "utf8"));
 
@@ -13,7 +14,7 @@ test("LYON repeat ban warns on Vi but not Seraphine before game 3", () => {
   const text = "series 3000378 # played through 2\ngame 3\njungle: Vi\nmid: Seraphine";
   const diagnostics = lint(parsePlan(text), facts);
   assert.deepEqual(diagnostics.map(({ code }) => code), ["REPEAT_BAN"]);
-  assert.match(diagnostics[0].message, /LYON banned Vi in phase 1 of games 1 and 2/);
+  assert.match(diagnostics[0].message, /^LYON banned Vi in 2 of 2 games/);
   assert.equal(diagnostics[0].line, 3);
   assert.match(diagnostics[0].fixes[0].label, /Cloud9's jungle/);
 });
@@ -166,8 +167,7 @@ test("repeat-ban diagnostics include action evidence and the measured rate", () 
   const diagnostic = lint("series 3000378 # played through 2\ngame 3\njungle: Vi", withActions,
     { repeatRate: 47 }).find((item) => item.code === "REPEAT_BAN");
   assert.deepEqual(diagnostic.evidence, [{ game: 1, ban: 2, step: 2 }, { game: 2, ban: 1, step: 1 }]);
-  assert.equal(diagnostic.message,
-    "LYON banned Vi in phase 1 of games 1 and 2. Repeat bans like this came true 47 percent of the time.");
+  assert.equal(diagnostic.message, "LYON banned Vi in 2 of 2 games; on 2026 data repeat-ban warnings came true 47% of the time.");
 });
 
 test("series walk derives formats, score, outcomes and end copy", () => {
@@ -213,7 +213,11 @@ test("best-of-three plans reject games four and five without linting their picks
 
 test("plans without played-through are explicitly treated as unplayed and played edits are noted", () => {
   const noHeader = lint(`series ${facts.id}\ngame 1\ntop: Gnar`, facts);
-  assert.ok(noHeader.some((item) => item.code === "PLAN_SERIES" && item.severity === "info"));
+  const state = noHeader.find((item) => item.code === "NO_SERIES_STATE");
+  assert.equal(state.severity, "warning");
+  assert.equal(state.line, 1);
+  assert.equal(state.message, "No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series 3000378 played through N'.");
+  assert.equal(noHeader.some((item) => item.code === "PLAN_SERIES"), false);
   const edited = lint(`series ${facts.id} # played through 1\ngame 1\ntop: Ahri`, facts);
   assert.ok(edited.some((item) => item.code === "PLAYED_EDIT" && item.severity === "info"));
 });
@@ -233,7 +237,7 @@ test("text helpers restore only played blocks and preserve out-of-range lines", 
   const text = `series ${facts.id} # played through 1\ngame 0\nrole: note\ngame 1\ntop: Ahri\ngame 9\ntop: Jax`;
   const restored = restorePlayed(text, facts, 1);
   assert.equal(restored.changed, true);
-  assert.match(restored.text, /game 0\nrole: note\ngame 1 # played · real draft\ntop: Gnar\ngame 9\ntop: Jax/);
+  assert.match(restored.text, /game 0\nrole: note\ngame 1\ntop: Gnar\ngame 9\ntop: Jax/);
   assert.equal(restored.text.indexOf("game 0") < restored.text.indexOf("game 1"), true);
   assert.equal(restored.text.indexOf("game 1") < restored.text.indexOf("game 9"), true);
 });
@@ -251,7 +255,7 @@ test("fix labels use singular for one game and payoff heroes include the cumulat
   oneGamePool.teams.find((team) => team.name === "Cloud9 Kia").players.find((player) => player.role === "top")
     .pool = [{ champion: "Garen", games: 1 }];
   assert.match(lint(`series ${facts.id} # played through 1\ngame 1\ntop: Gnar\ngame 2\ntop: Gnar`, oneGamePool)
-    .find((item) => item.code === "FEARLESS").fixes[0].label, /1 game\)/);
+    .find((item) => item.code === "FEARLESS").fixes[0].label, /\(Cloud9's top, 1 stage game\)/);
   const payoff = heroState({ facts, plan: parsePlan(`series ${facts.id}\ngame 3\njungle: Vi`), diagnostics: [], target: 4,
     played: 3, warned: new Set(["Vi"]), walked: [{ game: 3, results: [{ champion: "Vi", hit: true }] }] });
   assert.equal(payoff.text, "Game 3: LYON banned Vi again. 1 of 1 repeat-ban warnings came true.");
@@ -333,4 +337,87 @@ test("forecast notes name the planned pick and omit the rate when numbers.json h
   assert.equal(forecastRate({ test: { bans: { model: { top5: 57.7 } } } }), 57.7);
   assert.equal(opponentSide({ games: [{ number: 1, teams: [{ id: "lyon", side: "red" }] }] }, "lyon", 3), "red");
   assert.equal(opponentSide({ games: [] }, "lyon", 1), "blue");
+});
+
+const evidenceRates = {
+  methods: { repeat_ban: { warned: 1587, came_true: 743, precision: 46.8 } },
+  by_evidence: [{ k: 2, n: 2, warned: 212, came_true: 129, precision: 60.8 }, { k: 3, n: 4, warned: 12, came_true: 5, precision: 41.7 }],
+  by_evidence_min: 30,
+};
+
+test("REPEAT_BAN quotes its own k-of-n bucket when it has 30+ warnings, else the overall rate", () => {
+  const [warning] = lint("series 3000378 # played through 2\ngame 3\njungle: Vi", facts, { rates: evidenceRates });
+  assert.equal(warning.message, "LYON banned Vi in 2 of 2 games; on 2026 data that came true 61% of the time, n=212.");
+  assert.equal(repeatRateText(evidenceRates, null, 3, 4), "; on 2026 data repeat-ban warnings came true 47% of the time, n=1,587.");
+  assert.equal(repeatRateText(null, null, 2, 2), ". Plan for it gone.");
+});
+
+test("the API's playedThrough option stands in only when the plan has no header", () => {
+  const bare = lint("game 3\njungle: Vi", facts, { playedThrough: 2 });
+  assert.equal(bare.some((item) => item.code === "NO_SERIES_STATE"), false);
+  assert.ok(bare.some((item) => item.code === "REPEAT_BAN"));
+  const header = parsePlan("series 3000378 # played through 1\ngame 3\njungle: Vi", { playedThrough: 2 });
+  assert.equal(header.playedThrough, 1);
+  assert.equal(parsePlan("series 3000378 played through 2").playedThrough, 2);
+});
+
+test("pool lines add champions to the runway and swaps, and unknown names suggest a fix", () => {
+  const plan = parsePlan("series 3000378 # played through 2\npool Zven: Lulu, Nami\ngame 3\nbot: Jinx");
+  assert.equal(plan.pools.length, 1);
+  const { facts: scoped, diagnostics } = applyPoolLines(facts, plan);
+  assert.deepEqual(diagnostics, []);
+  const zven = scoped.teams[0].players.find((player) => player.name === "Zven");
+  assert.ok(zven.pool.some((entry) => entry.champion === "Lulu" && entry.listed));
+  assert.equal(poolLabel({ champion: "Lulu", games: 0, listed: true }), "pool line");
+  assert.equal(poolLabel({ champion: "Lulu", games: 1 }), "1 stage game");
+  const bad = lint("series 3000378 # played through 2\npool Zvn: Lulu\npool Zven: Lullu", facts)
+    .filter((item) => item.code === "PLAN_SYNTAX");
+  assert.equal(bad.length, 2);
+  assert.match(bad[0].message, /Unknown player Zvn in a pool line; did you mean Zven\?/);
+  assert.equal(bad[0].fixes[0].replacement, "pool Zven: Lulu");
+  assert.match(bad[1].message, /Unknown champion Lullu in a pool line; did you mean Lulu\?/);
+  assert.equal(bad[1].line, 3);
+});
+
+test("swaps rank pool champions first and single-game champions last", () => {
+  const thin = structuredClone(facts);
+  thin.teams.find((team) => team.name === "Cloud9 Kia").players.find((player) => player.role === "top")
+    .pool = [{ champion: "Yone", games: 1 }, { champion: "Garen", games: 5 }, { champion: "K'Sante", games: 1 }, { champion: "Jax", games: 4 }];
+  const swaps = (text) => lint(text, thin).find((item) => item.code === "FEARLESS").fixes.map((fix) => fix.label);
+  assert.deepEqual(swaps(`series ${facts.id} # played through 1\ngame 2\ntop: Gnar`), [
+    "Swap to Garen (Cloud9's top, 5 games)", "Swap to Jax (Cloud9's top, 4 games)",
+    "Swap to K'Sante (Cloud9's top, 1 stage game)", "Swap to Yone (Cloud9's top, 1 stage game)"].slice(0, swaps(`series ${facts.id} # played through 1\ngame 2\ntop: Gnar`).length));
+  const listed = swaps(`series ${facts.id} # played through 1\npool Thanatos: Yone\ngame 2\ntop: Gnar`);
+  assert.ok(listed.indexOf("Swap to Yone (Cloud9's top, 1 stage game, pool line)") < listed.indexOf("Swap to K'Sante (Cloud9's top, 1 stage game)")
+    || !listed.some((label) => label.startsWith("Swap to K'Sante")), listed.join(" | "));
+  assert.ok(listed.includes("Swap to Yone (Cloud9's top, 1 stage game, pool line)"), listed.join(" | "));
+});
+
+test("OFF_ROLE notes a champion with fewer than 2 games in the planned role", () => {
+  const roles = structuredClone(facts);
+  roles.champions.push("Kalista");
+  roles.champion_roles = { Kalista: { bot: 9 }, Jinx: { bot: 12 } };
+  const diagnostics = lint("series 3000378 # played through 2\ngame 3\nsupport: Kalista\nbot: Jinx", roles);
+  const note = diagnostics.find((item) => item.code === "OFF_ROLE");
+  assert.equal(note.severity, "info");
+  assert.equal(note.message, "Kalista has 0 support games in the data.");
+  assert.equal(note.line, 3);
+  assert.equal(diagnostics.filter((item) => item.code === "OFF_ROLE").length, 1);
+});
+
+test("restoring played picks never adds a header; only withHeader writes one", () => {
+  const text = "game 1\ntop: Ahri\n# my note\ngame 3\njungle: Vi";
+  const restored = restorePlayed(text, facts, 1);
+  assert.equal(restored.text.split("\n").length, text.split("\n").length);
+  assert.equal(/^series/m.test(restored.text), false);
+  assert.match(restored.text, /game 1\ntop: Gnar\n# my note/);
+  assert.equal(withHeader(text, facts, 2).split("\n")[0], "series 3000378 # played through 2");
+  assert.equal(withHeader("series 3000378 # played through 1\ngame 3", facts, 2), "series 3000378 # played through 2\ngame 3");
+});
+
+test("the hero counts errors and warnings when the plan has errors", () => {
+  const state = heroState({ facts, plan: parsePlan("series 3000378 # played through 2"), diagnostics: [
+    { severity: "error", code: "PLAN_SYNTAX", line: 1, col: 1, len: 1, message: "x", fixes: [] },
+    { severity: "error", code: "PLAN_SYNTAX", line: 2, col: 1, len: 1, message: "y", fixes: [] }], target: 3, played: 2 });
+  assert.match(state.text, /^Plan has 2 errors, 0 warnings\./);
 });

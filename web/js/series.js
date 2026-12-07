@@ -139,7 +139,9 @@ function buildView() {
       el("div", { class: "transport", role: "group", "aria-label": "Playback" }, view.play)),
     view.cue, view.grid, view.status,
     el("section", { class: "take", "aria-labelledby": "take-title" }, view.takeTitle,
-      el("p", { class: "form-sub", text: "From the forecast, not measured as advice." }), view.take)));
+      el("p", { class: "form-sub", text: "From the forecast, not measured as advice." }), view.take),
+    el("p", { class: "quiet-link" }, "More of the earlier forecast: ", el("a", { href: "#replay", text: "Replay a draft" }), " · ",
+      el("a", { href: "#plan", text: "Plan a draft" }), " · ", el("a", { href: "#lint", text: "Back to the Linter" }))));
 }
 
 async function pickSeries(id) {

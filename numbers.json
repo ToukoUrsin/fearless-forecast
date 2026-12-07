@@ -1527,10 +1527,102 @@
         ]
       }
     },
+    "by_evidence": [
+      {
+        "k": 1,
+        "n": 1,
+        "warned": 834,
+        "came_true": 422,
+        "precision": 50.6,
+        "ci95": [
+          46.4,
+          55.0
+        ]
+      },
+      {
+        "k": 1,
+        "n": 2,
+        "warned": 412,
+        "came_true": 148,
+        "precision": 35.9,
+        "ci95": [
+          32.5,
+          39.2
+        ]
+      },
+      {
+        "k": 2,
+        "n": 2,
+        "warned": 240,
+        "came_true": 130,
+        "precision": 54.2,
+        "ci95": [
+          47.1,
+          61.3
+        ]
+      },
+      {
+        "k": 2,
+        "n": 3,
+        "warned": 52,
+        "came_true": 18,
+        "precision": 34.6,
+        "ci95": [
+          23.3,
+          45.5
+        ]
+      },
+      {
+        "k": 3,
+        "n": 3,
+        "warned": 16,
+        "came_true": 10,
+        "precision": 62.5,
+        "ci95": [
+          38.5,
+          82.4
+        ]
+      },
+      {
+        "k": 2,
+        "n": 4,
+        "warned": 22,
+        "came_true": 10,
+        "precision": 45.5,
+        "ci95": [
+          24.0,
+          63.6
+        ]
+      },
+      {
+        "k": 3,
+        "n": 4,
+        "warned": 9,
+        "came_true": 5,
+        "precision": 55.6,
+        "ci95": [
+          25.0,
+          80.0
+        ]
+      },
+      {
+        "k": 4,
+        "n": 4,
+        "warned": 2,
+        "came_true": 0,
+        "precision": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "by_evidence_min": 30,
     "protocol": {
       "warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
       "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",
       "outcome": "opponent banned the champion in phase 1 of the current game",
+      "by_evidence": "warnings grouped by k of n: banned in phase 1 in k of the n earlier games of the series; a warning quotes its own bucket when the bucket has at least 30 warnings, else the overall rate",
       "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026"
     }
   },

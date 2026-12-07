@@ -64,6 +64,13 @@ def test_export_has_real_series_roles_pools_meta_and_fearless_counts(tmp_path):
     assert "Seraphine" not in {row["champion"] for row in mid["pool"]}
     assert {row["champion"] for row in doc["meta_bans"]} >= {"Vi"}
     assert index["fearless"]["counts"]["LCS"]["other_team_repeats"] >= 1
+    assert doc["pool_years"] == {"from": 2026, "to": 2026}
+    prior_champions = {"Garen", "Ahri", "Vi", "Jinx", "Lulu", "Renekton", "Orianna", "LeeSin", "Ashe", "Nami"}
+    assert set(doc["champion_roles"]) <= prior_champions
+    assert "Seraphine" not in doc["champion_roles"]
+    for roles in doc["champion_roles"].values():
+        assert set(roles) <= {"top", "jungle", "mid", "bot", "support"}
+        assert all(n == 1 for n in roles.values())
 
 
 def test_export_adds_winners_format_score_and_cloud9_first(tmp_path):

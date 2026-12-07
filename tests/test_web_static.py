@@ -11,8 +11,7 @@ def nav(page):
 
 
 def test_linter_is_first_screen_in_the_nav_on_every_page():
-    wanted = [("lint", "Linter"), ("series", "Forecast: Series"), ("replay", "Forecast: Replay"),
-              ("plan", "Forecast: Plan"), ("proof", "Proof")]
+    wanted = [("lint", "Linter"), ("proof", "Proof")]
     for page in ("index.html", "built.html", "404.html"):
         assert nav(page) == wanted, page
 

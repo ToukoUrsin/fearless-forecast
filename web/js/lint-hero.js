@@ -82,7 +82,7 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
 
   const errors = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "warning").length;
-  if (errors) return { tone: "error", text: `Plan has ${errors} ${errors === 1 ? "error" : "errors"}. Check the diagnostics below.`, diagnostic: null };
+  if (errors) return { tone: "error", text: `Plan has ${errors} ${errors === 1 ? "error" : "errors"}, ${warnings} ${warnings === 1 ? "warning" : "warnings"}. Check the diagnostics below.`, diagnostic: null };
   if (warnings) return { tone: "warning", text: `Plan has ${warnings} ${warnings === 1 ? "warning" : "warnings"}. Check the diagnostics below.`, diagnostic: null };
   return { tone: "clean", text: "No repeat bans or Fearless conflicts in this plan.", diagnostic: null };
 }
