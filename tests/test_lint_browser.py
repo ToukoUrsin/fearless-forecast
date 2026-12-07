@@ -52,7 +52,7 @@ def next_doc(facts):
             "fearless": "both", "meta_bans": [], "teams": [own, lyon]}
 
 
-def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True):
+def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True, ended=False):
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -65,6 +65,9 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
     lyon["picks"].append(
         {"champion": "Skarner", "role": "top"})
     facts["champions"].append("Skarner")
+    if ended:  # LYON wins games 3 and 4: the series ends 1-3 and never has a game 5.
+        for game in facts["games"][2:]:
+            game["winner"] = "lyon"
     second_facts = deepcopy(facts)
     second_facts["id"] = "3000499"
     second_facts["date"] = "2026-10-12"
@@ -453,7 +456,9 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
 
         typed = "game 3\njungle: Vi\nmid: Zzzzz"
         type_plan(page, typed)
-        page.locator('.lint-diagnostic[data-code="NO_SERIES_STATE"]').wait_for()
+        # No series header: one PLAN_SYNTAX error with a fix that writes it, not a second NO_SERIES_STATE warning.
+        page.locator('.lint-diagnostic[data-code="PLAN_SYNTAX"]').get_by_text("No series header", exact=False).wait_for()
+        assert page.locator('.lint-diagnostic[data-code="NO_SERIES_STATE"]').count() == 0
         assert page.locator(".lint-text").input_value() == typed
         page.locator('.lint-diagnostic[data-code="UNKNOWN_CHAMPION"]').wait_for()
         status = page.locator(".lint-status").inner_text()
@@ -550,13 +555,16 @@ def test_task25_board_markers_role_order_replan_defaults_and_bans():
         restarted = page.locator(".lint-text").input_value()
         assert restarted.startswith("series 3000378 # played through 0"), restarted
         assert "# played · real draft" not in restarted
-        assert "game 1\ntop: Gnar\njungle: Vi\nmid: Yone\nbot: Jinx\nsupport: Lulu" in restarted, restarted
+        # Auto-fill adds no diagnostic of its own: Gnar, Jinx and Vi are LYON's forecast first bans and Yone is a meta ban.
+        assert "game 1\ntop: Renekton\njungle: Viego\nmid: Seraphine\nbot: Kai'Sa\nsupport: Lulu" in restarted, restarted
 
         # Any other series opens with each Cloud9 Kia player's most-played champion still open.
         page.locator("#lint-series").select_option("3000499")
         page.get_by_role("heading", name="Plan for game 3").wait_for()
         default = page.locator(".lint-text").input_value()
-        assert "game 3\ntop: Renekton\njungle: Viego\nmid: Yone\nbot: Kai'Sa\nsupport: Lulu" in default, default
+        # Kai'Sa would leave Zven one bot champion (POOL_RUNWAY) and Lulu is a forecast first ban: the fill moves on.
+        assert "game 3\ntop: Renekton\njungle: Viego\nmid: Seraphine\nbot: Varus\nsupport: Rakan" in default, default
+        assert page.locator(".lint-status").inner_text() == "Plan builds: 0 errors, 0 warnings"
         browser.close()
 
 
@@ -661,6 +669,173 @@ def test_default_load_has_no_failed_requests_and_earlier_work_strip():
                 page.evaluate("location.hash = '#proof'")
                 strip.wait_for(state="hidden")
                 page.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+def test_task26_matchday_switch_record_and_warnings_from_hand_records():
+    """Typing 'series next vs LYON' over a past series opens the upcoming series; 'Record game 1' marks it played and
+    what is typed in for it (LYON's bans and picks) drives REPEAT_BAN and FEARLESS in game 2."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler(upcoming=True))
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        demo = page.locator(".lint-text").input_value()
+
+        type_plan(page, "series next vs LYON played through 1\n\ngame 1\nmid: Azir\n\ngame 2")
+        page.wait_for_function("location.hash.includes('series=next-lyon')")
+        assert page.locator("#lint-next").input_value() == "lyon"
+        assert page.locator(".lint-text").input_value().startswith("series next vs LYON played through 1\n")
+        page.get_by_text("Opened the upcoming series vs LYON", exact=False).wait_for()
+        # In an upcoming series 'played through 1' means game 1 was typed in by hand.
+        page.locator('.lint-game[data-game="1"]').get_by_text("Played · recorded by hand", exact=True).wait_for()
+
+        type_plan(page, "series next vs LYON\n\ngame 1\nmid: Azir\n\ngame 2")
+        page.get_by_role("heading", name="Plan for game 1").wait_for()
+        page.locator('.lint-game[data-game="1"]').get_by_role("button", name="Record game 1").click()
+        page.get_by_role("heading", name="Plan for game 2").wait_for()
+        text = page.locator(".lint-text").input_value()
+        assert text == "series next vs LYON # played through 1\n\ngame 1 # played\nLYON bans: \nLYON picks: \nmid: Azir\n\ngame 2", text
+        assert page.evaluate("document.activeElement.classList.contains('lint-text')")
+        page.locator('.lint-game[data-game="1"]').get_by_text("Played · recorded by hand", exact=True).wait_for()
+
+        filled = text.replace("LYON bans: ", "LYON bans: Vi, Ahri, Rakan, phase 2: Lulu").replace("LYON picks: ", "LYON picks: Orianna")
+        type_plan(page, filled + "\njungle: Vi\nmid: Orianna")
+        page.locator('.lint-diagnostic[data-code="FEARLESS"]').get_by_text("Orianna was already picked by LYON in game 1", exact=False).wait_for()
+        page.locator('.lint-diagnostic[data-code="REPEAT_BAN"]').get_by_text("LYON banned Vi in 1 of 1 game", exact=False).wait_for()
+        card = page.locator('.lint-game[data-game="1"]')
+        assert "Recorded by hand: 4 bans, 2 picks" in card.inner_text()
+        assert card.locator('.lint-role[data-role="mid"] .tile').inner_text() == "Azir"
+        # Hand records stay editable: no read-only marks on game 1's lines.
+        assert page.locator(".lint-readonly").count() == 0
+
+        # The past series kept its own plan: the switch did not save the typed header over it.
+        page.locator("#lint-series").select_option("3000378")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator(".lint-text").input_value() == demo
+        browser.close()
+
+
+def test_task26_typing_is_debounced_and_a_filled_plan_never_freezes_the_page():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler())
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        plan = ("series 3000378 # played through 2\n\ngame 3\ntop: Renekton\njungle: Viego\nmid: Azir\nbot: Ezreal\nsupport: Rakan\n\n"
+                "game 4\ntop: Jax\njungle: Sejuani\nmid: Taliyah\nbot: Kai'Sa\nsupport: Nautilus\n\n"
+                "game 5\ntop: Garen\njungle: Skarner\nmid: Ahri\nbot: Ezreal\nsupport: Lulu")
+        started = time.monotonic()
+        page.locator(".lint-text").fill(plan)
+        assert page.evaluate("1 + 1") == 2
+        assert time.monotonic() - started < 2, time.monotonic() - started
+        page.locator('.lint-diagnostic[data-code="DUPLICATE_PICK"]').wait_for()
+
+        # One lint per burst of typing: count re-renders of the diagnostics list while typing 12 characters.
+        page.evaluate("""() => {
+            window.__renders = 0;
+            new MutationObserver(() => { window.__renders += 1; })
+                .observe(document.querySelector('.lint-diagnostics'), { childList: true });
+        }""")
+        page.locator(".lint-text").focus()
+        page.keyboard.press("Control+End")
+        page.keyboard.type("\n# notes here", delay=30)
+        page.wait_for_timeout(600)
+        renders = page.evaluate("window.__renders")
+        assert 1 <= renders <= 2, renders
+        browser.close()
+
+
+def test_task26_back_forward_keeps_came_true_and_reset_after_the_series_ends():
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    handle = make_handler(ended=True)
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", handle)
+        page.goto("http://fearless.test/#lint", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert page.locator("#lint-game option").all_text_contents() == ["Game 1", "Game 2", "Game 3", "Game 4"]
+        page.get_by_role("button", name="Play the next real game").click()
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        hero = page.locator(".lint-hero-text")
+        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.includes('came true')")
+        banner = hero.inner_text()
+        page.go_back()
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        page.go_forward()
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.includes('came true')")
+        assert hero.inner_text() == banner
+
+        page.get_by_role("button", name="Play the next real game").click()
+        page.get_by_role("heading", name="Series over: Cloud9 Kia 1–3 LYON").wait_for()
+        select = page.locator("#lint-game")
+        assert not select.is_disabled()
+        assert page.locator("#lint-game option:not([hidden])").all_text_contents() == ["Game 1", "Game 2", "Game 3", "Game 4"]
+        page.get_by_role("button", name="Reset to the real series").click()
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert "game 3\njungle: Vi\nmid: Azir" in page.locator(".lint-text").input_value()
+        assert select.input_value() == "3"
+        assert page.get_by_role("button", name="Play the next real game").is_enabled()
+        page.reload(wait_until="networkidle")
+        page.evaluate("location.hash = location.hash.replace('game=3', 'game=5')")
+        page.get_by_role("heading", name="Plan for game 4").wait_for()
+        browser.close()
+
+
+def test_task26_board_swaps_match_the_api_and_the_empty_status_stays_in_view():
+    """Against the real node server and the built web/data: week.draft's swaps on the board (checked in the browser)
+    are the API's, in the same order; an emptied plan keeps a status line in view next to the text."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    node = shutil.which("node")
+    if not node or not (WEB / "data" / "lint" / "3000378.json").is_file():
+        pytest.skip("needs Node.js and the built web/data")
+    port = free_port()
+    server = subprocess.Popen([node, "deploy/server.mjs"], cwd=ROOT, env={**os.environ, "PORT": str(port)},
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    week = (ROOT / "plugin" / "demo" / "week.draft").read_text()
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        with sync_playwright() as playwright:
+            browser = launch(playwright)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            api = page.request.post(f"http://127.0.0.1:{port}/api/lint", headers={"content-type": "text/plain"}, data=week).json()
+            # The board checks in the browser when the API is down: its swaps must be the API's.
+            page.route("**/api/lint", lambda route: route.fulfill(status=503, body="{}"))
+            page.goto(f"http://127.0.0.1:{port}/#lint", wait_until="networkidle")
+            page.get_by_role("heading", name="Plan for game 3").wait_for()
+            type_plan(page, week)
+            page.get_by_text("Server check unavailable", exact=False).wait_for()
+            page.wait_for_timeout(400)
+            board = page.evaluate("""() => [...document.querySelectorAll('.lint-diagnostic[data-code]')].map((node) => ({
+                code: node.dataset.code, line: Number(node.dataset.line),
+                fixes: [...node.querySelectorAll('.lint-fixes .lint-fix')].map((button) => button.textContent) }))""")
+            expected = [{"code": item["code"], "line": item["line"], "fixes": [fix["label"] for fix in item["fixes"]]}
+                        for item in api["diagnostics"] if item["severity"] != "info" or item["code"] == "PRESSURE_BAN"]
+            assert board == expected, (board, expected)
+            assert any(item["code"] == "REPEAT_BAN" and item["fixes"] for item in board), board
+
+            # Empty the plan with the keyboard, as a coach would: the status next to the text stays in view.
+            page.locator(".lint-text").focus()
+            page.keyboard.press("Control+A")
+            page.keyboard.press("Delete")
+            status = page.locator(".lint-source-status")
+            status.get_by_text("The plan is empty", exact=False).wait_for()
+            box = status.bounding_box()
+            assert box and 0 <= box["y"] and box["y"] + box["height"] <= 900, box
             browser.close()
     finally:
         server.terminate()

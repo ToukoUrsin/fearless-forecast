@@ -35,11 +35,13 @@ The default `#lint` screen checks a `.draft` plan for the rest of a best-of-thre
 - `PLAYED_THROUGH` (error): the plan says more games are played than the series really has; the fix writes the real count.
 - `META_BAN` (info): on the 21-day meta ban list, information only.
 - `OFF_ROLE` (info): the champion has fewer than 2 stage games in the planned role for any player ("Kalista has 0 support games in the data").
-- `NO_SERIES_STATE` (warning): the plan has no `played through` line, so every game is read as planned and real bans and Fearless picks are not checked.
+- `NO_SERIES_STATE` (warning): the series header has no `played through`, so every game is read as planned and real bans and Fearless picks are not checked. A plan with no series header at all gets one `PLAN_SYNTAX` error instead, whose fix writes the header.
 
-Upcoming series: `series next vs LYON` (or the board's "Next series vs" select) plans a series not yet played against any LCS or LEC team with 2026 data, from both teams' pools and the opponent's latest lineup; a mistyped team name gets a did-you-mean fix. Choosing a game on the board without a curated plan starts from each player's most-played open champion.
+Upcoming series: `series next vs LYON` (or the board's "Next series vs" select) plans a series not yet played against any LCS or LEC team with 2026 data, from both teams' pools and the opponent's latest lineup; a mistyped team name gets a did-you-mean fix. Typing that header over a past series switches the board to the upcoming series. Choosing a game on the board without a curated plan fills each role with the player's most-played champion that adds no diagnostic of its own: not burned, repeat-banned, used in another planned game, a meta ban or a forecast ban, and not one that leaves the player a runway warning. A role with no such champion stays empty.
 
-Swaps are role-correct: first the player's pool in that role (2+ stage games or a pool line), by games, then champions with 3+ stage games in that role league-wide that year, labelled like "(0 games for Tactical; N bot games in 2026)". A champion with fewer than 3 role games league-wide is never offered unless it is in the player's pool. Swaps never hide a clash with the coach's own later games: a champion already in another planned game is marked "also in your game 4 plan" and ranked last.
+Matchday: during a series the data lags behind the stage, so the games already played can be typed in by hand, in any plan. `game 1 # played` marks a game played; Cloud9 Kia's side is its role lines and `bans:`, the opponent's is `LYON bans: Vi, Seraphine, Rakan, phase 2: Lulu, Jax` (first 3 are phase 1) and `LYON picks: Orianna, K'Sante`. Recorded games count like real ones for `FEARLESS`, `REPEAT_BAN`, `POOL_RUNWAY` and `PRESSURE_BAN`, so the warnings for game 2 fire before the data has game 1. The board's "Record game N" button writes the block and moves the plan on; the syntax is in [docs/draft-format.md](docs/draft-format.md#matchday-games-recorded-by-hand). Common short champion names work (`MF`, `TF`, `Kaisa`, `Jarvan`, `Monkey King`), and a typo gets the closest name first (`Vii`: did you mean Vi?).
+
+Swaps are role-correct: first the player's pool in that role (2+ stage games or a pool line), by games, then champions with 3+ stage games in that role league-wide that year, labelled like "(0 stage games for Tactical; N bot games league-wide in 2026)". A champion with fewer than 3 role games league-wide is never offered unless it is in the player's pool. Swaps never hide a clash with the coach's own later games: a champion already in another planned game is marked "also in your game 4 plan" and ranked last.
 
 The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, the came-true rate per k-of-n evidence bucket (`by_evidence`, which each warning quotes when its bucket has 30+ warnings) and Fearless rule counts. The Proof screen reads these same figures.
 
@@ -95,7 +97,7 @@ To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hack
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`), the browser model, and the first versions of the Draft Linter engine, board and IntelliJ plugin.
   - Tasks 1-12 ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - The project was built from twenty-five task briefs in [docs/junie-tasks.md](docs/junie-tasks.md): Junie did Tasks 1-22 (its Task 21 plugin patch was reverted), and Claude Code did Tasks 23-25 after the Junie credits ran out. Junie's project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the logs of Tasks 1-22 are in [docs/junie-logs/](docs/junie-logs/).
+  - The project was built from twenty-six task briefs in [docs/junie-tasks.md](docs/junie-tasks.md): Junie did Tasks 1-22 (its Task 21 plugin patch was reverted), and Claude Code did Tasks 23-26 after the Junie credits ran out. Junie's project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the logs of Tasks 1-22 are in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - **JetBrains Air**: from the Series screen (Task 13) to Task 22, Junie ran in JetBrains Air next to PyCharm; those sessions used Claude Opus 5.5 and GPT-6 Luna, and each log lists its model usage.
 - **IntelliJ Platform plugin**: `plugin/` (Kotlin, IntelliJ Platform Gradle Plugin 2.x) brings the same checks into IntelliJ IDEA and PyCharm 2025.3+ through `POST /api/lint`, with quick fixes and a gutter popup per game ([docs/plugin.md](docs/plugin.md)).
@@ -139,6 +141,6 @@ Code: MIT ([LICENSE](LICENSE)). Data: GRID esports data under its own licence (n
 
 Built by Touko Ursin with AI agents (Claude).
 
-Built in PyCharm with Junie in JetBrains Air.
+Built in PyCharm with Junie (the Junie CLI for Tasks 1-12, JetBrains Air for Tasks 13-22) and Claude Code (Tasks 23-26).
 
 Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

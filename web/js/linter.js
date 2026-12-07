@@ -1,12 +1,13 @@
 import { CLOUD9, loadLintIndex, loadLintNext, loadLintSeries, loadModel, loadNumbers, loadSnapshot, loadTeams } from "./data.js";
-import { applyPoolLines, bestSimpleList, burnedChampions, championKey, championNames, clampPlayed, closedFor, lint, lintNext, nextSeriesFacts,
-  opponentHabit, parsePlan, poolLabel, poolRunway, pressureBans, remainingPools, repeatBans, sortDiagnostics, summary } from "./lint.js";
+import { applyPoolLines, bestSimpleList, burnedChampions, championKey, championNames, clampPlayed, lint, lintNext, nextSeriesFacts,
+  opponentHabit, parsePlan, poolLabel, poolRunway, pressureBans, realGames, recordedScope, remainingPools, repeatBans, sortDiagnostics, summary } from "./lint.js";
+import { fillGame } from "./lint-fill.js";
 import { forecastForm, forecastRate, planForecasts } from "./lint-forecast.js";
 import { prepare } from "./model.js";
 import { heroState } from "./lint-hero.js";
 import { cameTrue, endLabel, planHeading, seriesFormat, seriesSummary } from "./lint-walk.js";
 import { lintFromHash, lintHash, parseHash, replayHash } from "./hash.js";
-import { markPlayed, restorePlayed, setPickText, withHeader } from "./lint-text.js";
+import { markPlayed, recordGameText, restorePlayed, setPickText, withHeader } from "./lint-text.js";
 import { el, formatDate, notice, tile } from "./ui.js";
 
 const ROLES = ["top", "jungle", "mid", "bot", "support"];
@@ -16,6 +17,8 @@ const MAX_PLAN_LINES = 200;
 const EMPTY_PLAN = "The plan is empty. Add a game line, or press Reset to the real series.";
 const FORMAT_WORDS = { 3: "best-of-three", 5: "best-of-five" };
 const NEXT_PREFIX = "next-";
+// Typing in the plan re-lints after a pause, not on every key: one lint per burst of typing.
+const INPUT_DELAY = 250;
 let straps = null;
 
 let root;
@@ -23,7 +26,7 @@ let view;
 const s = { index: null, facts: null, numbers: null, series: "", target: 3, text: "", parsed: null,
   diagnostics: [], fallback: false, message: "", opened: null, query: "", played: null, warned: new Set(), warnedRoles: new Map(), timer: null,
   animation: null, animationTimer: null, request: 0, walked: [], walkFinished: false,
-  forecast: null, snapshots: new Map(), forecasts: new Map(), forecastLabel: "" };
+  forecast: null, snapshots: new Map(), forecasts: new Map(), forecastLabel: "", inputTimer: null, auto: null };
 
 export async function mount(section) {
   root = section;
@@ -51,6 +54,8 @@ function setStrap(bestOf) {
 
 export async function hashChanged() {
   if (!view) return;
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
   const { route, raw } = parseHash(location.hash);
   if (route && route !== "lint") return;
   const hashState = lintFromHash(raw);
@@ -66,11 +71,11 @@ export async function hashChanged() {
     await chooseSeries(wanted.series, wanted.game, wanted.plan || null, false);
     return;
   }
-  if (wanted.game !== null) s.target = Math.min(seriesFormat(s.facts).bestOf, wanted.game);
+  if (wanted.game !== null) s.target = Math.min(lastGame(s.facts), wanted.game);
   if (wanted.plan && wanted.plan !== s.text) {
     s.played = null;
     s.text = wanted.plan;
-    trimWalk();
+    if (!restoreWalk()) trimWalk();
     savePlan(s.series, s.text);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
@@ -105,7 +110,7 @@ async function start() {
     buildView(eligible);
     s.message = wanted.series && wanted.series !== picked.id
       ? `Series ${wanted.series} was not found; opened the default series.` : "";
-    s.text = wanted.plan || readPlan(s.series) || initialPlan(s.facts, s.target);
+    s.text = wanted.plan || readPlan(s.series) || autoPlan(s.target);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
     render();
@@ -144,6 +149,12 @@ function defaultGame(facts) {
   return Math.max(1, Math.min(3, last || 1, seriesFormat(facts).bestOf));
 }
 
+// The last game a series can have: its real games once it has ended (a 3-1 never had a game 5), else its format.
+function lastGame(facts) {
+  const format = seriesFormat(facts);
+  return format.ended ? Math.max(1, realGames(facts)) : format.bestOf;
+}
+
 async function loadSeries(id, target) {
   if (isNext(id)) {
     s.nextDoc ||= await loadLintNext();
@@ -152,9 +163,9 @@ async function loadSeries(id, target) {
     if (!s.facts) throw new Error("Upcoming-series facts did not load.");
   } else s.facts = await loadLintSeries(id);
   s.series = id;
-  const bestOf = seriesFormat(s.facts).bestOf;
-  s.target = Math.max(1, Math.min(bestOf, target || defaultGame(s.facts)));
+  s.target = Math.max(1, Math.min(lastGame(s.facts), target || defaultGame(s.facts)));
   s.played = null;
+  s.auto = null;
   s.warned = new Set();
   s.warnedRoles = new Map();
   s.fallback = false;
@@ -164,14 +175,18 @@ async function loadSeries(id, target) {
   s.walkFinished = false;
 }
 
-async function chooseSeries(id, target = null, plan = null, push = true, message = "") {
+// save: false when the typed plan itself asked for the switch ("series next vs LYON" typed over a past series), so
+// the series it was typed over keeps its own saved plan.
+async function chooseSeries(id, target = null, plan = null, push = true, message = "", save = true) {
   if (!isKnownSeries(id)) return;
-  savePlan(s.series, s.text);
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
+  if (save) savePlan(s.series, s.text);
   s.request += 1;
   try {
     await loadSeries(id, target);
     s.message = message;
-    s.text = plan ?? readPlan(id) ?? initialPlan(s.facts, s.target);
+    s.text = plan ?? readPlan(id) ?? autoPlan(s.target);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
     writeHash(push);
@@ -184,6 +199,7 @@ async function chooseSeries(id, target = null, plan = null, push = true, message
 }
 
 // The forecast model, team form and the series' Plan snapshot load after the board; the board works without them.
+// An auto-filled plan nobody has touched yet is filled again once the forecast is in, so it avoids FORECAST_BAN too.
 async function loadForecast(series) {
   try {
     s.forecast ||= await Promise.all([loadModel(), loadTeams()]).then(([model, teams]) => ({ model: prepare(model), teams }));
@@ -193,7 +209,44 @@ async function loadForecast(series) {
   } catch {
     return;
   }
-  if (series === s.series && view) render();
+  if (series !== s.series || !view) return;
+  if (s.auto && s.auto.text === s.text && !s.inputTimer) {
+    const text = initialPlan(s.facts, s.auto.target, s.auto.options);
+    if (text !== s.text) {
+      s.text = text;
+      s.auto = { ...s.auto, text };
+      s.parsed = parsePlan(s.text);
+      view.source.value = s.text;
+      savePlan(s.series, s.text);
+      scheduleLint(0);
+    }
+  }
+  render();
+}
+
+// The board's own default plan for game N; remembered so a later forecast can refill it while it is untouched.
+function autoPlan(target, options = {}) {
+  const text = initialPlan(s.facts, target, options);
+  s.auto = { text, target, options };
+  return text;
+}
+
+// Back and Forward over "Play the next real game": the walk (results, banner, finished state) is kept in history.state
+// next to the plan text it belongs to, so Forward brings the "came true" banner back.
+function walkState() {
+  return { series: s.series, plan: s.text, walked: s.walked, played: s.played, walkFinished: s.walkFinished,
+    warned: [...s.warned], warnedRoles: [...s.warnedRoles] };
+}
+
+function restoreWalk() {
+  const state = history.state?.lintWalk;
+  if (!state || state.series !== s.series || state.plan !== s.text) return false;
+  s.walked = structuredClone(state.walked || []);
+  s.played = state.played ?? null;
+  s.walkFinished = Boolean(state.walkFinished);
+  s.warned = new Set(state.warned || []);
+  s.warnedRoles = new Map(state.warnedRoles || []);
+  return true;
 }
 
 // Back over a played game: forget walk results the plan's played-through header no longer covers.
@@ -209,7 +262,8 @@ function trimWalk() {
 // old plan had as played become plannable again, the coach's own planned games stay, and game N gets default picks if
 // it has none. A history entry, so Back undoes it.
 function selectGame(game) {
-  if (game === s.target && !s.walkFinished) return;
+  if (!game || (game === s.target && !s.walkFinished)) return;
+  flushInput();
   s.request += 1;
   const old = parsePlan(s.text);
   const oldThrough = clampPlayed(old, s.facts).playedThrough;
@@ -229,9 +283,10 @@ function selectGame(game) {
   scheduleLint(0);
 }
 
-// The lines of each game block (header excluded), and the plan's pool lines.
+// The lines of each game block (header excluded), each block's header line, and the plan's pool lines.
 function planBlocks(text) {
   const blocks = new Map();
+  const headers = new Map();
   const pools = [];
   let current = null;
   for (const line of String(text).split(/\r?\n/)) {
@@ -239,16 +294,21 @@ function planBlocks(text) {
     if (header) {
       current = Number(header[1]);
       blocks.set(current, []);
+      headers.set(current, line);
     } else if (/^\s*pool\s/i.test(line)) pools.push(line);
     else if (current !== null && line.trim()) blocks.get(current).push(line);
   }
-  return { blocks, pools };
+  return { blocks, headers, pools };
 }
 
+// Games recorded by hand (matchday) are facts like real games: they keep their header ("game 4 # played") and lines
+// whatever game is planned next. Planned games after the old played-through keep the coach's lines.
 function replanText(text, oldThrough, target) {
-  const { blocks, pools } = planBlocks(text);
-  const keep = new Map([...blocks].filter(([number, lines]) => number > oldThrough && lines.length));
-  return initialPlan(s.facts, target, { keep, pools });
+  const { blocks, headers, pools } = planBlocks(text);
+  const recordedNumbers = new Set(recordedScope(s.facts, parsePlan(text)).plan.recordedGames.map((game) => game.number));
+  const keep = new Map([...blocks].filter(([number, lines]) => (number > oldThrough || recordedNumbers.has(number)) && lines.length));
+  const recorded = new Map([...recordedNumbers].map((number) => [number, headers.get(number)]));
+  return initialPlan(s.facts, target, { keep, pools, recorded });
 }
 
 function playedThrough(facts, target) {
@@ -263,47 +323,36 @@ function ownTeam(facts) {
     || facts.teams.find((team) => team.name === CLOUD9);
 }
 
-// The plan a series opens with: played games from the real draft, and for the game to plan each Cloud9 Kia player's
-// most-played champion still open (not burned by Fearless, not repeat-banned). LYON 3 Oct keeps its curated game 3.
-// keep: game number -> the coach's own lines for planned games (kept as written); pools: pool lines to carry over.
-function initialPlan(facts, target, { keep = new Map(), pools = [] } = {}) {
+// The plan a series opens with: played games from the real draft, and for the game to plan an auto-fill (lint-fill.js)
+// that never adds a diagnostic of its own: each Cloud9 Kia player's most-played champion that is not burned, repeat-banned,
+// used in another planned game, a meta ban or a forecast ban. LYON 3 Oct keeps its curated game 3 (the Vi demo).
+// keep: game number -> the coach's own lines (kept as written); recorded: game number -> the header of a game recorded
+// by hand; pools: pool lines to carry over.
+function initialPlan(facts, target, { keep = new Map(), pools = [], recorded = new Map() } = {}) {
   const team = ownTeam(facts);
   const through = playedThrough(facts, target);
+  const handThrough = Math.max(through, ...recorded.keys());
   const opponent = orderedTeams(facts.teams)[1];
   const bestOf = seriesFormat(facts).bestOf;
-  const lines = [facts.next ? `series next vs ${opponent?.name || ""}${bestOf === 3 ? " bo3" : ""}` : `series ${facts.id} # played through ${through}`,
-    ...pools];
+  const lines = [facts.next
+    ? `series next vs ${opponent?.name || ""}${bestOf === 3 ? " bo3" : ""}${handThrough ? ` # played through ${handThrough}` : ""}`
+    : `series ${facts.id} # played through ${handThrough}`, ...pools];
+  const demo = facts.id === DEMO_SERIES && target === 3 && !keep.has(3);
   for (let number = 1; number <= bestOf; number += 1) {
-    lines.push("", `game ${number}${number <= through ? " # played · real draft" : ""}`);
-    if (number > through && keep.has(number)) {
+    lines.push("", recorded.get(number) || `game ${number}${number <= through ? " # played · real draft" : ""}`);
+    if ((number > through || recorded.has(number)) && keep.has(number)) {
       lines.push(...keep.get(number));
       continue;
     }
     const actual = number <= through ? realRolePicks(facts, number, team) : [];
-    const planned = number !== target || number <= through ? []
-      : facts.id === DEMO_SERIES && target === 3 ? [{ role: "jungle", champion: "Vi" }, { role: "mid", champion: "Azir" }]
-        : defaultPicks(facts, number, through);
+    const planned = demo && number === 3 ? [{ role: "jungle", champion: "Vi" }, { role: "mid", champion: "Azir" }] : [];
     for (const pick of [...actual, ...planned].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role))) {
       if (ROLES.includes(pick.role)) lines.push(`${pick.role}: ${pick.champion}`);
     }
   }
-  return lines.join("\n");
-}
-
-function defaultPicks(facts, number, through) {
-  const team = ownTeam(facts);
-  const closed = closedFor(facts, { hasPlayedThrough: true, playedThrough: through, games: [] }, number, team?.id);
-  const gone = new Set([...closed.burned.keys(), ...closed.banned.keys()].map(championKey));
-  const picks = [];
-  for (const role of ROLES) {
-    const player = (team?.players || []).find((row) => row.role === role);
-    const best = (player?.pool || []).slice().sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion))
-      .find((entry) => entry.games > 0 && !gone.has(championKey(entry.champion)));
-    if (!best) continue;
-    gone.add(championKey(best.champion));
-    picks.push({ role, champion: best.champion });
-  }
-  return picks;
+  const text = lines.join("\n");
+  if (demo || target <= through || recorded.has(target) || keep.has(target)) return text;
+  return fillGame(text, facts, target, { check: (plan) => diagnose(parsePlan(plan), facts).diagnostics });
 }
 
 function realRolePicks(facts, number, team) {
@@ -335,6 +384,8 @@ function buildView(eligible) {
     game: el("select", { id: "lint-game", onchange: (event) => selectGame(Number(event.target.value)) }),
     play: el("button", { class: "btn btn-primary", type: "button", onclick: playRealGame }, "Play the next real game"),
     status: el("p", { class: "lint-status", role: "status", "aria-live": "polite" }),
+    // The same status line next to the text: the board's own scrolls out of view when the plan gets short or empty.
+    sourceStatus: el("p", { class: "lint-source-status", "aria-hidden": "true" }),
     note: el("p", { class: "field-note", "aria-live": "polite" }),
     fallback: el("p", { class: "field-note lint-fallback", "aria-live": "polite" }),
     board: el("div", { class: "lint-games" }),
@@ -342,7 +393,7 @@ function buildView(eligible) {
     pools: el("div", { class: "lint-pools" }),
     actual: el("div", { class: "lint-actual" }),
     source: el("textarea", { class: "lint-text", spellcheck: "false", "aria-label": "Editable draft plan",
-      oninput: (event) => sourceChanged(event.target.value), onscroll: syncHighlight }),
+      oninput: queueSource, onscroll: syncHighlight }),
     marks: el("pre", { class: "lint-marks", "aria-hidden": "true", tabindex: "-1" }),
     diagnostics: el("div", { class: "lint-diagnostics" }),
     footer: el("p", { class: "field-note lint-measure" }),
@@ -377,7 +428,7 @@ function buildView(eligible) {
     view.poolSection, view.actual, view.walkSummary);
   const sourceCol = el("section", { class: "lint-source-col", "aria-labelledby": "lint-source-title" },
     view.sourceHead,
-    view.editNote, view.sourceWrap,
+    view.sourceStatus, view.editNote, view.sourceWrap,
     view.diagnosticSection);
   root.replaceChildren(head, view.hero, controls, el("div", { class: "lint-layout" }, boardCol, sourceCol), view.footer);
   syncSeriesSelects();
@@ -441,17 +492,23 @@ function orderedNames(names) {
   return names.slice().sort((a, b) => Number(b === CLOUD9) - Number(a === CLOUD9));
 }
 
+// Games 1 to the last game the series can have (an ended 3-1 offers no game 5). After the walk ends the select stays
+// usable: picking a game starts a new plan from it.
 function updateGameOptions() {
   const bestOf = seriesFormat(s.facts).bestOf;
+  const last = lastGame(s.facts);
   view.planHeading.textContent = planHeading(bestOf);
   view.poolSection.querySelector("#lint-pools-title").textContent = bestOf === 3
     ? "Game 3 · remaining pools after Fearless" : "Games 3–5 · remaining pools after Fearless";
-  view.game.replaceChildren(...Array.from({ length: bestOf }, (_, index) => {
+  const options = Array.from({ length: last }, (_, index) => {
     const number = index + 1;
     return el("option", { value: String(number), text: `Game ${number}` });
-  }));
-  view.game.value = String(Math.min(bestOf, s.target));
-  view.game.disabled = s.walkFinished;
+  });
+  const over = s.walkFinished || s.target > last;
+  if (over) options.unshift(el("option", { value: "", text: "Choose a game", hidden: true }));
+  view.game.replaceChildren(...options);
+  view.game.value = over ? "" : String(s.target);
+  view.game.disabled = false;
 }
 
 function parsedPicks(gameNumber) {
@@ -464,18 +521,24 @@ function current() {
 }
 
 function localDiagnostics(plan) {
-  const options = { rates: s.numbers?.lint || null };
-  const diagnostics = s.facts.next && s.nextDoc
-    ? lintNext(plan, s.nextDoc, { ...options, team: orderedTeams(s.facts.teams)[1]?.name }) : lint(plan, s.facts, options);
-  s.forecasts = new Map();
-  if (diagnostics.some((item) => item.code === "PLAN_SIZE")) return diagnostics;
-  const setup = s.forecast && s.snapshots.has(s.series)
-    ? forecastForm({ teamsDoc: s.forecast.teams, snapshot: s.snapshots.get(s.series), facts: s.facts }) : null;
-  if (!setup) return diagnostics;
-  const result = planForecasts({ facts: s.facts, plan: clampPlayed(plan, s.facts), model: s.forecast.model, setup, rate: forecastRate(s.numbers) });
+  const result = diagnose(plan, s.facts);
   s.forecasts = result.byGame;
-  s.forecastLabel = setup.label;
-  return sortDiagnostics([...diagnostics, ...result.diagnostics]);
+  if (result.label) s.forecastLabel = result.label;
+  return result.diagnostics;
+}
+
+// What the board shows for a plan, with no side effects: the engine's checks plus the forecast's FORECAST_BAN notes
+// once the model is in. Auto-fill calls it for every candidate pick.
+function diagnose(plan, facts = s.facts) {
+  const options = { rates: s.numbers?.lint || null };
+  const diagnostics = facts.next && s.nextDoc
+    ? lintNext(plan, s.nextDoc, { ...options, team: orderedTeams(facts.teams)[1]?.name }) : lint(plan, facts, options);
+  if (diagnostics.some((item) => item.code === "PLAN_SIZE")) return { diagnostics, byGame: new Map(), label: "" };
+  const setup = s.forecast && s.snapshots.has(s.series)
+    ? forecastForm({ teamsDoc: s.forecast.teams, snapshot: s.snapshots.get(s.series), facts }) : null;
+  if (!setup) return { diagnostics, byGame: new Map(), label: "" };
+  const result = planForecasts({ facts, plan, model: s.forecast.model, setup, rate: forecastRate(s.numbers) });
+  return { diagnostics: sortDiagnostics([...diagnostics, ...result.diagnostics]), byGame: result.byGame, label: setup.label };
 }
 
 function runwayRow(row) {
@@ -533,22 +596,30 @@ function bansRow(game) {
 
 function renderBoard() {
   const team = ownTeam(s.facts);
-  const plan = current();
+  // Games recorded by hand (matchday) are played games here, like the real ones.
+  const { facts, plan } = recordedScope(s.facts, s.parsed || parsePlan(s.text));
+  const real = realGames(s.facts);
+  const format = seriesFormat(s.facts);
   const runway = new Map(poolRunway(s.facts, plan).map((row) => [row.game, row]));
   s.pressure = pressureBans(s.facts, plan);
   const cards = [];
-  for (let number = 1; number <= seriesFormat(s.facts).bestOf; number += 1) {
+  for (let number = 1; number <= format.bestOf; number += 1) {
     if (s.walkFinished && number > s.played) continue;
     const played = number <= (plan.playedThrough || 0);
+    const byHand = played && number > real;
     const planPicks = parsedPicks(number);
-    const actualPicks = played ? realRolePicks(s.facts, number, team) : [];
+    const actualPicks = played ? realRolePicks(facts, number, team) : [];
     const picks = new Map();
     for (const pick of played ? actualPicks : planPicks) if (!picks.has(pick.role)) picks.set(pick.role, pick);
-    const game = s.facts.games.find((row) => row.number === number);
+    const game = facts.games.find((row) => row.number === number);
+    const recordable = !played && !s.walkFinished && !format.ended && number === (plan.playedThrough || 0) + 1 && number > real;
     const card = el("article", { class: `lint-game${number === s.target ? " is-current" : ""}${played ? " is-played" : ""}`,
       "data-game": String(number) },
       el("header", { class: "lint-game-head" }, el("h4", { text: `Game ${number}` }),
-        el("span", { class: "lint-game-state", text: played ? "Played · real picks" : number === s.target ? "Planning now" : "Plan ahead" })),
+        el("span", { class: "lint-game-state", text: byHand ? "Played · recorded by hand" : played ? "Played · real picks"
+          : number === s.target ? "Planning now" : "Plan ahead" }),
+        recordable ? el("button", { class: "btn btn-quiet lint-record", type: "button", onclick: () => recordPlayed(number),
+          title: `Game ${number} is over: mark it played and type in its real bans and picks` }, `Record game ${number}`) : null),
       el("div", { class: "lint-role-list" }, ROLES.map((role) => renderRole(number, role, picks.get(role),
         played ? null : planPicks.find((pick) => pick.role === role), played, team))),
       played ? null : bansRow(number),
@@ -556,7 +627,8 @@ function renderBoard() {
       played ? null : pressureRow(number),
       played ? null : forecastPanel(number),
       renderWalkResults(number),
-      game && played ? el("p", { class: "lint-fact-note", text: `Real draft: ${game.actions.length} bans and picks` }) : null);
+      game && byHand ? el("p", { class: "lint-fact-note", text: `Recorded by hand: ${game.teams.reduce((sum, row) => sum + row.bans.length, 0)} bans, ${game.teams.reduce((sum, row) => sum + row.picks.length, 0)} picks` })
+        : game && played ? el("p", { class: "lint-fact-note", text: `Real draft: ${game.actions.length} bans and picks` }) : null);
     cards.push(card);
   }
   view.board.replaceChildren(...cards);
@@ -659,6 +731,7 @@ function poolOptions(game, role, player) {
 }
 
 function setPick(gameNumber, role, champion) {
+  flushInput();
   if (gameNumber <= (current().playedThrough || 0) || gameNumber > seriesFormat(s.facts).bestOf) return;
   s.request += 1;
   s.text = setPickText(s.text, gameNumber, role, champion);
@@ -671,7 +744,40 @@ function setPick(gameNumber, role, champion) {
   scheduleLint(0);
 }
 
+// Typing: the overlay follows the text at once (no stale marks), and the plan is linted INPUT_DELAY ms after the last key.
+function queueSource() {
+  clearTimeout(s.inputTimer);
+  view.marks.innerHTML = view.source.value.split(/\r?\n/).map((line) => escapeHtml(line) || " ").join("\n");
+  syncHighlight();
+  s.inputTimer = setTimeout(flushInput, INPUT_DELAY);
+}
+
+// Any board action first takes in what was typed and not yet linted.
+function flushInput() {
+  if (!s.inputTimer) return;
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
+  sourceChanged(view.source.value);
+}
+
+// A header that names another series switches the board to it: "series next vs LYON" typed over a past series opens
+// the upcoming series vs LYON with this text, and a past series id typed over an upcoming one opens that series.
+function switchTarget(plan) {
+  if (plan.seriesId === "next" && plan.next?.team) {
+    const key = championKey(plan.next.team);
+    const team = nextTeams().find((row) => championKey(row.name) === key || championKey(row.id) === key);
+    const id = team ? `${NEXT_PREFIX}${team.id}` : null;
+    return id && id !== s.series ? { id, message: `Opened the upcoming series vs ${team.name}: the plan's header names it.` } : null;
+  }
+  if (plan.seriesId && plan.seriesId !== "next" && isNext(s.series) && isKnownSeries(String(plan.seriesId))) {
+    return { id: String(plan.seriesId), message: `Opened series ${plan.seriesId}: the plan's header names it.` };
+  }
+  return null;
+}
+
 function sourceChanged(text, push = false) {
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
   s.request += 1;
   if (planTooLarge(text)) {
     s.text = text;
@@ -689,6 +795,11 @@ function sourceChanged(text, push = false) {
   if (view.source.value !== s.text) view.source.value = s.text;
   view.editNote.textContent = restored.changed ? "Played game lines come from the real draft; edits were restored." : "";
   s.parsed = parsePlan(s.text);
+  const target = switchTarget(s.parsed);
+  if (target) {
+    chooseSeries(target.id, null, s.text, true, target.message, false);
+    return;
+  }
   savePlan(s.series, s.text);
   if (push) writeHash(true);
   render();
@@ -701,10 +812,43 @@ function textPlayedThrough(text) {
   return plan.hasPlayedThrough ? Math.min(plan.playedThrough, playedThrough(s.facts, 6)) : 0;
 }
 
+// Reset: the series as it opened, walk and all. LYON 3 Oct gets its demo plan for game 3 back, even after the walk ended.
 function resetPlan() {
-  const text = initialPlan(s.facts, s.target);
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
+  s.walked = [];
+  s.played = null;
+  s.walkFinished = false;
+  s.warned = new Set();
+  s.warnedRoles = new Map();
+  s.opened = null;
+  s.message = "";
+  s.target = Math.max(1, Math.min(lastGame(s.facts), defaultGame(s.facts)));
+  const text = autoPlan(s.target);
   view.source.value = text;
   sourceChanged(text, true);
+}
+
+// "Record game N": game N is over and not in the data yet. Its header becomes "game N # played" with empty lines for
+// the opponent's bans and picks, the caret goes to the bans line, and game N+1 is planned next.
+function recordPlayed(number) {
+  flushInput();
+  const opponent = orderedTeams(s.facts.teams)[1]?.name || "Opponent";
+  const result = recordGameText(s.text, number, opponent);
+  s.request += 1;
+  s.text = result.text;
+  s.target = Math.min(lastGame(s.facts), number + 1);
+  s.played = null;
+  s.opened = null;
+  s.parsed = parsePlan(s.text);
+  view.source.value = s.text;
+  writeHash(true);
+  render();
+  scheduleLint(0);
+  const lines = s.text.split("\n");
+  const caret = lines.slice(0, result.line).join("\n").length;
+  view.source.focus({ preventScroll: true });
+  view.source.setSelectionRange(caret, caret);
 }
 
 function planTooLarge(text) {
@@ -782,6 +926,8 @@ function renderStatus() {
   view.status.classList.toggle("has-warnings", !counts.errors && (empty || counts.warnings > 0));
   view.status.classList.toggle("is-clean", !empty && counts.errors === 0 && counts.warnings === 0);
   view.status.classList.toggle("is-settling", Boolean(s.animation));
+  view.sourceStatus.textContent = view.status.textContent;
+  view.sourceStatus.className = view.status.className.replace("lint-status", "lint-source-status");
   view.fallback.textContent = s.fallback ? "Server check unavailable; this plan is being checked in your browser." : "";
   renderHero();
 }
@@ -837,6 +983,15 @@ function renderDiagnostics() {
 }
 
 async function applyFix(diagnostic, fix) {
+  // Text typed after these diagnostics were made: lint it first, and apply the fix only if the same check still offers it.
+  if (s.inputTimer) {
+    flushInput();
+    const same = s.diagnostics.find((item) => item.code === diagnostic.code && item.line === diagnostic.line);
+    const sameFix = same?.fixes?.find((item) => item.label === fix.label && item.replacement === fix.replacement);
+    if (!sameFix) return;
+    diagnostic = same;
+    fix = sameFix;
+  }
   const before = s.text;
   const oldGame = (s.parsed?.games || []).find((game) => game.picks.some((pick) => pick.line === diagnostic.line));
   const oldPick = oldGame?.picks.find((pick) => pick.line === diagnostic.line);
@@ -885,11 +1040,13 @@ function renderHighlight() {
 
 function readOnlyLines(lines) {
   const result = new Set();
+  const through = Math.min(current().playedThrough || 0, realGames(s.facts));
   let game = 0;
   for (const [index, line] of lines.entries()) {
     const header = line.match(/^\s*game\s+(\d+)\b/i);
     if (header) game = Number(header[1]);
-    if (game > 0 && game <= (current().playedThrough || 0)) result.add(index + 1);
+    // Real games only: a game recorded by hand stays editable, it is the coach's own record.
+    if (game > 0 && game <= through) result.add(index + 1);
   }
   return result;
 }
@@ -964,6 +1121,7 @@ function renderWalkSummary() {
 }
 
 function playRealGame() {
+  flushInput();
   const gameNumber = s.target;
   if (!s.facts.games.some((game) => game.number === gameNumber)
     || s.walked.some((entry) => entry.game === gameNumber)) return;
@@ -1009,6 +1167,7 @@ function renderMeasure() {
 
 function downloadPlan(event) {
   event.preventDefault();
+  flushInput();
   const blob = new Blob([s.text], { type: "text/plain;charset=utf-8" });
   const href = URL.createObjectURL(blob);
   const link = el("a", { href, download: "week.draft" });
@@ -1021,7 +1180,8 @@ function downloadPlan(event) {
 function writeHash(push = false) {
   savePlan(s.series, s.text);
   const hash = lintHash({ series: s.series, game: s.target, plan: s.text });
-  if (location.hash === hash) return;
-  if (push) history.pushState(null, "", hash);
-  else history.replaceState(history.state, "", hash);
+  const state = { ...(history.state || {}), lintWalk: walkState() };
+  if (location.hash === hash) history.replaceState(state, "");
+  else if (push) history.pushState({ lintWalk: walkState() }, "", hash);
+  else history.replaceState(state, "", hash);
 }

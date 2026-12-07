@@ -32,7 +32,7 @@ function safeId(value) {
   return /^[A-Za-z0-9_-]+$/.test(value) && value !== "." && value !== "..";
 }
 
-async function readJson(req) {
+async function readBody(req) {
   const chunks = [];
   let length = 0;
   for await (const chunk of req) {
@@ -44,13 +44,32 @@ async function readJson(req) {
     }
     chunks.push(chunk);
   }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    const error = new Error("Request body must be valid JSON.");
-    error.status = 400;
-    throw error;
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function badRequest(message) {
+  const error = new Error(message);
+  error.status = 400;
+  return error;
+}
+
+// The request as {series, plan, playedThrough}. JSON: {series, plan} or {series, text}. A text/plain body is a whole
+// .draft file: the series comes from its header ("series 3000378 ..." or "series next vs LYON").
+async function readRequest(req) {
+  const raw = await readBody(req);
+  if (/^text\/plain\b/i.test(req.headers["content-type"] || "")) {
+    const header = parsePlan(raw);
+    if (!header.seriesId) throw badRequest("A text/plain body is a whole .draft file: start it with 'series <id>' or 'series next vs <team>'.");
+    return { series: header.seriesId, plan: raw };
   }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    throw badRequest("Request body must be valid JSON, or a .draft file sent as text/plain.");
+  }
+  if (body && typeof body === "object" && body.plan === undefined && typeof body.text === "string") return { ...body, plan: body.text };
+  return body;
 }
 
 // The API returns the fields of the documented schema (docs/lint-api.md); the engine's extra board fields
@@ -64,14 +83,15 @@ function contract(diagnostics) {
 async function api(req, res, url, lintDir, assets) {
   if (url.pathname === "/api/lint" && req.method === "POST") {
     try {
-      const body = await readJson(req);
+      const body = await readRequest(req);
       const series = typeof body?.series === "string" ? body.series
         : typeof body?.series === "number" && Number.isSafeInteger(body.series) ? String(body.series) : "";
       if (!body || !series || typeof body.plan !== "string" || !safeId(series)) {
         return sendJson(res, 400, { error: "Expected a series id and plan text." });
       }
-      // An upcoming series: "next" (the team from the plan's "series next vs <team>" header) or "next-<team id>".
-      const upcoming = series === "next" || series.startsWith("next-");
+      // An upcoming series: "next" (the team from the plan's "series next vs <team>" header) or "next-<team id>". A plan
+      // whose header says "series next vs <team>" is linted as that upcoming series whatever id came with it.
+      const upcoming = series === "next" || series.startsWith("next-") || parsePlan(body.plan).seriesId === "next";
       const facts = JSON.parse(await readFile(resolve(lintDir, upcoming ? "next.json" : `${series}.json`), "utf8"));
       const through = body.playedThrough;
       if (through !== undefined && through !== null && !(Number.isInteger(through) && through >= 0 && through <= 5)) {
@@ -81,7 +101,7 @@ async function api(req, res, url, lintDir, assets) {
       const plan = parsePlan(body.plan, { playedThrough: through ?? null });
       const rates = await assets.lintRates();
       if (upcoming) {
-        const team = series.slice("next-".length);
+        const team = series.startsWith("next-") ? series.slice("next-".length) : "";
         const diagnostics = lintNext(plan, facts, { rates, team });
         const resolved = nextSeriesFacts(facts, plan.next?.team || team, plan.next?.bestOf);
         if (resolved.facts) diagnostics.push(...await forecastNotes(plan, resolved.facts, series, assets));

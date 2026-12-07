@@ -21,7 +21,7 @@ class DraftParserDefinition : ParserDefinition {
         DraftElementTypes.HEADER -> DraftHeader(node)
         DraftElementTypes.GAME_BLOCK -> DraftGame(node)
         DraftElementTypes.PICK -> DraftPick(node)
-        DraftElementTypes.BANS_LINE, DraftElementTypes.POOL_LINE -> ASTWrapperPsiElement(node)
+        DraftElementTypes.BANS_LINE, DraftElementTypes.POOL_LINE, DraftElementTypes.TEAM_LINE -> ASTWrapperPsiElement(node)
         else -> throw IllegalArgumentException("Unknown Draft element ${node.elementType}")
     }
     override fun createFile(viewProvider: FileViewProvider): PsiFile = DraftFile(viewProvider)

@@ -8,4 +8,5 @@ object DraftElementTypes {
     @JvmField val PICK = IElementType("DRAFT_PICK", DraftLanguage)
     @JvmField val BANS_LINE = IElementType("DRAFT_BANS", DraftLanguage)
     @JvmField val POOL_LINE = IElementType("DRAFT_POOL", DraftLanguage)
+    @JvmField val TEAM_LINE = IElementType("DRAFT_TEAM_LINE", DraftLanguage)
 }

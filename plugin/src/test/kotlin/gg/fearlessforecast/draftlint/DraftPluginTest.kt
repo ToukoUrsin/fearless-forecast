@@ -72,6 +72,27 @@ class DraftPluginTest : BasePlatformTestCase() {
         assertEquals(DraftSyntaxHighlighter.COMMENT, highlighter.getTokenHighlights(DraftTokenTypes.COMMENT).single())
     }
 
+    fun testParsesMatchdayGamesRecordedByHand() {
+        val text = "series next vs LYON played through 2\ngame 1 played\nbans: Ahri\nLYON bans: Vi, Ahri, Rakan, phase 2: Lulu\n" +
+            "LYON picks: Orianna\nmid: Azir\ngame 2 # played\nTeam Liquid picks:\ngame 3\nmid: Syndra\n"
+        val file = myFixture.configureByText(DraftFileType, text) as DraftFile
+        assertNull(PsiTreeUtil.findChildOfType(file, PsiErrorElement::class.java))
+        assertEquals(listOf(1, 2, 3), file.games.map { it.number })
+        assertEquals(2, file.playedThrough)
+        val teamLines = file.games.flatMap { game -> game.node.getChildren(null).filter { it.elementType == DraftElementTypes.TEAM_LINE } }
+        assertEquals(listOf("LYON bans: Vi, Ahri, Rakan, phase 2: Lulu", "LYON picks: Orianna", "Team Liquid picks:"), teamLines.map { it.text })
+        assertEquals(listOf("mid: Azir"), file.games.first().picks.map { "${it.role}: ${it.champion}" })
+
+        val real = myFixture.configureByText(DraftFileType, "series 3000378 played through 4\ngame 5 played\nLYON bans: Vi\n") as DraftFile
+        assertNull(PsiTreeUtil.findChildOfType(real, PsiErrorElement::class.java))
+        assertEquals("3000378", real.header?.seriesId)
+        assertEquals(4, real.playedThrough)
+
+        val bad = myFixture.configureByText(DraftFileType, "series 3000378\ngame 3\nLYON hello: Vi\n")
+        val errors = PsiTreeUtil.findChildrenOfType(bad, PsiErrorElement::class.java).map { it.errorDescription }
+        assertTrue(errors.toString(), errors.any { it.contains("'<team> bans:'") })
+    }
+
     fun testParsesBansPoolLinesAndTheUpcomingSeriesHeader() {
         val text = "series next vs Team Liquid Alienware bo3\npool Tactical: Jinx, Xayah\ngame 1\nbans: Vi, Nocturne\nmid: Azir\n"
         val file = myFixture.configureByText(DraftFileType, text) as DraftFile

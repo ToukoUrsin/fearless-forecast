@@ -142,3 +142,34 @@ test("POST /api/lint lints an upcoming series from next.json", async () => {
   assert.equal(typo.diagnostics[0].code, "PLAN_SERIES");
   assert.match(typo.diagnostics[0].message, /did you mean LYON\?/);
 });
+
+test("POST /api/lint takes a whole .draft file as text/plain and {series, text} as an alias of {series, plan}", async () => {
+  const plan = "series 3000378 # played through 2\ngame 3\njungle: Vi";
+  const plain = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: plan });
+  assert.equal(plain.status, 200);
+  const body = await plain.json();
+  assert.equal(body.series, "3000378");
+  assert.equal(body.diagnostics[0].code, "REPEAT_BAN");
+  const alias = await (await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: "3000378", text: plan }) })).json();
+  assert.deepEqual(alias.diagnostics, body.diagnostics);
+  const headless = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "text/plain" }, body: "game 3\njungle: Vi" });
+  assert.equal(headless.status, 400);
+  assert.match((await headless.json()).error, /start it with 'series <id>'/);
+});
+
+test("POST /api/lint reads games recorded by hand, and a 'series next vs' plan is linted as the upcoming series", async () => {
+  const lyon = JSON.parse(await readFile(join(root, "tests/fixtures/lint_lyon.json"), "utf8"));
+  const own = lyon.teams.find((team) => team.name === "Cloud9 Kia");
+  await writeFile(join(dataDir, "next.json"), JSON.stringify({ id: "next", date: "2026-10-13", cloud9: own.id, champions: lyon.champions,
+    fearless: "both", meta_bans: [], teams: [own, { id: "lyon", name: "LYON", players: [] }] }));
+  const plan = "series next vs LYON played through 2\ngame 1 # played\nLYON bans: Vi\nmid: Azir\ngame 2 # played\nLYON bans: Vi\n"
+    + "LYON picks: Orianna\ngame 3\njungle: Vi\nmid: Orianna";
+  const response = await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "text/plain" }, body: plan });
+  const body = await response.json();
+  assert.equal(body.series, "next");
+  assert.deepEqual(body.diagnostics.map((item) => [item.code, item.line]), [["FEARLESS", 10], ["REPEAT_BAN", 9]]);
+  const typedOver = await (await fetch(`${base}/api/lint`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ series: "3000378", plan }) })).json();
+  assert.deepEqual(typedOver.diagnostics.map((item) => item.code), ["FEARLESS", "REPEAT_BAN"]);
+});

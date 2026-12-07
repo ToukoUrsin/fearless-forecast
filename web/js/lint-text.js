@@ -117,3 +117,29 @@ export function markPlayed(text, through) {
     return `${line.replace(/\s+$/, "")} # played · real draft`;
   }).join("\n");
 }
+// Matchday: "Record game N" on the board. Game N's header becomes "game N # played", the block gets empty
+// "<opponent> bans:" and "<opponent> picks:" lines to fill in (an empty list is not an error), and the series header says
+// played through N. Cloud9 Kia's own picks stay role lines; its bans stay the "bans:" line.
+export function recordGameText(text, number, opponent, through = number) {
+  const lines = String(text).split(/\r?\n/);
+  const headerIndex = lines.findIndex((line) => /^\s*series\b/i.test(line));
+  if (headerIndex >= 0) {
+    const bare = lines[headerIndex].replace(/\s*#?\s*played\s+through\s+\d+/i, "").replace(/\s+$/, "");
+    lines[headerIndex] = bare.includes("#") ? bare.replace("#", `# played through ${through} ·`) : `${bare} # played through ${through}`;
+  }
+  let start = lines.findIndex((line) => gameNumber(line) === Number(number));
+  if (start < 0) {
+    while (lines.length && !lines.at(-1)) lines.pop();
+    if (lines.length) lines.push("");
+    lines.push(`game ${number}`);
+    start = lines.length - 1;
+  }
+  lines[start] = `game ${number} # played`;
+  let end = start + 1;
+  while (end < lines.length && gameNumber(lines[end]) === null) end += 1;
+  const block = lines.slice(start + 1, end);
+  const has = (kind) => block.some((line) => new RegExp(`^\\s*\\S.*?\\s+${kind}\\s*:`, "i").test(line) && !/^\s*bans\s*:/i.test(line));
+  const added = [has("bans?") ? null : `${opponent} bans: `, has("picks?") ? null : `${opponent} picks: `].filter(Boolean);
+  lines.splice(start + 1, 0, ...added);
+  return { text: lines.join("\n"), line: added.length ? start + 2 : start + 1 };
+}

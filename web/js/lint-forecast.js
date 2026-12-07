@@ -3,7 +3,7 @@
 
 import { boardSides, boardState } from "./board.js";
 import { ORDER } from "./draft.js";
-import { championKey, closedFor } from "./lint.js";
+import { championKey, closedFor, recordedScope } from "./lint.js";
 import { rank, snapshotSim } from "./model.js";
 
 // The opponent's first ban turn on its side (a phase-1 ban).
@@ -49,7 +49,9 @@ export function forecastForm({ teamsDoc, snapshot, facts }) {
 }
 
 // The opponent's top 5 bans for every planned game still to play, and the FORECAST_BAN notes they raise.
-export function planForecasts({ facts, plan, model, setup, rate }) {
+export function planForecasts({ facts: baseFacts, plan: planIn, model, setup, rate }) {
+  // Games recorded by hand are played: they burn champions and are not forecast.
+  const { facts, plan } = recordedScope(baseFacts, planIn);
   const byGame = new Map();
   const diagnostics = [];
   const playedThrough = plan.hasPlayedThrough ? plan.playedThrough : 0;

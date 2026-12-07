@@ -8,6 +8,8 @@ import com.intellij.psi.tree.IElementType
 /**
  * file := line*; header := 'series' (NUMBER | 'next' 'vs' team); game := 'game' NUMBER (pick | bans)*;
  * pick := ROLE ':' CHAMPION; bans := 'bans' ':' CHAMPION (the comma list is one token); pool := 'pool' player ':' CHAMPION.
+ * Matchday (games recorded by hand): header := 'series' NUMBER ['played' 'through' N]; game := 'game' NUMBER ['played'];
+ * team := team-name ('bans' | 'picks') ':' [CHAMPION], e.g. `LYON bans: Vi, Ahri, Rakan, phase 2: Lulu` (the engine checks names).
  */
 class DraftParser : PsiParser {
     override fun parse(root: IElementType, builder: PsiBuilder): ASTNode {
@@ -33,6 +35,7 @@ class DraftParser : PsiParser {
             while (!eof() && tokenType != DraftTokenTypes.EOL) advanceLexer()
         } else {
             expect(DraftTokenTypes.NUMBER, "series id")
+            if (isWord("played")) while (!eof() && tokenType != DraftTokenTypes.EOL) advanceLexer()
             finishLine()
         }
         line.done(DraftElementTypes.HEADER)
@@ -40,18 +43,44 @@ class DraftParser : PsiParser {
 
     private fun PsiBuilder.parseGame() {
         val game = mark()
-        parseLineBody(DraftTokenTypes.NUMBER, "game number")
+        advanceLexer()
+        expect(DraftTokenTypes.NUMBER, "game number")
+        if (isWord("played")) advanceLexer()
+        finishLine()
         while (!eof() && tokenType != DraftTokenTypes.GAME && tokenType != DraftTokenTypes.SERIES) {
             when (tokenType) {
                 DraftTokenTypes.EOL -> advanceLexer()
                 DraftTokenTypes.ROLE -> parseEntry(DraftElementTypes.PICK)
                 DraftTokenTypes.BANS -> parseEntry(DraftElementTypes.BANS_LINE)
                 DraftTokenTypes.POOL -> parsePool()
+                DraftTokenTypes.IDENT -> parseTeamLine()
                 else -> parseUnexpectedLine()
             }
         }
         game.done(DraftElementTypes.GAME_BLOCK)
     }
+
+    /** A played game's team line: `LYON bans: Vi, Ahri` or `Team Liquid picks: Orianna`; an empty list is allowed. */
+    private fun PsiBuilder.parseTeamLine() {
+        val line = mark()
+        var last = ""
+        while (!eof() && tokenType != DraftTokenTypes.COLON && tokenType != DraftTokenTypes.EOL) {
+            last = tokenText.orEmpty().lowercase()
+            advanceLexer()
+        }
+        if (tokenType != DraftTokenTypes.COLON || last !in TEAM_KINDS) {
+            while (!eof() && tokenType != DraftTokenTypes.EOL) advanceLexer()
+            line.error("Expected 'series <id>', 'game N', 'role: Champion', 'bans: Champion, ...' or '<team> bans:' / '<team> picks:'")
+            return
+        }
+        advanceLexer()
+        if (tokenType == DraftTokenTypes.CHAMPION) advanceLexer()
+        finishLine()
+        line.done(DraftElementTypes.TEAM_LINE)
+    }
+
+    private fun PsiBuilder.isWord(word: String): Boolean =
+        tokenType == DraftTokenTypes.IDENT && tokenText.equals(word, ignoreCase = true)
 
     private fun PsiBuilder.parseEntry(type: IElementType) {
         val entry = mark()
@@ -68,12 +97,6 @@ class DraftParser : PsiParser {
         if (expect(DraftTokenTypes.COLON, "':'")) expect(DraftTokenTypes.CHAMPION, "champion names")
         finishLine()
         pool.done(DraftElementTypes.POOL_LINE)
-    }
-
-    private fun PsiBuilder.parseLineBody(argument: IElementType, argumentName: String) {
-        advanceLexer()
-        expect(argument, argumentName)
-        finishLine()
     }
 
     private fun PsiBuilder.parseUnexpectedLine() {
@@ -96,5 +119,9 @@ class DraftParser : PsiParser {
         val extra = mark()
         while (!eof() && tokenType != DraftTokenTypes.EOL) advanceLexer()
         extra.error("Unexpected text at the end of the line")
+    }
+
+    private companion object {
+        val TEAM_KINDS = setOf("ban", "bans", "pick", "picks")
     }
 }

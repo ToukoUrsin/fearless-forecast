@@ -15,7 +15,7 @@ class DraftFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Draf
     val playedThrough: Int? get() = PLAYED_THROUGH.find(text)?.groupValues?.get(1)?.toIntOrNull()
 
     private companion object {
-        val PLAYED_THROUGH = Regex("#\\s*played through\\s+(\\d+)", RegexOption.IGNORE_CASE)
+        val PLAYED_THROUGH = Regex("^\\s*series\\b.*?played\\s+through\\s+(\\d+)", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     }
 }
 

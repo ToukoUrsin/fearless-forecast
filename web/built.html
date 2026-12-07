@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How Fearless Forecast was built: Junie, JetBrains' coding agent, did tasks 1-22 (Junie CLI, then JetBrains Air with PyCharm) and Claude Code did tasks 23-25. Each brief, what Junie reported, the tests, and the session logs.">
+  <meta name="description" content="How Fearless Forecast was built: Junie, JetBrains' coding agent, did tasks 1-22 (Junie CLI, then JetBrains Air with PyCharm) and Claude Code did tasks 23-26. Each brief, what Junie reported, the tests, and the session logs.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -349,7 +349,7 @@
         </li>
       </ol>
 
-      <p class="built-intro">Tasks 23-25 were done by Claude Code after the Junie credits ran out. Junie began reading for Task 23 but made no edits before the credits ended, so there is no Junie log for these.</p>
+      <p class="built-intro">Tasks 23-26 were done by Claude Code after the Junie credits ran out. Junie began reading for Task 23 but made no edits before the credits ended, so there is no Junie log for these.</p>
 
       <ol class="runs" start="23">
         <li class="run">
@@ -379,6 +379,15 @@
           <p class="run-tests"><span class="run-unit">done by Claude Code</span>
             <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
         </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 26</span>
+            <h2 class="run-title">Matchday: games recorded by hand</h2>
+          </header>
+          <p class="run-brief">Games already played typed into any plan (<code>game 1 # played</code>, <code>LYON bans:</code>, <code>LYON picks:</code>) count like real games for every check, a "Record game N" button, auto-fill that adds no warning of its own, debounced typing, short champion names, a text/plain API body, judge bug fixes and plugin 1.0.3 for the new lines.</p>
+          <p class="run-tests"><span class="run-unit">done by Claude Code</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
+        </li>
       </ol>
 
       <p class="built-intro">Junie read the spec and design notes, wrote the code, ran the tests (on a clean remote machine for the full suite) and reported back; every result was reviewed before it was committed, and Claude Code deployed the app. Read
@@ -389,7 +398,7 @@
   </main>
 
   <footer class="footer">
-    <p>Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent, in PyCharm with JetBrains Air. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc. <a href="index.html#lint">Back to the app</a></p>
+    <p>Built by Touko Ursin with AI agents (Claude). Code written with Junie, JetBrains' AI coding agent (the Junie CLI, then PyCharm with JetBrains Air), and Claude Code. Data: GRID esports data, provided for the Cloud9 x JetBrains hackathon; non-commercial demo. Fearless Forecast isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc. <a href="index.html#lint">Back to the app</a></p>
   </footer>
 </body>
 </html>

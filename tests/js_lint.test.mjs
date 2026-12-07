@@ -5,11 +5,14 @@ import { burnedChampions, canonicalChampion, championNames, fixDiagnostic, gameN
 import { heroState } from "../web/js/lint-hero.js";
 import { lintFromHash, lintHash, parseHash } from "../web/js/hash.js";
 import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/lint-walk.js";
-import { markPlayed, restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
+import { markPlayed, recordGameText, restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
+import { fillGame } from "../web/js/lint-fill.js";
+import { access } from "node:fs/promises";
 import { applyPoolLines, bestSimpleList, poolLabel, repeatRateText, runwayRateText } from "../web/js/lint.js";
-import { clampPlayed, lintNext, nextSeriesFacts, opponentHabit, pressureBans } from "../web/js/lint.js";
+import { clampPlayed, lintNext, nextSeriesFacts, opponentHabit, pressureBans, recordedScope, suggestChampions } from "../web/js/lint.js";
 
 const facts = JSON.parse(await readFile(new URL("./fixtures/lint_lyon.json", import.meta.url), "utf8"));
+const realLint = await access(new URL("../web/data/lint/3000374.json", import.meta.url)).then(() => true, () => false);
 
 test("LYON repeat ban warns on Vi but not Seraphine before game 3", () => {
   const text = "series 3000378 # played through 2\ngame 3\njungle: Vi\nmid: Seraphine";
@@ -260,8 +263,8 @@ test("fix labels use singular for one game and payoff heroes include the cumulat
     .pool = [{ champion: "Garen", games: 1 }];
   const labels = lint(`series ${facts.id} # played through 1\ngame 1\ntop: Gnar\ngame 2\ntop: Gnar`, oneGamePool)
     .find((item) => item.code === "FEARLESS").fixes.map((fix) => fix.label);
-  assert.ok(labels.includes("Swap to Garen (1 game for Thanatos; 4 top games in 2026)"), labels.join(" | "));
-  assert.ok(labels.includes("Swap to Renekton (0 games for Thanatos; 18 top games in 2026)"), labels.join(" | "));
+  assert.ok(labels.includes("Swap to Garen (1 stage game for Thanatos; 4 top games league-wide in 2026)"), labels.join(" | "));
+  assert.ok(labels.includes("Swap to Renekton (0 stage games for Thanatos; 18 top games league-wide in 2026)"), labels.join(" | "));
   const payoff = heroState({ facts, plan: parsePlan(`series ${facts.id}\ngame 3\njungle: Vi`), diagnostics: [], target: 4,
     played: 3, warned: new Set(["Vi"]), walked: [{ game: 3, results: [{ champion: "Vi", hit: true }] }] });
   assert.equal(payoff.text, "Game 3: LYON banned Vi again. 1 of 1 repeat-ban warnings came true.");
@@ -392,13 +395,13 @@ test("swaps stay in role: the player's pool first, then the league's role meta, 
     { champion: "Corki", games: 1 }, { champion: "Cassiopeia", games: 1 }, { champion: "Viktor", games: 1 }];
   const swaps = (text) => lint(text, thin).find((item) => item.code === "FEARLESS").fixes.map((fix) => fix.label);
   assert.deepEqual(swaps(`series ${facts.id} # played through 2\ngame 3\nbot: Jinx`), [
-    "Swap to Kai'Sa (Cloud9's bot, 2 games)", "Swap to Ezreal (0 games for Zven; 41 bot games in 2026)",
-    "Swap to Varus (0 games for Zven; 25 bot games in 2026)", "Swap to Ashe (1 game for Zven; 12 bot games in 2026)"]);
+    "Swap to Kai'Sa (Cloud9's bot, 2 games)", "Swap to Ezreal (0 stage games for Zven; 41 bot games league-wide in 2026)",
+    "Swap to Varus (0 stage games for Zven; 25 bot games league-wide in 2026)", "Swap to Ashe (1 stage game for Zven; 12 bot games league-wide in 2026)"]);
   const listed = swaps(`series ${facts.id} # played through 2\npool Zven: Corki\ngame 3\nbot: Jinx`);
   assert.equal(listed[1], "Swap to Corki (Cloud9's bot, 1 stage game, pool line)");
   assert.equal(listed.some((label) => /Cassiopeia|Viktor/.test(label)), false);
   const later = swaps(`series ${facts.id} # played through 2\ngame 3\nbot: Jinx\ngame 4\nbot: Ezreal`);
-  assert.equal(later.at(-1), "Swap to Ezreal (0 games for Zven; 41 bot games in 2026; also in your game 4 plan)");
+  assert.equal(later.at(-1), "Swap to Ezreal (0 stage games for Zven; 41 bot games league-wide in 2026; also in your game 4 plan)");
 });
 
 test("POOL_RUNWAY quotes the measured off-pool rate only with 30+ warnings in the backtest", () => {
@@ -567,4 +570,132 @@ test("an upcoming series' plan survives the URL hash", () => {
 test("markPlayed adds the real-draft marker to played game headers without a comment", () => {
   const text = "series 3000378 # played through 4\ngame 1 # played · real draft\ntop: Gnar\ngame 3\nmid: Azir\ngame 4 # mine\ngame 5";
   assert.equal(markPlayed(text, 4), "series 3000378 # played through 4\ngame 1 # played · real draft\ntop: Gnar\ngame 3 # played · real draft\nmid: Azir\ngame 4 # mine\ngame 5");
+});
+
+test("matchday: games recorded by hand in an upcoming series feed REPEAT_BAN, FEARLESS and PRESSURE_BAN", () => {
+  const doc = nextDoc();
+  const text = "series next vs LYON played through 2\ngame 1 # played\nbans: Ahri\nLYON bans: Vi, Seraphine, Rakan\nmid: Azir\n"
+    + "LYON picks: Orianna\ngame 2 played\nLYON bans: Vi\nLYON picks: Syndra\ngame 3\njungle: Vi\nmid: Orianna";
+  const plan = parsePlan(text);
+  assert.equal(plan.seriesId, "next");
+  assert.equal(plan.next.team, "LYON");
+  const diagnostics = lintNext(plan, doc);
+  const codes = diagnostics.map((item) => item.code);
+  assert.ok(codes.includes("FEARLESS"), codes.join());
+  assert.match(diagnostics.find((item) => item.code === "FEARLESS").message, /Orianna was already picked by LYON in game 1/);
+  const repeat = diagnostics.find((item) => item.code === "REPEAT_BAN");
+  assert.equal(repeat.line, 11);
+  assert.match(repeat.message, /^LYON banned Vi in 2 of 2 games/);
+  assert.equal(codes.includes("PLAYED_THROUGH"), false);
+  const scoped = recordedScope(nextSeriesFacts(doc, "LYON").facts, plan);
+  assert.deepEqual(scoped.facts.games.map((game) => game.number), [1, 2]);
+  assert.deepEqual(scoped.facts.games[0].teams[1].bans.map((ban) => [ban.champion, ban.phase]), [["Vi", 1], ["Seraphine", 1], ["Rakan", 1]]);
+  const pressure = lintNext("series next vs LYON played through 2\ngame 1 # played\nLYON picks: Orianna\ngame 2 # played\nLYON picks: Syndra\ngame 3\nmid: Azir", doc)
+    .find((item) => item.code === "PRESSURE_BAN");
+  assert.match(pressure.message, /^Ban Ahri in game 3: LYON's mid laner Saint has 1 pool champion left/);
+});
+
+test("matchday: a real series past its data takes hand-recorded games, and POOL_RUNWAY counts them", () => {
+  const text = "series 3000378 # played through 4\ngame 5 # played\njungle: Viego\ngame 6";
+  const scoped = recordedScope(facts, parsePlan(text));
+  assert.deepEqual(scoped.facts.games.map((game) => [game.number, Boolean(game.recorded)]), [[1, false], [2, false], [3, false], [4, false], [5, true]]);
+  assert.equal(scoped.plan.playedThrough, 5);
+  // Mid-series: GRID has games 1 and 2, games 3 and 4 are typed in by hand.
+  const live = structuredClone(facts);
+  live.games = live.games.slice(0, 2);
+  const text2 = "series 3000378 # played through 4\ngame 3 # played\njungle: Viego\ngame 4 # played\njungle: Sejuani\ntop: Skarner\ngame 5\njungle: Viego";
+  const recorded = lint(text2, live);
+  assert.ok(recorded.some((item) => item.code === "FEARLESS" && item.line === 8), recorded.map((item) => item.code).join());
+  assert.equal(recorded.some((item) => item.code === "PLAYED_THROUGH"), false);
+  const rows = poolRunway(live, parsePlan("series 3000378 # played through 4\ngame 3 # played\njungle: Viego\ngame 4 # played\njungle: Sejuani\ngame 5"));
+  assert.deepEqual(rows.map((row) => [row.game, row.players.find((player) => player.role === "jungle").left]), [[5, 2]]);
+});
+
+test("matchday: phase 2 bans, gaps, team lines outside played games and unknown teams are precise errors", () => {
+  const doc = nextDoc();
+  const phases = parsePlan("series next vs LYON # played through 1\ngame 1 # played\nLYON bans: Vi, Ahri, Rakan, phase 2: Lulu");
+  const scoped = recordedScope(nextSeriesFacts(doc, "LYON").facts, phases);
+  assert.deepEqual(scoped.facts.games[0].teams[1].bans.map((ban) => ban.phase), [1, 1, 1, 2]);
+  const gap = lintNext("series next vs LYON\ngame 2 # played\nLYON bans: Vi\ngame 3\nmid: Azir", doc);
+  assert.equal(gap[0].code, "PLAYED_GAP");
+  assert.match(lintNext("series next vs LYON\ngame 1\nLYON bans: Vi\nmid: Azir", doc)[0].message,
+    /^LYON bans count only in a played game: write 'game 1 # played' on its header\.$/);
+  assert.equal(lintNext("series next vs LYON\nLYON bans: Vi\ngame 1", doc)[0].message, "Add a game N line before its bans.");
+  const typo = lintNext("series next vs LYON # played through 1\ngame 1 # played\nLYNO bans: Vi", doc)[0];
+  assert.equal(typo.message, "Unknown team LYNO; did you mean LYON?");
+  assert.equal(typo.fixes[0].replacement, "LYON bans: Vi");
+  assert.match(lintNext("series next vs LYON # played through 1\ngame 1 # played\nC9 picks: Azir", doc)[0].message, /as role lines/);
+});
+
+test("matchday: the played-through suffix never becomes part of the team name", () => {
+  for (const header of ["series next vs LYON played through 1", "series next vs LYON # played through 1", "series next vs LYON played through 1 # notes"]) {
+    const plan = parsePlan(header + "\ngame 1 # played\nLYON bans: Vi");
+    assert.equal(plan.next.team, "LYON", header);
+    assert.equal(plan.playedThrough, 1, header);
+  }
+});
+
+test("did-you-mean ranks Vi first for Vii, and common short names resolve", () => {
+  assert.equal(suggestChampions(facts, "Vii")[0], "Vi");
+  const expected = { MF: "Miss Fortune", TF: "Twisted Fate", Kaisa: "Kai'Sa", Jarvan: "Jarvan IV", Lee: "Lee Sin", "Monkey King": "Wukong",
+    Nunu: "Nunu & Willump", ASol: "Aurelion Sol", Kog: "Kog'Maw", Reksai: "Rek'Sai", Cho: "Cho'Gath", Velkoz: "Vel'Koz", Khazix: "Kha'Zix",
+    Belveth: "Bel'Veth", Renata: "Renata Glasc", Mundo: "Dr. Mundo", Tahm: "Tahm Kench", Xin: "Xin Zhao" };
+  for (const [alias, name] of Object.entries(expected)) assert.equal(canonicalChampion(facts, alias), name, alias);
+  const typo = lint("series 3000378 # played through 2\ngame 3\njungle: Vii", facts).find((item) => item.code === "UNKNOWN_CHAMPION");
+  assert.match(typo.message, /did you mean Vi\?/);
+});
+
+test("a bad role is flagged even in a game outside the series", () => {
+  const diagnostics = lint("series 3000378 # played through 2\ngame 7\nflank: Vi", facts);
+  assert.deepEqual(diagnostics.map((item) => [item.code, item.line]), [["GAME_RANGE", 2], ["PLAN_SYNTAX", 3]]);
+  assert.equal(diagnostics[1].message, "Unknown role flank.");
+});
+
+test("a plan without a series header gets one header error, not a second NO_SERIES_STATE", () => {
+  const diagnostics = lint("game 3\njungle: Viego", facts);
+  assert.deepEqual(diagnostics.map((item) => item.code), ["PLAN_SYNTAX"]);
+  assert.equal(diagnostics[0].fixes[0].replacement, "series 3000378 # played through 2\ngame 3");
+});
+
+test("POOL_RUNWAY stays quiet when the last pool champion is planned in the final possible game", () => {
+  const text = "series 3000378 # played through 2\ngame 3\njungle: Viego\ngame 4\njungle: Sejuani\ngame 5\njungle: Wukong";
+  assert.equal(lint(text, facts).some((item) => item.code === "POOL_RUNWAY"), false);
+});
+
+test("auto-fill adds no error or warning of its own and skips burned, repeat-banned, meta-banned and used champions", () => {
+  const text = "series 3000378 # played through 2\n\ngame 1 # played\n\ngame 2 # played\n\ngame 3\n\ngame 4\njungle: Viego\n\ngame 5";
+  const filled = fillGame(text, facts, 3);
+  const picks = parsePlan(filled).games.find((game) => game.number === 3).picks;
+  assert.equal(picks.length, 5, filled);
+  const names = picks.map((pick) => pick.champion);
+  for (const gone of ["Gnar", "Jinx", "Vi", "Viego", "Yone"]) assert.equal(names.includes(gone), false, `${gone} in ${names}`);
+  const before = lint(text, facts).filter((item) => item.severity !== "info").length;
+  const after = lint(filled, facts);
+  assert.equal(after.filter((item) => item.severity !== "info").length, before);
+  const lines = new Set(picks.map((pick) => pick.line));
+  assert.deepEqual(after.filter((item) => lines.has(item.line)), []);
+});
+
+test("auto-fill on real series: LYON 3 Oct and TL 27 Sep game 2 fill with no diagnostic on any filled line", { skip: !realLint }, async () => {
+  for (const id of ["3000378", "3000374"]) {
+    const real = JSON.parse(await readFile(new URL(`../web/data/lint/${id}.json`, import.meta.url), "utf8"));
+    const base = restorePlayed(`series ${id} # played through 1\n\ngame 1\n\ngame 2\n\ngame 3\n\ngame 4\n\ngame 5`, real, 1).text;
+    const filled = fillGame(base, real, 2);
+    const picks = parsePlan(filled).games.find((game) => game.number === 2).picks;
+    assert.ok(picks.length >= 4, `${id}: ${filled}`);
+    const lines = new Set(picks.map((pick) => pick.line));
+    const diagnostics = lint(filled, real);
+    assert.deepEqual(diagnostics.filter((item) => lines.has(item.line)).map((item) => `${id} ${item.code} ${item.message}`), []);
+    assert.equal(diagnostics.filter((item) => item.severity !== "info").length, lint(base, real).filter((item) => item.severity !== "info").length, id);
+  }
+});
+
+test("Record game N marks the header played, adds the opponent's lines and moves played-through", () => {
+  const { text, line } = recordGameText("series next vs LYON\n\ngame 1\nmid: Azir\n\ngame 2", 1, "LYON");
+  assert.equal(text, "series next vs LYON # played through 1\n\ngame 1 # played\nLYON bans: \nLYON picks: \nmid: Azir\n\ngame 2");
+  assert.equal(line, 4);
+  const doc = nextDoc();
+  assert.deepEqual(lintNext(text, doc).filter((item) => item.severity !== "info").map((item) => item.code), []);
+  const again = recordGameText("series 3000378 # played through 4\ngame 5\nLYON bans: Vi", 5, "LYON").text;
+  assert.equal(again, "series 3000378 # played through 5\ngame 5 # played\nLYON picks: \nLYON bans: Vi");
 });
