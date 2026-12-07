@@ -2,10 +2,12 @@ package gg.fearlessforecast.draftlint
 
 import com.intellij.codeInsight.intention.IntentionAction
 import com.intellij.codeInsight.intention.PriorityAction
+import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.ExternalAnnotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.editor.HighlighterColors
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
@@ -119,7 +121,7 @@ class DraftLintAnnotator : ExternalAnnotator<DraftLintAnnotator.LintInput, Draft
     private fun highlightType(severity: String): HighlightSeverity = when (severity) {
         "error" -> HighlightSeverity.ERROR
         "warning" -> HighlightSeverity.WARNING
-        else -> HighlightSeverity.WEAK_WARNING
+        else -> HighlightSeverity.INFORMATION
     }
 
     private fun annotate(
@@ -130,6 +132,10 @@ class DraftLintAnnotator : ExternalAnnotator<DraftLintAnnotator.LintInput, Draft
         fixes: List<LintFix> = emptyList(),
     ) {
         val builder = holder.newAnnotation(severity, message).range(range)
+        // Info notes (FORECAST_BAN, META_BAN, PRESSURE_BAN, ...) draw nothing in the text: a tooltip and their fixes only.
+        if (severity == HighlightSeverity.INFORMATION) {
+            builder.highlightType(ProblemHighlightType.INFORMATION).textAttributes(HighlighterColors.NO_HIGHLIGHTING)
+        }
         fixes.forEachIndexed { index, fix -> builder.withFix(ReplaceLineFix(fix, index)) }
         builder.create()
     }

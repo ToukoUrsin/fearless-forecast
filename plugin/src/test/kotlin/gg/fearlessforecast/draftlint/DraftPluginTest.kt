@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.tree.IElementType
@@ -127,7 +128,7 @@ class DraftPluginTest : BasePlatformTestCase() {
         assertTrue("Lint must not run on the EDT: ${fake.lintThreadStates}", fake.lintThreadStates.none { it.second })
     }
 
-    fun testInfoBecomesWeakWarningAndRangesStayInsideTheLine() {
+    fun testInfoDrawsNoSquiggleAndRangesStayInsideTheLine() {
         val text = "series 3000378\ngame 3\nmid: Ahri\n"
         fake.responses[text] = LintResponse(
             series = "3000378",
@@ -140,8 +141,10 @@ class DraftPluginTest : BasePlatformTestCase() {
         myFixture.enableInspections(DraftLintInspection())
         val problems = myFixture.doHighlighting().filter { it.description != null }
         val note = problems.single { it.description == "Ahri is on the meta ban list." }
-        assertEquals(HighlightSeverity.WEAK_WARNING, note.severity)
+        assertEquals(HighlightSeverity.INFORMATION, note.severity)
         assertEquals("Ahri", text.substring(note.startOffset, note.endOffset))
+        val drawn = note.getTextAttributes(null, EditorColorsManager.getInstance().globalScheme)
+        assertTrue("An info note must draw no squiggle: $drawn", drawn == null || (drawn.effectType == null || drawn.effectColor == null) && drawn.backgroundColor == null)
         val clamped = problems.single { it.description == "Past the end." }
         assertTrue(clamped.endOffset <= text.length && clamped.startOffset < clamped.endOffset)
     }

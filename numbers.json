@@ -2130,6 +2130,691 @@
       "outcome": "opponent banned the champion in phase 1 of the current game",
       "by_evidence": "warnings grouped by k of n: banned in phase 1 in k of the n earlier games of the series; a warning quotes its own bucket when the bucket has at least 30 warnings, else the overall rate",
       "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026"
+    },
+    "forecast_vs_sheet": {
+      "team_games": 494,
+      "series": 139,
+      "phase1_bans": 1482,
+      "by_k": {
+        "3": {
+          "lists": {
+            "forecast": {
+              "names": 1482,
+              "hits": 663,
+              "hits_per_team_game": 1.34,
+              "precision": 44.7,
+              "precision_ci95": [
+                42.2,
+                47.2
+              ],
+              "recall": 44.7,
+              "recall_ci95": [
+                42.2,
+                47.2
+              ]
+            },
+            "sheet": {
+              "names": 1482,
+              "hits": 504,
+              "hits_per_team_game": 1.02,
+              "precision": 34.0,
+              "precision_ci95": [
+                31.4,
+                36.5
+              ],
+              "recall": 34.0,
+              "recall_ci95": [
+                31.4,
+                36.5
+              ],
+              "coverage": {
+                "full": 494,
+                "empty": 0,
+                "mean_names": 3.0
+              }
+            },
+            "sheet_padded": {
+              "names": 1482,
+              "hits": 504,
+              "hits_per_team_game": 1.02,
+              "precision": 34.0,
+              "precision_ci95": [
+                31.4,
+                36.5
+              ],
+              "recall": 34.0,
+              "recall_ci95": [
+                31.4,
+                36.5
+              ]
+            },
+            "sheet_then_forecast": {
+              "names": 1482,
+              "hits": 504,
+              "hits_per_team_game": 1.02,
+              "precision": 34.0,
+              "precision_ci95": [
+                31.4,
+                36.5
+              ],
+              "recall": 34.0,
+              "recall_ci95": [
+                31.4,
+                36.5
+              ]
+            },
+            "union": {
+              "names": 2285,
+              "hits": 832,
+              "hits_per_team_game": 1.68,
+              "precision": 36.4,
+              "precision_ci95": [
+                34.6,
+                38.3
+              ],
+              "recall": 56.1,
+              "recall_ci95": [
+                53.3,
+                59.0
+              ]
+            },
+            "sheet_phase1_first": {
+              "names": 1482,
+              "hits": 693,
+              "hits_per_team_game": 1.4,
+              "precision": 46.8,
+              "precision_ci95": [
+                43.4,
+                50.1
+              ],
+              "recall": 46.8,
+              "recall_ci95": [
+                43.4,
+                50.1
+              ]
+            }
+          },
+          "differences": {
+            "forecast_vs_sheet": {
+              "recall_points": 10.7,
+              "recall_ci95": [
+                8.1,
+                13.3
+              ],
+              "precision_points": 10.7,
+              "precision_ci95": [
+                8.1,
+                13.3
+              ]
+            },
+            "forecast_vs_sheet_padded": {
+              "recall_points": 10.7,
+              "recall_ci95": [
+                8.1,
+                13.3
+              ],
+              "precision_points": 10.7,
+              "precision_ci95": [
+                8.1,
+                13.3
+              ]
+            },
+            "sheet_then_forecast_vs_sheet": {
+              "recall_points": 0.0,
+              "recall_ci95": [
+                0.0,
+                0.0
+              ],
+              "precision_points": 0.0,
+              "precision_ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "union_vs_sheet": {
+              "recall_points": 22.1,
+              "recall_ci95": [
+                20.0,
+                24.1
+              ],
+              "precision_points": 2.4,
+              "precision_ci95": [
+                0.9,
+                4.0
+              ]
+            },
+            "forecast_vs_sheet_phase1_first": {
+              "recall_points": -2.1,
+              "recall_ci95": [
+                -4.7,
+                1.0
+              ],
+              "precision_points": -2.1,
+              "precision_ci95": [
+                -4.7,
+                1.0
+              ]
+            }
+          },
+          "forecast_wins": true,
+          "forecast_loses": false
+        },
+        "5": {
+          "lists": {
+            "forecast": {
+              "names": 2470,
+              "hits": 888,
+              "hits_per_team_game": 1.8,
+              "precision": 36.0,
+              "precision_ci95": [
+                34.4,
+                37.6
+              ],
+              "recall": 59.9,
+              "recall_ci95": [
+                57.3,
+                62.6
+              ]
+            },
+            "sheet": {
+              "names": 2463,
+              "hits": 792,
+              "hits_per_team_game": 1.6,
+              "precision": 32.2,
+              "precision_ci95": [
+                30.3,
+                34.0
+              ],
+              "recall": 53.4,
+              "recall_ci95": [
+                50.3,
+                56.6
+              ],
+              "coverage": {
+                "full": 487,
+                "empty": 0,
+                "mean_names": 4.99
+              }
+            },
+            "sheet_padded": {
+              "names": 2470,
+              "hits": 793,
+              "hits_per_team_game": 1.61,
+              "precision": 32.1,
+              "precision_ci95": [
+                30.3,
+                34.0
+              ],
+              "recall": 53.5,
+              "recall_ci95": [
+                50.4,
+                56.6
+              ]
+            },
+            "sheet_then_forecast": {
+              "names": 2470,
+              "hits": 797,
+              "hits_per_team_game": 1.61,
+              "precision": 32.3,
+              "precision_ci95": [
+                30.4,
+                34.2
+              ],
+              "recall": 53.8,
+              "recall_ci95": [
+                50.6,
+                57.0
+              ]
+            },
+            "union": {
+              "names": 3492,
+              "hits": 1051,
+              "hits_per_team_game": 2.13,
+              "precision": 30.1,
+              "precision_ci95": [
+                29.0,
+                31.2
+              ],
+              "recall": 70.9,
+              "recall_ci95": [
+                68.5,
+                73.2
+              ]
+            },
+            "sheet_phase1_first": {
+              "names": 2463,
+              "hits": 840,
+              "hits_per_team_game": 1.7,
+              "precision": 34.1,
+              "precision_ci95": [
+                32.4,
+                35.8
+              ],
+              "recall": 56.7,
+              "recall_ci95": [
+                54.0,
+                59.5
+              ]
+            }
+          },
+          "differences": {
+            "forecast_vs_sheet": {
+              "recall_points": 6.5,
+              "recall_ci95": [
+                3.8,
+                9.2
+              ],
+              "precision_points": 3.8,
+              "precision_ci95": [
+                2.2,
+                5.4
+              ]
+            },
+            "forecast_vs_sheet_padded": {
+              "recall_points": 6.4,
+              "recall_ci95": [
+                3.8,
+                9.1
+              ],
+              "precision_points": 3.9,
+              "precision_ci95": [
+                2.3,
+                5.5
+              ]
+            },
+            "sheet_then_forecast_vs_sheet": {
+              "recall_points": 0.4,
+              "recall_ci95": [
+                0.1,
+                0.8
+              ],
+              "precision_points": 0.1,
+              "precision_ci95": [
+                0.0,
+                0.3
+              ]
+            },
+            "union_vs_sheet": {
+              "recall_points": 17.5,
+              "recall_ci95": [
+                15.4,
+                19.7
+              ],
+              "precision_points": -2.1,
+              "precision_ci95": [
+                -3.3,
+                -0.8
+              ]
+            },
+            "forecast_vs_sheet_phase1_first": {
+              "recall_points": 3.2,
+              "recall_ci95": [
+                0.8,
+                5.8
+              ],
+              "precision_points": 1.9,
+              "precision_ci95": [
+                0.4,
+                3.4
+              ]
+            }
+          },
+          "forecast_wins": true,
+          "forecast_loses": false
+        }
+      },
+      "games_3_plus": {
+        "team_games": 216,
+        "series": 83,
+        "phase1_bans": 648,
+        "by_k": {
+          "3": {
+            "lists": {
+              "forecast": {
+                "names": 648,
+                "hits": 290,
+                "hits_per_team_game": 1.34,
+                "precision": 44.8,
+                "precision_ci95": [
+                  41.0,
+                  48.6
+                ],
+                "recall": 44.8,
+                "recall_ci95": [
+                  41.0,
+                  48.6
+                ]
+              },
+              "sheet": {
+                "names": 648,
+                "hits": 240,
+                "hits_per_team_game": 1.11,
+                "precision": 37.0,
+                "precision_ci95": [
+                  33.0,
+                  41.2
+                ],
+                "recall": 37.0,
+                "recall_ci95": [
+                  33.0,
+                  41.2
+                ],
+                "coverage": {
+                  "full": 216,
+                  "empty": 0,
+                  "mean_names": 3.0
+                }
+              },
+              "sheet_padded": {
+                "names": 648,
+                "hits": 240,
+                "hits_per_team_game": 1.11,
+                "precision": 37.0,
+                "precision_ci95": [
+                  33.0,
+                  41.2
+                ],
+                "recall": 37.0,
+                "recall_ci95": [
+                  33.0,
+                  41.2
+                ]
+              },
+              "sheet_then_forecast": {
+                "names": 648,
+                "hits": 240,
+                "hits_per_team_game": 1.11,
+                "precision": 37.0,
+                "precision_ci95": [
+                  33.0,
+                  41.2
+                ],
+                "recall": 37.0,
+                "recall_ci95": [
+                  33.0,
+                  41.2
+                ]
+              },
+              "union": {
+                "names": 939,
+                "hits": 353,
+                "hits_per_team_game": 1.63,
+                "precision": 37.6,
+                "precision_ci95": [
+                  34.7,
+                  40.7
+                ],
+                "recall": 54.5,
+                "recall_ci95": [
+                  50.5,
+                  58.6
+                ]
+              },
+              "sheet_phase1_first": {
+                "names": 648,
+                "hits": 273,
+                "hits_per_team_game": 1.26,
+                "precision": 42.1,
+                "precision_ci95": [
+                  37.6,
+                  47.0
+                ],
+                "recall": 42.1,
+                "recall_ci95": [
+                  37.6,
+                  47.0
+                ]
+              }
+            },
+            "differences": {
+              "forecast_vs_sheet": {
+                "recall_points": 7.8,
+                "recall_ci95": [
+                  3.8,
+                  11.9
+                ],
+                "precision_points": 7.8,
+                "precision_ci95": [
+                  3.8,
+                  11.9
+                ]
+              },
+              "forecast_vs_sheet_padded": {
+                "recall_points": 7.8,
+                "recall_ci95": [
+                  3.8,
+                  11.9
+                ],
+                "precision_points": 7.8,
+                "precision_ci95": [
+                  3.8,
+                  11.9
+                ]
+              },
+              "sheet_then_forecast_vs_sheet": {
+                "recall_points": 0.0,
+                "recall_ci95": [
+                  0.0,
+                  0.0
+                ],
+                "precision_points": 0.0,
+                "precision_ci95": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "union_vs_sheet": {
+                "recall_points": 17.5,
+                "recall_ci95": [
+                  14.2,
+                  20.8
+                ],
+                "precision_points": 0.6,
+                "precision_ci95": [
+                  -2.0,
+                  3.3
+                ]
+              },
+              "forecast_vs_sheet_phase1_first": {
+                "recall_points": 2.7,
+                "recall_ci95": [
+                  -1.7,
+                  6.9
+                ],
+                "precision_points": 2.7,
+                "precision_ci95": [
+                  -1.7,
+                  6.9
+                ]
+              }
+            },
+            "forecast_wins": true,
+            "forecast_loses": false
+          },
+          "5": {
+            "lists": {
+              "forecast": {
+                "names": 1080,
+                "hits": 380,
+                "hits_per_team_game": 1.76,
+                "precision": 35.2,
+                "precision_ci95": [
+                  32.6,
+                  37.7
+                ],
+                "recall": 58.6,
+                "recall_ci95": [
+                  54.3,
+                  62.8
+                ]
+              },
+              "sheet": {
+                "names": 1080,
+                "hits": 330,
+                "hits_per_team_game": 1.53,
+                "precision": 30.6,
+                "precision_ci95": [
+                  27.8,
+                  33.4
+                ],
+                "recall": 50.9,
+                "recall_ci95": [
+                  46.4,
+                  55.6
+                ],
+                "coverage": {
+                  "full": 216,
+                  "empty": 0,
+                  "mean_names": 5.0
+                }
+              },
+              "sheet_padded": {
+                "names": 1080,
+                "hits": 330,
+                "hits_per_team_game": 1.53,
+                "precision": 30.6,
+                "precision_ci95": [
+                  27.8,
+                  33.4
+                ],
+                "recall": 50.9,
+                "recall_ci95": [
+                  46.4,
+                  55.6
+                ]
+              },
+              "sheet_then_forecast": {
+                "names": 1080,
+                "hits": 330,
+                "hits_per_team_game": 1.53,
+                "precision": 30.6,
+                "precision_ci95": [
+                  27.8,
+                  33.4
+                ],
+                "recall": 50.9,
+                "recall_ci95": [
+                  46.4,
+                  55.6
+                ]
+              },
+              "union": {
+                "names": 1513,
+                "hits": 444,
+                "hits_per_team_game": 2.06,
+                "precision": 29.3,
+                "precision_ci95": [
+                  27.7,
+                  31.1
+                ],
+                "recall": 68.5,
+                "recall_ci95": [
+                  64.8,
+                  72.3
+                ]
+              },
+              "sheet_phase1_first": {
+                "names": 1080,
+                "hits": 378,
+                "hits_per_team_game": 1.75,
+                "precision": 35.0,
+                "precision_ci95": [
+                  32.6,
+                  37.5
+                ],
+                "recall": 58.3,
+                "recall_ci95": [
+                  54.4,
+                  62.5
+                ]
+              }
+            },
+            "differences": {
+              "forecast_vs_sheet": {
+                "recall_points": 7.7,
+                "recall_ci95": [
+                  3.3,
+                  12.1
+                ],
+                "precision_points": 4.6,
+                "precision_ci95": [
+                  2.0,
+                  7.3
+                ]
+              },
+              "forecast_vs_sheet_padded": {
+                "recall_points": 7.7,
+                "recall_ci95": [
+                  3.3,
+                  12.1
+                ],
+                "precision_points": 4.6,
+                "precision_ci95": [
+                  2.0,
+                  7.3
+                ]
+              },
+              "sheet_then_forecast_vs_sheet": {
+                "recall_points": 0.0,
+                "recall_ci95": [
+                  0.0,
+                  0.0
+                ],
+                "precision_points": 0.0,
+                "precision_ci95": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "union_vs_sheet": {
+                "recall_points": 17.6,
+                "recall_ci95": [
+                  14.3,
+                  21.0
+                ],
+                "precision_points": -1.3,
+                "precision_ci95": [
+                  -3.2,
+                  0.9
+                ]
+              },
+              "forecast_vs_sheet_phase1_first": {
+                "recall_points": 0.3,
+                "recall_ci95": [
+                  -3.7,
+                  4.1
+                ],
+                "precision_points": 0.2,
+                "precision_ci95": [
+                  -2.2,
+                  2.5
+                ]
+              }
+            },
+            "forecast_wins": true,
+            "forecast_loses": false
+          }
+        }
+      },
+      "forecast_wins": {
+        "3": true,
+        "5": true
+      },
+      "protocol": {
+        "question": "does the ban forecast name the opponent's next-game phase-1 bans better than the coach's in-series ban sheet?",
+        "universe": "2026 LCS and LEC games 2+, both team perspectives (the repeat-ban universe), team-games where the opponent has phase-1 bans in the feed",
+        "forecast": "the FORECAST_BAN model (build/model.txt, trained on 2025 only) at the opponent's first ban turn, top k of ff.bans.ranked; its state uses only games before this one and no action of this game; champions burned by Fearless in the series are unavailable; the opponent's real side",
+        "sheet": "champions the opponent banned (either phase) earlier in this series, not burned by Fearless, ranked by count, then the latest game, then name; cut at k and not padded (coverage reported)",
+        "sheet_padded": "the sheet, then the opponent's bans in its last 10 games before this one (by count, then name), not burned, to fill to k",
+        "sheet_then_forecast": "the sheet, then the forecast's ranking, to fill to k",
+        "union": "the sheet's top k plus the forecast's top k (up to 2k names, descriptive)",
+        "outcome": "hit: the opponent banned the named champion in phase 1 (the first six bans) of this game",
+        "measures": "per k (3 and 5): names listed, hits, hits per team-game, precision (hits / names), recall (hits / the opponent's phase-1 bans), sheet coverage (team-games with k names)",
+        "differences": "recall points (and precision points) of forecast minus sheet, forecast minus sheet_padded, sheet_then_forecast minus sheet, union minus sheet; all team-games and games 3+",
+        "intervals": "95% bootstrap percentile intervals over whole series, 1000 resamples, seed 2026",
+        "claim": "the forecast wins at k only if both recall differences (forecast minus sheet, forecast minus sheet_padded) have 95% intervals above zero on 30+ team-games; otherwise no win is claimed",
+        "sensitivity_sheet_phase1_first": "not pre-registered, added after the first run: the sheet with ties broken by phase-1 count before the latest game (the order of lint.in_series all_bans), since the registered tie-break by name puts phase-2 bans of the same game level with phase-1 ones; reported with its difference, not part of the win rule"
+      }
     }
   },
   "series": {

@@ -122,6 +122,8 @@ function gameBlock(games, number, line, raw) {
 }
 
 function setPlayedThrough(plan, number, line, col, len, raw) {
+  // Written, even out of range: the plan has a played-through line, so NO_SERIES_STATE ("no played through line") is wrong.
+  plan.playedThroughGiven = true;
   if (number < 0 || number > 5) plan.diagnostics.push(parseError(line, col, len, "Played-through game must be between 0 and 5."));
   else {
     plan.playedThrough = number;
@@ -264,7 +266,7 @@ export function parsePlan(text, options = {}) {
     }
     const bans = body.match(/^\s*bans?\s*:\s*(.*?)\s*$/i);
     if (bans) {
-      if (!active) plan.diagnostics.push(parseError(line, raw.search(/\S|$/) + 1, value.length, "Add a game N line before its bans."));
+      if (!active) plan.diagnostics.push({ ...parseError(line, raw.search(/\S|$/) + 1, value.length, "Add a game N line before its bans."), orphan: true });
       else if (!active.outOfRange) {
         active.bans.push(...banLine(raw, line, bans[1]));
         active.bansLine ||= { line, raw };
@@ -275,7 +277,7 @@ export function parsePlan(text, options = {}) {
     const teamLine = body.match(/^\s*(\S.*?)\s+(bans?|picks?)\s*:\s*(.*?)\s*$/i);
     if (teamLine) {
       const kind = /^b/i.test(teamLine[2]) ? "bans" : "picks";
-      if (!active) plan.diagnostics.push(parseError(line, raw.search(/\S|$/) + 1, value.length, `Add a game N line before its ${kind}.`));
+      if (!active) plan.diagnostics.push({ ...parseError(line, raw.search(/\S|$/) + 1, value.length, `Add a game N line before its ${kind}.`), orphan: true });
       else if (!active.outOfRange) {
         const teamCol = raw.indexOf(teamLine[1]) + 1;
         const listAt = raw.indexOf(":", teamCol - 1 + teamLine[1].length) + 1;
@@ -289,8 +291,8 @@ export function parsePlan(text, options = {}) {
       continue;
     }
     if (!active) {
-      plan.diagnostics.push(parseError(line, raw.indexOf(entry[1]) + 1, entry[1].length,
-        "Add a game N line before its picks."));
+      plan.diagnostics.push({ ...parseError(line, raw.indexOf(entry[1]) + 1, entry[1].length,
+        "Add a game N line before its picks."), orphan: true });
       continue;
     }
     const role = entry[1].toLowerCase();
@@ -305,6 +307,7 @@ export function parsePlan(text, options = {}) {
     active.picks.push({ role, champion, line, col, len: champion.length });
   }
   if (!sawSeries) plan.diagnostics.push(parseError(1, 1, 1, MISSING_HEADER));
+  plan.missingHeader = !sawSeries;
   const fallback = Number(options.playedThrough);
   if (!plan.hasPlayedThrough && options.playedThrough !== undefined && options.playedThrough !== null
     && Number.isInteger(fallback) && fallback >= 0 && fallback <= 5) {
@@ -741,12 +744,15 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
   }
   const tooFar = playedThroughDiagnostic(plan, facts);
   if (tooFar) diagnostics.push(tooFar);
-  // No series header at all: one error, with a fix that writes the header (not that plus NO_SERIES_STATE).
+  // No series header at all: one error, with a fix that writes the header (not that plus NO_SERIES_STATE, and not one
+  // "Add a game N line" error per pick line typed before any game line: the fix writes that game line too).
   const missing = diagnostics.findIndex((diagnostic) => diagnostic.code === "PLAN_SYNTAX" && diagnostic.message === MISSING_HEADER);
-  if (missing >= 0) diagnostics[missing] = headerDiagnostic(plan, facts);
+  const folded = parsed.missingHeader ? foldMissingHeader(diagnostics, plan, facts) : false;
+  if (folded) diagnostics.splice(0, diagnostics.length, ...folded);
+  else if (missing >= 0) diagnostics[missing] = headerDiagnostic(plan, facts);
   // No games in the plan (e.g. "hello world"): its PLAN_SYNTAX error is the one diagnostic on line 1. An upcoming
-  // series has no real games, so there is no state to miss.
-  else if (!plan.hasPlayedThrough && (plan.games || []).length && !facts.next) diagnostics.push({ line: 1, col: 1, len: 1, severity: "warning", code: "NO_SERIES_STATE",
+  // series has no real games, so there is no state to miss. A played-through line that is out of range has its own error.
+  else if (!parsed.missingHeader && !plan.hasPlayedThrough && !plan.playedThroughGiven && (plan.games || []).length && !facts.next) diagnostics.push({ line: 1, col: 1, len: 1, severity: "warning", code: "NO_SERIES_STATE",
     message: `No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series ${facts.id} played through N'.`,
     source: "Series", fixes: [] });
   const roleCounts = championRoleCounts(facts);
@@ -838,18 +844,47 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
 }
 
 // The missing-header error with the series named and a fix that writes the header above line 1: played through the
-// real games before the plan's first game.
-function headerDiagnostic(plan, facts) {
+// real games before the plan's first game. game: also write "game N" under the header, for pick lines typed before any
+// game line (the game after the played ones).
+function headerDiagnostic(plan, facts, game = null) {
   const first = plan.firstLine ?? "";
   const opponent = opponentTeam(facts);
-  const numbers = (plan.games || []).filter((game) => !game.outOfRange).map((game) => game.number);
+  const numbers = (plan.games || []).filter((row) => !row.outOfRange).map((row) => row.number);
   const given = plan.headerHas ?? plan.hasPlayedThrough;
   const through = given ? plan.headerThrough ?? plan.playedThrough
-    : numbers.length ? Math.max(0, Math.min(realGames(facts), Math.min(...numbers) - 1)) : 0;
+    : game ? game - 1
+      : numbers.length ? Math.max(0, Math.min(realGames(facts), Math.min(...numbers) - 1)) : 0;
   const header = facts.next ? `series next vs ${opponent?.name || ""}` : `series ${facts.id} # played through ${through}`;
   const why = facts.next || given ? "" : " Without it every game is read as planned, so real bans and Fearless picks are not checked.";
-  return { line: 1, col: 1, len: 1, severity: "error", code: "PLAN_SYNTAX", message: `No series header: add '${header}' on line 1.${why}`,
-    source: "Draft format", fixes: [{ label: `Add '${header}'`, replacement: first.trim() ? `${header}\n${first}` : header }] };
+  const head = game ? `${header}\ngame ${game}` : header;
+  return { line: 1, col: 1, len: 1, severity: "error", code: "PLAN_SYNTAX",
+    message: `No series header: add '${header}'${game ? ` and 'game ${game}'` : ""} on line 1.${why}`,
+    source: "Draft format", fixes: [{ label: game ? `Add '${header}' and 'game ${game}'` : `Add '${header}'`,
+      replacement: first.trim() ? `${head}\n${first}` : head }] };
+}
+
+// A plan with no series header and games or pick lines: one PLAN_SYNTAX error for the header (its fix also writes the
+// game line the orphan pick lines need), in place of the header error, the "Add a game N line" error of each pick line
+// typed before any game line and a generic error on line 1. Null when there is nothing to fold (e.g. "hello world").
+function foldMissingHeader(diagnostics, plan, facts) {
+  const orphans = diagnostics.filter((diagnostic) => diagnostic.orphan);
+  const numbers = (plan.games || []).filter((row) => !row.outOfRange).map((row) => row.number);
+  if (!orphans.length && !numbers.length) return null;
+  const real = realGames(facts);
+  const slot = !orphans.length ? null
+    : numbers.length ? Math.min(...numbers) - 1 : Math.max(1, Math.min(real + 1, seriesBestOf(facts)));
+  const fold = orphans.length && slot >= 1;
+  const header = headerDiagnostic(plan, facts, fold ? slot : null);
+  const generic = (diagnostic) => diagnostic.code === "PLAN_SYNTAX" && diagnostic.line === 1
+    && diagnostic.message === "Expected a series header, game N, or role: Champion.";
+  // A mistyped header on line 1 ("serie 3000378", "Series: LYON game 3"): the fix writes the header in its place.
+  if (diagnostics.some(generic) && /^\s*seri/i.test(plan.firstLine || "")) {
+    const fix = header.fixes[0];
+    fix.replacement = fix.replacement.split("\n").slice(0, -1).join("\n");
+  }
+  const kept = diagnostics.filter((diagnostic) => !(diagnostic.code === "PLAN_SYNTAX" && diagnostic.message === MISSING_HEADER)
+    && !(fold && diagnostic.orphan) && !generic(diagnostic));
+  return [header, ...kept];
 }
 
 // The real games in the facts (an upcoming series has none).
@@ -1054,7 +1089,67 @@ function recordGame(facts, game, earlier, base, diagnostics) {
     }
     for (const item of line.items) add(side, line.kind, item, (candidate) => replaceAt(item.raw, item.col, item.len, candidate));
   }
+  diagnostics.push(...incompleteRecord(facts, game, teams));
   return { number: game.number, recorded: true, teams: [teams.own, teams.opponent], actions: [] };
+}
+
+// RECORD_INCOMPLETE (warning): a game recorded by hand with no bans for the opponent (an empty "LYON bans:" line, as
+// "Record game N" writes it, or none at all), or an empty "<team> picks:" line. The game counts as played, so without
+// this the plan would read clean while REPEAT_BAN and FEARLESS silently skip what was never typed in. The diagnostic
+// points at the empty list (the caret goes right after the colon).
+function incompleteRecord(facts, game, teams) {
+  const out = [];
+  const lineOf = (side, kind) => (game.teamLines || []).find((row) => row.kind === kind && teamSide(facts, row.team) === side);
+  const at = (row) => {
+    if (!row) return { line: game.line, col: 1, len: Math.max(1, String(game.raw || "").trimEnd().length) };
+    const colon = row.raw.indexOf(":", row.teamCol - 1 + row.team.length);
+    return { line: row.line, col: colon + 2, len: 1 };
+  };
+  const name = teams.opponent.name;
+  const bansLine = lineOf("opponent", "bans");
+  if (!teams.opponent.bans.length && !(bansLine?.items || []).length) {
+    out.push({ ...at(bansLine), severity: "warning", code: "RECORD_INCOMPLETE",
+      message: `${name}'s bans for game ${game.number} are empty: repeat-ban checks cannot use this game. Type them after '${name} bans:' (the first 3 are phase 1).`,
+      source: "Matchday", fixes: bansLine ? [] : [{ label: `Add '${name} bans:'`, replacement: `${String(game.raw || `game ${game.number}`).trimEnd()}\n${name} bans: ` }] });
+  }
+  for (const side of ["opponent", "own"]) {
+    const row = lineOf(side, "picks");
+    if (!row || row.items.length) continue;
+    const who = teams[side].name;
+    out.push({ ...at(row), severity: "warning", code: "RECORD_INCOMPLETE",
+      message: `${who}'s picks for game ${game.number} are empty: Fearless cannot burn them for later games. Type them after '${row.team} picks:'.`,
+      source: "Matchday", fixes: [] });
+  }
+  return out;
+}
+
+// The series so far: the opponent's bans in the games played (real or recorded by hand, facts from recordedScope) with
+// counts, ranked as a coach's ban sheet (count, then phase-1 count, then the latest game), and each team's picks, which
+// Fearless has burned. No DOM: the board's "Series so far" panel and node tests read it.
+export function seriesState(facts, plan, opponentId) {
+  const through = plan?.playedThrough || 0;
+  const games = (facts.games || []).filter((game) => game.number <= through).sort((a, b) => a.number - b.number);
+  const bans = new Map();
+  const burned = new Map();
+  for (const game of games) {
+    for (const team of game.teams || []) {
+      if (team.id === opponentId) {
+        for (const ban of team.bans || []) {
+          const row = bans.get(ban.champion) || { champion: ban.champion, count: 0, phase1: 0, games: [] };
+          row.count += 1;
+          row.phase1 += ban.phase === 1 ? 1 : 0;
+          row.games.push(game.number);
+          bans.set(ban.champion, row);
+        }
+      }
+      const list = burned.get(team.id) || { id: team.id, name: team.name, champions: [] };
+      list.champions.push(...(team.picks || []).map((pick) => pick.champion));
+      burned.set(team.id, list);
+    }
+  }
+  const sheet = [...bans.values()].sort((a, b) => b.count - a.count || b.phase1 - a.phase1
+    || Math.max(...b.games) - Math.max(...a.games) || a.champion.localeCompare(b.champion));
+  return { games: games.length, through, bans: sheet, burned: [...burned.values()] };
 }
 
 function opponentTeam(facts) {

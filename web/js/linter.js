@@ -1,8 +1,8 @@
 import { CLOUD9, loadLintIndex, loadLintNext, loadLintSeries, loadModel, loadNumbers, loadSnapshot, loadTeams } from "./data.js";
-import { applyPoolLines, bestSimpleList, burnedChampions, championKey, championNames, clampPlayed, lint, lintNext, nextSeriesFacts,
+import { applyPoolLines, bestSimpleList, seriesState, burnedChampions, championKey, championNames, clampPlayed, lint, lintNext, nextSeriesFacts,
   opponentHabit, parsePlan, poolLabel, poolRunway, pressureBans, realGames, recordedScope, remainingPools, repeatBans, sortDiagnostics, summary } from "./lint.js";
 import { fillGame } from "./lint-fill.js";
-import { forecastForm, forecastRate, planForecasts } from "./lint-forecast.js";
+import { forecastForm, forecastRate, forecastVsSheetText, planForecasts } from "./lint-forecast.js";
 import { prepare } from "./model.js";
 import { heroState } from "./lint-hero.js";
 import { cameTrue, endLabel, planHeading, seriesFormat, seriesSummary } from "./lint-walk.js";
@@ -103,14 +103,21 @@ async function start() {
     s.numbers = numbers;
     const eligible = cloud9Series();
     if (!eligible.length) throw new Error("No 2026 Cloud9 Kia series with at least two games is available.");
-    const wanted = lintFromHash(parseHash(location.hash).raw);
+    const raw = parseHash(location.hash).raw;
+    const wanted = lintFromHash(raw);
     const requested = wanted.series || DEMO_SERIES;
     const picked = isKnownSeries(requested) ? { id: requested } : defaultSeries(eligible);
     await loadSeries(picked.id, wanted.game);
     buildView(eligible);
     s.message = wanted.series && wanted.series !== picked.id
       ? `Series ${wanted.series} was not found; opened the default series.` : "";
-    s.text = wanted.plan || readPlan(s.series) || autoPlan(s.target);
+    // State lives in the URL hash only: the bare URL always opens the curated demo (LYON 3 Oct, game 3 with Vi), never a
+    // session left in this browser. Browser storage only stands in for a plan too long for the hash (its plan= is empty),
+    // and offers the last plan back as a link.
+    const oversized = Boolean(wanted.series) && Object.hasOwn(raw, "plan") && !wanted.plan;
+    const saved = readPlan(s.series);
+    s.text = wanted.plan || (oversized ? saved : null) || autoPlan(s.target);
+    s.resume = !wanted.plan && !oversized && saved && saved.trim() && saved !== s.text ? { series: s.series, text: saved } : null;
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
     render();
@@ -186,6 +193,9 @@ async function chooseSeries(id, target = null, plan = null, push = true, message
   try {
     await loadSeries(id, target);
     s.message = message;
+    s.resume = null;
+    // Switching series inside the board brings back that series' last edited plan; only a fresh load (start) always
+    // opens the demo, with that plan offered as a link.
     s.text = plan ?? readPlan(id) ?? autoPlan(s.target);
     s.parsed = parsePlan(s.text);
     view.source.value = s.text;
@@ -402,6 +412,8 @@ function buildView(eligible) {
     planHeading: el("h3", { class: "form-head", text: planHeading(seriesFormat(s.facts).bestOf) }),
     editNote: el("p", { class: "field-note lint-edit-note", "aria-live": "polite" }),
     walkSummary: el("p", { class: "field-note lint-walk-summary", "aria-live": "polite" }),
+    resume: el("p", { class: "field-note lint-resume" }),
+    seriesState: el("section", { class: "lint-series-state", "aria-labelledby": "lint-series-state-title" }),
   };
   view.hero = el("section", { class: "lint-hero is-clean", "aria-label": "Draft plan check" }, view.heroText, view.heroFixes);
   view.sourceWrap = el("div", { class: "lint-editor" }, view.marks, view.source);
@@ -424,7 +436,7 @@ function buildView(eligible) {
     view.play);
   const boardCol = el("section", { class: "lint-board-col", "aria-label": "Fearless plan board" },
     el("div", { class: "lint-board-head" }, view.planHeading, view.status),
-    view.note, view.fallback, view.board, view.poolNote,
+    view.note, view.resume, view.fallback, view.seriesState, view.board, view.poolNote,
     view.poolSection, view.actual, view.walkSummary);
   const sourceCol = el("section", { class: "lint-source-col", "aria-labelledby": "lint-source-title" },
     view.sourceHead,
@@ -473,7 +485,9 @@ function render() {
     ? `Upcoming series. ${orderedTeams(s.facts.teams)[1]?.name}'s lineup is from their latest 2026 game; pools from every stage game in the data${habit?.series ? `; their ban habit from ${habit.series} 2026 series` : ""}.`
     : entry ? `${entry.games} real games in this series.${format.inferred ? " Format inferred from available game results." : ""}` : "";
   view.note.textContent = [s.message, note].filter(Boolean).join(" ");
+  renderResume();
   renderStatus();
+  renderSeriesState();
   renderBoard();
   renderDiagnostics();
   renderHighlight();
@@ -556,11 +570,13 @@ function forecastPanel(game) {
   const top = s.forecasts.get(game);
   const opponent = orderedTeams(s.facts.teams)[1]?.name || "The opponent";
   if (!top?.length) return habitPanel(game, opponent);
+  const sheetText = forecastVsSheetText(s.numbers);
   return el("section", { class: "lint-forecast", "aria-label": `${opponent}'s likely first bans in game ${game}` },
     el("h5", { text: `${opponent}'s likely first bans, game ${game}` }),
     el("ol", { class: "lint-forecast-list" }, top.map((entry) => el("li", {}, tile(entry.champion),
       el("span", { class: "games", text: `${Math.round(entry.p * 100)}%` })))),
-    el("p", { class: "field-note", text: `First ban turn, from the forecast model with this plan's earlier games burned. ${s.forecastLabel}.` }));
+    el("p", { class: "field-note", text: `First ban turn, from the forecast model with this plan's earlier games burned. ${s.forecastLabel}.` }),
+    sheetText ? el("p", { class: "field-note lint-forecast-measured", text: sheetText }) : null);
 }
 
 function habitPanel(game, opponent) {
@@ -592,6 +608,69 @@ function bansRow(game) {
   if (!bans.length) return null;
   return el("p", { class: "lint-bans-row", "aria-label": `Cloud9 Kia's planned bans in game ${game}` },
     el("span", { class: "lint-runway-head", text: "Bans" }), bans.map((ban) => tile(ban.champion)));
+}
+
+// "Resume your last plan": the bare URL opens the demo; a plan this browser saved for the series is one click away.
+function renderResume() {
+  if (!s.resume || s.resume.series !== s.series) {
+    view.resume.replaceChildren();
+    return;
+  }
+  view.resume.replaceChildren(el("button", { class: "btn btn-quiet lint-resume-link", type: "button", onclick: resumePlan },
+    "Resume your last plan"), " The plan you last edited in this browser for this series.");
+}
+
+function resumePlan() {
+  const saved = s.resume?.text;
+  if (!saved) return;
+  clearTimeout(s.inputTimer);
+  s.inputTimer = null;
+  s.resume = null;
+  s.request += 1;
+  s.text = saved;
+  s.played = null;
+  s.opened = null;
+  s.walked = [];
+  s.walkFinished = false;
+  s.warned = new Set();
+  s.warnedRoles = new Map();
+  s.target = Math.max(1, Math.min(lastGame(s.facts), textPlayedThrough(saved) + 1));
+  s.parsed = parsePlan(s.text);
+  view.source.value = s.text;
+  writeHash(true);
+  render();
+  scheduleLint(0);
+}
+
+function renderSeriesState() {
+  const opponent = orderedTeams(s.facts.teams)[1];
+  const { facts, plan } = recordedScope(s.facts, s.parsed || parsePlan(s.text));
+  const state = seriesState(facts, plan, opponent?.id);
+  const name = opponent?.name || "The opponent";
+  const title = el("h3", { class: "form-head", id: "lint-series-state-title",
+    text: state.games ? `Series so far · ${state.games === 1 ? "game 1" : `games 1–${state.through}`} played` : "Series so far" });
+  if (!state.games) {
+    view.seriesState.replaceChildren(title, el("p", { class: "field-note", text: s.facts.next
+      ? `No game played yet. Once game 1 is over, press Record game 1: ${name}'s bans and the Fearless burns then show here.`
+      : `No game played yet in this plan: ${name}'s bans and the Fearless burns show here once a game is played.` }));
+    return;
+  }
+  const both = s.facts.fearless !== "own";
+  const own = orderedTeams(s.facts.teams)[0];
+  const ordered = state.burned.slice().sort((a, b) => Number(b.id === own?.id) - Number(a.id === own?.id));
+  view.seriesState.replaceChildren(title,
+    el("p", { class: "lint-state-row", "aria-label": `${name}'s bans so far in this series` },
+      el("span", { class: "lint-runway-head", text: `${name} banned` }),
+      state.bans.length ? state.bans.map((row) => el("span", { class: `lint-state-chip${row.count > 1 ? " is-repeat" : ""}`,
+        title: `Banned in game ${row.games.join(", ")}${row.phase1 ? `; phase 1 in ${row.phase1}` : ""}`,
+        text: `${row.champion} ×${row.count}` })) : el("span", { text: "no bans recorded" })),
+    ...ordered.map((team) => el("p", { class: "lint-state-row", "aria-label": `Champions ${team.name} picked so far` },
+      el("span", { class: "lint-runway-head", text: `Burned by ${team.name}` }),
+      team.champions.length ? team.champions.map((champion) => el("span", { class: "lint-state-chip is-burned", text: champion }))
+        : el("span", { text: "no picks recorded" }))),
+    el("p", { class: "field-note", text: both
+      ? "Fearless: a champion either team picked is gone for both teams for the rest of the series."
+      : "Fearless: each team loses only the champions it picked itself." }));
 }
 
 function renderBoard() {
@@ -715,18 +794,23 @@ function poolOptions(game, role, player) {
   const pool = new Map((player?.pool || []).map((entry) => [entry.champion, entry]));
   const burned = burnedChampions(s.facts, s.parsed, game);
   const query = championKey(s.query);
+  // The player's pool first (pool lines, then by games); then every other champion by its games in this role league-wide
+  // this year (facts.role_meta, the same counts the swaps use), then the rest by name.
+  const roleGames = (name) => Number(s.facts.role_meta?.counts?.[name]?.[role]) || 0;
   const names = [...new Set([...championNames(s.facts), ...pool.keys()])]
     .filter((name) => championKey(name).includes(query))
     .sort((a, b) => Number(burned.has(a)) - Number(burned.has(b))
       || Number(Boolean(pool.get(b)?.listed)) - Number(Boolean(pool.get(a)?.listed))
-      || (pool.get(b)?.games || 0) - (pool.get(a)?.games || 0) || a.localeCompare(b)).slice(0, 16);
+      || (pool.get(b)?.games || 0) - (pool.get(a)?.games || 0)
+      || roleGames(b) - roleGames(a) || a.localeCompare(b)).slice(0, 16);
   if (!names.length) return [el("p", { class: "lint-picker-empty", text: "No champion matches." })];
   return names.map((name) => {
     const gone = burned.get(name);
     return el("button", { class: `lint-option${gone ? " is-burned" : ""}`, type: "button", disabled: Boolean(gone),
       onclick: () => setPick(game, role, name) }, tile(name),
     gone ? el("span", { class: "games", text: `gone · G${gone}` })
-      : pool.has(name) ? el("span", { class: "games", text: poolLabel(pool.get(name)) }) : null);
+      : pool.has(name) ? el("span", { class: "games", text: poolLabel(pool.get(name)) })
+        : roleGames(name) ? el("span", { class: "games", text: `${roleGames(name)} ${role} games league-wide` }) : null);
   });
 }
 
@@ -865,8 +949,10 @@ function readPlan(series) {
   }
 }
 
+// The last plan the coach worked on, for "Resume your last plan" and plans too long for the hash. An untouched default
+// plan is not saved, so opening the bare URL does not overwrite the last session.
 function savePlan(series, text) {
-  if (!series || planTooLarge(text)) return;
+  if (!series || planTooLarge(text) || (s.auto && s.auto.text === text)) return;
   try {
     localStorage.setItem(`ff.lint.plan.${series}`, text);
   } catch {

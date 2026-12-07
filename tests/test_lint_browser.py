@@ -703,6 +703,11 @@ def test_task26_matchday_switch_record_and_warnings_from_hand_records():
         assert text == "series next vs LYON # played through 1\n\ngame 1 # played\nLYON bans: \nLYON picks: \nmid: Azir\n\ngame 2", text
         assert page.evaluate("document.activeElement.classList.contains('lint-text')")
         page.locator('.lint-game[data-game="1"]').get_by_text("Played · recorded by hand", exact=True).wait_for()
+        # The written lines are still empty: one RECORD_INCOMPLETE warning on each.
+        incomplete = page.locator('.lint-diagnostic[data-code="RECORD_INCOMPLETE"]')
+        incomplete.first.wait_for()
+        assert incomplete.count() == 2
+        assert sorted(int(line) for line in incomplete.evaluate_all("(nodes) => nodes.map((node) => node.dataset.line)")) == [4, 5]
 
         filled = text.replace("LYON bans: ", "LYON bans: Vi, Ahri, Rakan, phase 2: Lulu").replace("LYON picks: ", "LYON picks: Orianna")
         type_plan(page, filled + "\njungle: Vi\nmid: Orianna")
@@ -710,6 +715,7 @@ def test_task26_matchday_switch_record_and_warnings_from_hand_records():
         page.locator('.lint-diagnostic[data-code="REPEAT_BAN"]').get_by_text("LYON banned Vi in 1 of 1 game", exact=False).wait_for()
         card = page.locator('.lint-game[data-game="1"]')
         assert "Recorded by hand: 4 bans, 2 picks" in card.inner_text()
+        assert page.locator('.lint-diagnostic[data-code="RECORD_INCOMPLETE"]').count() == 0
         assert card.locator('.lint-role[data-role="mid"] .tile').inner_text() == "Azir"
         # Hand records stay editable: no read-only marks on game 1's lines.
         assert page.locator(".lint-readonly").count() == 0
@@ -840,3 +846,87 @@ def test_task26_board_swaps_match_the_api_and_the_empty_status_stays_in_view():
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_task27_bare_url_demo_resume_series_state_role_order_and_next_select():
+    """The bare URL always opens the curated demo (LYON 3 Oct, game 3 with Vi), offering the last edited plan as a link;
+    the series-state panel lists LYON's bans with counts and both teams' burns, also at 390 px; the role picker lists
+    the player's pool, then champions by league-wide games in that role; the next-series select is not clipped."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        context.route("**/*", make_handler(upcoming=True))
+        page = context.new_page()
+        page.goto("http://fearless.test/", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        demo = page.locator(".lint-text").input_value()
+        assert "game 3\njungle: Vi\nmid: Azir" in demo
+        assert page.locator(".lint-resume-link").count() == 0
+
+        state = page.locator(".lint-series-state")
+        assert "Series so far · games 1–2 played" in state.inner_text()
+        bans = state.locator(".lint-state-row").first
+        assert "LYON banned" in bans.text_content()
+        assert bans.locator(".lint-state-chip.is-repeat").get_by_text("Vi ×2", exact=True).count() == 1
+        assert "Burned by Cloud9 Kia" in state.text_content() and "Burned by LYON" in state.text_content()
+
+        # The role picker: the player's pool first, then by league-wide games in that role, then the rest.
+        page.locator('.lint-game[data-game="3"] .lint-role[data-role="top"] .lint-role-pick').click()
+        labels = page.evaluate("""() => [...document.querySelectorAll('.lint-game[data-game="3"] .lint-option')]
+            .map((node) => ({ games: node.querySelector('.games')?.textContent || '', gone: node.disabled }))""")
+        open_labels = [row["games"] for row in labels if not row["gone"]]
+        kinds = [0 if label and "league-wide" not in label else 1 if "league-wide" in label else 2 for label in open_labels]
+        assert kinds == sorted(kinds) and 0 in kinds and 1 in kinds, open_labels
+        league = [int(label.split()[0]) for label in open_labels if "league-wide" in label]
+        assert league == sorted(league, reverse=True), league
+        page.keyboard.press("Escape")
+
+        # An edited plan is kept for the link, but the bare URL still opens the demo.
+        edited = demo.replace("mid: Azir", "mid: Syndra")
+        type_plan(page, edited)
+        page.wait_for_function("location.hash.includes('plan=')")
+        page.wait_for_timeout(400)
+        fresh = context.new_page()
+        fresh.goto("http://fearless.test/", wait_until="networkidle")
+        fresh.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert fresh.locator(".lint-text").input_value() == demo
+        fresh.get_by_role("button", name="Resume your last plan").click()
+        fresh.wait_for_function("document.querySelector('.lint-text').value.includes('mid: Syndra')")
+        fresh.wait_for_function("location.hash.includes('plan=')")
+        fresh.reload(wait_until="networkidle")
+        fresh.get_by_role("heading", name="Plan for game 3").wait_for()
+        assert "mid: Syndra" in fresh.locator(".lint-text").input_value()
+
+        # The next-series select shows its whole text at 1440 px.
+        clipped = page.evaluate("""() => {
+            const select = document.querySelector('#lint-next');
+            const style = getComputedStyle(select);
+            const probe = document.createElement('span');
+            probe.style.font = style.font;
+            probe.style.whiteSpace = 'pre';
+            probe.style.position = 'absolute';
+            probe.style.display = 'inline-block';
+            probe.style.visibility = 'hidden';
+            document.body.append(probe);
+            const need = Math.max(...[...select.options].map((option) => {
+                probe.textContent = option.text;
+                return probe.getBoundingClientRect().width;
+            }));
+            probe.remove();
+            const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return need > room ? [need, room] : null;
+        }""")
+        assert clipped is None, clipped
+
+        # The series-state panel fits a 390 px phone.
+        phone = context.new_page()
+        phone.set_viewport_size({"width": 390, "height": 844})
+        phone.goto("http://fearless.test/", wait_until="networkidle")
+        phone.get_by_role("heading", name="Plan for game 3").wait_for()
+        panel = phone.locator(".lint-series-state")
+        panel.get_by_text("Vi ×2", exact=True).wait_for()
+        box = panel.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 390, box
+        assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+        browser.close()

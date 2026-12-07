@@ -548,8 +548,18 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .lint-forecast h5 { font: 600 0.9375rem/1.2 var(--data); margin-bottom: var(--s2); }
 .lint-forecast-list { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s1); }
 .lint-forecast-list li { display: inline-flex; align-items: center; gap: var(--s1); }
-.lint-next-field { flex: 0 1 14rem; }
-.lint-next-field select { width: 100%; }
+/* The next-series select is as wide as its longest option ("Team Liquid Alienware · LCS · 20 series in 2026"). */
+.lint-next-field { flex: 0 0 auto; max-width: 100%; }
+.lint-next-field select { width: auto; max-width: 100%; }
+/* Series so far: the opponent's bans with counts and the Fearless burns, above the plan. */
+.lint-series-state { margin: var(--s3) 0; padding: var(--s3) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.lint-series-state h3 { margin-bottom: var(--s2); }
+.lint-state-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin-top: var(--s1); font: 500 0.875rem/1.3 var(--data); color: var(--ink-2); }
+.lint-state-chip { white-space: nowrap; }
+.lint-state-chip.is-repeat { color: var(--ink); font-weight: 700; }
+.lint-state-chip.is-burned { text-decoration: line-through; text-decoration-color: var(--rule); }
+.lint-resume:empty { display: none; }
+.lint-forecast-measured { margin-top: var(--s1); }
 .lint-bans-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-top: var(--s2); font: 500 0.875rem/1.3 var(--data); color: var(--ink-2); }
 .lint-pressure { margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--rule); }
 .lint-pressure h5 { font: 600 0.9375rem/1.2 var(--data); margin-bottom: var(--s2); }
@@ -677,6 +687,7 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
   .lint-controls { gap: var(--s2); padding-bottom: var(--s2); }
   .lint-controls .field { flex: 1 1 8rem; }
   .lint-controls .lint-series-field, .lint-controls .lint-next-field { flex-basis: 100%; }
+  .lint-controls .lint-next-field select { width: 100%; }
   .lint-controls .btn { flex: 1 1 100%; }
   .lint-editor, .lint-games, .lint-pools, .lint-diagnostics { width: 100%; min-width: 0; }
   .lint-game { gap: var(--s1); }

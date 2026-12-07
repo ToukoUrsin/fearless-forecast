@@ -67,6 +67,33 @@ export function planForecasts({ facts: baseFacts, plan: planIn, model, setup, ra
   return { byGame, diagnostics };
 }
 
+// The measured comparison under the board's likely-bans panel (numbers.json lint.forecast_vs_sheet, task 27): did the
+// forecast's top k name more of the opponent's phase-1 bans than the coach's ban sheet (their bans earlier in the series)?
+// A win is stated only when the pre-registered rule held at that k; otherwise the text says it is not shown.
+export function forecastVsSheetText(numbers, k = 5) {
+  const report = numbers?.lint?.forecast_vs_sheet;
+  const entry = report?.by_k?.[String(k)];
+  const forecast = entry?.lists?.forecast;
+  const sheet = entry?.lists?.sheet;
+  const difference = entry?.differences?.forecast_vs_sheet;
+  if (!Number.isFinite(forecast?.recall) || !Number.isFinite(sheet?.recall) || !difference?.recall_ci95) return "";
+  const signed = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+  const [lo, hi] = difference.recall_ci95;
+  const n = Number(report.team_games).toLocaleString("en-US");
+  const head = `On 2026 LCS and LEC games 2+, the forecast's top ${k} named ${forecast.recall.toFixed(1)}% of the opponent's phase-1 bans; `
+    + `their ban sheet (the ${k} champions they banned most in the series so far) named ${sheet.recall.toFixed(1)}%`;
+  const main = entry.forecast_wins
+    ? `${head}: ${signed(difference.recall_points)} points for the forecast (95% interval ${signed(lo)} to ${signed(hi)}), n=${n} team-games.`
+    : `${head}: a difference is not shown (${signed(difference.recall_points)} points, 95% interval ${signed(lo)} to ${signed(hi)}), n=${n} team-games.`;
+  // The check added after the first run (not pre-registered): a sheet that puts phase-1 bans first.
+  const phase1 = entry.differences?.forecast_vs_sheet_phase1_first;
+  if (!Number.isFinite(phase1?.recall_points) || !phase1.recall_ci95) return main;
+  const [plo, phi] = phase1.recall_ci95;
+  const verdict = plo > 0 ? "the forecast is still ahead" : phi < 0 ? "the sheet is ahead" : "no difference is shown";
+  return `${main} Against a sheet that lists their phase-1 bans first (a check added after the first run): `
+    + `${verdict} (${signed(phase1.recall_points)} points, 95% interval ${signed(plo)} to ${signed(phi)}).`;
+}
+
 export function forecastRate(numbers) {
   const rate = numbers?.test?.bans?.model?.top5;
   return Number.isFinite(rate) ? rate : null;

@@ -189,7 +189,7 @@ def test_readme_states_lint_counts_in_one_place():
 
 def test_readme_counts_the_task_briefs():
     briefs = len(re.findall(r"^## Task ", (ROOT / "docs" / "junie-tasks.md").read_text(), re.M))
-    words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six"}
+    words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six", 27: "twenty-seven"}
     assert f"from {words[briefs]} task briefs" in readme()
 
 
@@ -199,6 +199,24 @@ def test_readme_links_point_at_the_live_app():
     assert "https://hk-cloud9.fly.dev/downloads/draft-linter.zip" in text
     assert "Demo video: see the Devpost page" in text
     assert "VIDEO_URL_TBD" not in text
+
+
+
+def test_readme_forecast_vs_sheet_matches_numbers_json():
+    """Task 27: the forecast against the coach's ban sheet, as measured (lint.forecast_vs_sheet)."""
+    block = numbers()["lint"]["forecast_vs_sheet"]
+    text = readme()
+    assert f"On {block['team_games']:,} team-games from {block['series']} series" in text
+    for key, label in (("forecast", "Ban forecast"), ("sheet", "Ban sheet (their earlier bans in the series)")):
+        three, five = (block["by_k"][k]["lists"][key] for k in ("3", "5"))
+        assert (f"| {label} | {three['recall']:.1f}% ({span(three['recall_ci95'])}%) | "
+                f"{five['recall']:.1f}% ({span(five['recall_ci95'])}%) |") in text.replace("–", "-")
+    three, five = (block["by_k"][k]["differences"]["forecast_vs_sheet"] for k in ("3", "5"))
+    assert (f"Forecast minus sheet: top 3 {three['recall_points']:+.1f} points (95% interval {points(three['recall_ci95'])}), "
+            f"top 5 {five['recall_points']:+.1f} points ({points(five['recall_ci95'])})") in text
+    wins = block["forecast_wins"]
+    assert ("The pre-registered rule (both intervals above zero on 30+ team-games) holds at top 3 and top 5" in text) == (wins["3"] and wins["5"])
+    assert "a check added after the first run, not part of the rule" in text
 
 
 def test_readme_in_series_off_pool_and_pressure_match_numbers_json():

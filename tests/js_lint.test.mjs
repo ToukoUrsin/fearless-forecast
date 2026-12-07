@@ -8,6 +8,8 @@ import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/li
 import { markPlayed, recordGameText, restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
 import { fillGame } from "../web/js/lint-fill.js";
 import { access } from "node:fs/promises";
+import { seriesState } from "../web/js/lint.js";
+import { forecastVsSheetText } from "../web/js/lint-forecast.js";
 import { applyPoolLines, bestSimpleList, poolLabel, repeatRateText, runwayRateText } from "../web/js/lint.js";
 import { clampPlayed, lintNext, nextSeriesFacts, opponentHabit, pressureBans, recordedScope, suggestChampions } from "../web/js/lint.js";
 
@@ -695,7 +697,51 @@ test("Record game N marks the header played, adds the opponent's lines and moves
   assert.equal(text, "series next vs LYON # played through 1\n\ngame 1 # played\nLYON bans: \nLYON picks: \nmid: Azir\n\ngame 2");
   assert.equal(line, 4);
   const doc = nextDoc();
-  assert.deepEqual(lintNext(text, doc).filter((item) => item.severity !== "info").map((item) => item.code), []);
+  // The written lines are still empty: RECORD_INCOMPLETE points at each, cursor after the colon.
+  const incomplete = lintNext(text, doc).filter((item) => item.severity !== "info");
+  assert.deepEqual(incomplete.map(({ code, severity, line, col }) => ({ code, severity, line, col })), [
+    { code: "RECORD_INCOMPLETE", severity: "warning", line: 4, col: 11 },
+    { code: "RECORD_INCOMPLETE", severity: "warning", line: 5, col: 12 },
+  ]);
+  assert.match(incomplete[0].message, /^LYON's bans for game 1 are empty/);
+  const filled = text.replace("LYON bans: ", "LYON bans: Vi, Ahri, Rakan").replace("LYON picks: ", "LYON picks: Orianna");
+  assert.deepEqual(lintNext(filled, doc).filter((item) => item.severity !== "info").map((item) => item.code), []);
   const again = recordGameText("series 3000378 # played through 4\ngame 5\nLYON bans: Vi", 5, "LYON").text;
   assert.equal(again, "series 3000378 # played through 5\ngame 5 # played\nLYON picks: \nLYON bans: Vi");
+});
+
+test("a played-through past the series is its own error, never also NO_SERIES_STATE", () => {
+  const codes = lint("series 3000378 # played through 9\ngame 3\nmid: Azir", facts).map((item) => item.code);
+  assert.equal(codes.includes("NO_SERIES_STATE"), false);
+  assert.equal(codes.length, 1, codes.join(", "));
+});
+
+test("role lines with no header and no game fold into one header error whose fix writes both", () => {
+  const diagnostics = lint("top: Gnar\njungle: Vi", facts);
+  assert.deepEqual(diagnostics.map((item) => item.code), ["PLAN_SYNTAX"]);
+  assert.match(diagnostics[0].fixes[0].replacement, /^series 3000378 # played through \d\ngame \d\ntop: Gnar$/);
+});
+
+test("series state lists the opponent's bans with counts and what Fearless burned for each team", () => {
+  const { facts: scoped, plan } = recordedScope(facts, parsePlan("series 3000378 # played through 2\ngame 3\nmid: Azir"));
+  const lyon = facts.teams.find((team) => team.name === "LYON");
+  const state = seriesState(scoped, plan, lyon.id);
+  assert.equal(state.games, 2);
+  const vi = state.bans.find((row) => row.champion === "Vi");
+  assert.deepEqual({ count: vi.count, games: vi.games }, { count: 2, games: [1, 2] });
+  assert.equal(state.bans[0].champion, "Vi");
+  assert.equal(state.burned.length, 2);
+  assert.ok(state.burned.every((team) => team.champions.length > 0));
+});
+
+test("the forecast-vs-sheet line states a win only when the pre-registered rule held", () => {
+  const entry = (wins) => ({ forecast_wins: wins, lists: { forecast: { recall: 59.9 }, sheet: { recall: 53.4 } },
+    differences: { forecast_vs_sheet: { recall_points: 6.5, recall_ci95: [3.8, 9.2] },
+      forecast_vs_sheet_phase1_first: { recall_points: -2.1, recall_ci95: [-4.7, 1.0] } } });
+  const numbers = (wins) => ({ lint: { forecast_vs_sheet: { team_games: 494, by_k: { 5: entry(wins) } } } });
+  const won = forecastVsSheetText(numbers(true));
+  assert.match(won, /\+6\.5 points for the forecast \(95% interval \+3\.8 to \+9\.2\), n=494 team-games\./);
+  assert.match(won, /phase-1 bans first .*: no difference is shown \(-2\.1 points/);
+  assert.match(forecastVsSheetText(numbers(false)), /a difference is not shown/);
+  assert.equal(forecastVsSheetText({}), "");
 });

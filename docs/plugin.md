@@ -13,7 +13,7 @@ Settings → Plugins → ⚙ → Install Plugin from Disk… and pick the zip.
 | --- | --- |
 | `.draft` language | Hand-written lexer and PSI parser: `series <id>` or `series next vs <team>` header (optionally `played through N`), `game N` blocks (optionally `game N played`), `role: Champion` lines, `bans: Champion, ...` lines, `<team> bans:` / `<team> picks:` lines in games recorded by hand, `pool <player>: Champion, ...` lines, `#` comments. Malformed lines get parse errors (`Expected ':'`, `Expected 'series <id>', 'game N', 'role: Champion' or 'bans: Champion, ...'`). |
 | Highlighting | Keywords, numbers, roles, champions and comments; colours under Settings → Editor → Color Scheme → Draft plan. |
-| Lint inspection | Sends the whole plan to `POST /api/lint` ([lint-api.md](lint-api.md)) through an external annotator, outside the IDE's read action. `error` → error, `warning` → warning, `info` → weak warning. Every engine fix becomes a quick fix (Alt+Enter) that replaces the line, in the engine's order. |
+| Lint inspection | Sends the whole plan to `POST /api/lint` ([lint-api.md](lint-api.md)) through an external annotator, outside the IDE's read action. `error` → error, `warning` → warning, `info` → information: no squiggle or colour in the text, only the tooltip on hover and the quick fixes. Every engine fix becomes a quick fix (Alt+Enter) that replaces the line, in the engine's order. |
 | Offline | If the service cannot be reached (5 s timeout) the file gets one weak warning, "Draft Linter service unreachable", and nothing else. |
 | Completion | Champion names after `role:` from `GET /api/series/{id}`. Names with spaces (Aurelion Sol) complete whole. |
 | Gutter icons | An icon on every `game N` line. Click it to see the picks and bans of the games already played. A `# played through N` comment hides later games, so the popup never shows the future. |
@@ -25,6 +25,10 @@ the sandbox IDE, for use with a local `node deploy/server.mjs`.
 
 Answers are cached by a SHA-256 of the service URL and plan text (64 entries), so re-highlighting an unchanged file
 makes no request.
+
+## Version 1.0.4
+
+Info diagnostics (`FORECAST_BAN`, `META_BAN`, `OFF_ROLE`, `PRESSURE_BAN`, `PLAYED_EDIT`) are now `HighlightSeverity.INFORMATION` with no text attributes, so they draw no squiggle: a forecast note on a planned pick no longer looks like a problem. Their message still shows on hover and their fixes stay on Alt+Enter. Errors and warnings are unchanged, and the new `RECORD_INCOMPLETE` warning (an empty `LYON bans:` or `LYON picks:` line in a game recorded by hand) arrives like any other. The quick fixes are the API's, so the IDE and the web board offer the same swaps for `plugin/demo/week.draft`, in the same order.
 
 ## Version 1.0.3
 
@@ -50,12 +54,12 @@ Requires JDK 21. Gradle 9.9.2 comes through the wrapper; the IntelliJ Platform G
 ```
 cd plugin
 ./gradlew test buildPlugin verifyPlugin
-cp build/distributions/draft-linter-1.0.3.zip ../web/downloads/draft-linter.zip
+cp build/distributions/draft-linter-1.0.4.zip ../web/downloads/draft-linter.zip
 ```
 
 The platform tests (`BasePlatformTestCase`) run against a fake client that replays answers recorded from the real
 engine (`web/js/lint.js`) on the LYON series 3000378 (`src/test/testData`). They cover parsing and parse errors (including bans, pool, upcoming-series and matchday lines),
-lexer and highlighter tokens, diagnostics with their severity and range, range clamping, the Vi repeat-ban fix
+lexer and highlighter tokens, diagnostics with their severity and range (info notes draw no squiggle), range clamping, the Vi repeat-ban fix
 (the result matches `week-fixed.draft`, and the warning is gone after the re-lint), the Gnar Fearless fixes, the
 offline warning, the cache, completion, the structure view, gutter icons, played-through filtering, linting outside
 read actions and on a background thread, and engine-ordered quick fixes.

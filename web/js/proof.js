@@ -147,6 +147,7 @@ function render() {
     evidenceBlock(lint),
     runwayBlock(lint),
     inSeriesBlock(lint),
+    forecastSheetBlock(lint),
     offPoolBlock(lint),
     pressureBlock(lint),
     forecastBanLine(numbers.test && numbers.test.bans),
@@ -250,6 +251,45 @@ function inSeriesBlock(lint) {
     three ? el("p", { class: "form-sub", text: `Games 3+: ${count(three.team_games)} team-games from ${three.series} series.` }) : "",
     three ? rateTable(["List", "Came true", "Precision", "95% interval"], rows(three.methods)) : "",
     ...(three ? gaps(three) : []));
+}
+
+// Task 27's pre-registered check (numbers.json lint.forecast_vs_sheet, ff/forecast_sheet.py): did the ban forecast's top k
+// name more of the opponent's next-game phase-1 bans than the coach's in-series ban sheet? Recall with n and 95% intervals.
+const SHEET_ROWS = [["forecast", "Ban forecast"], ["sheet", "Ban sheet (their bans earlier in the series)"],
+  ["sheet_padded", "Ban sheet, padded from their last 10 games"], ["union", "Sheet and forecast together"],
+  ["sheet_phase1_first", "Ban sheet, phase-1 bans first (added after the first run)"]];
+const KS_SHEET = ["3", "5"];
+const SHEET_GAPS = [["forecast_vs_sheet", "Forecast vs ban sheet"], ["forecast_vs_sheet_padded", "Forecast vs padded sheet"],
+  ["union_vs_sheet", "Sheet and forecast vs sheet alone"], ["forecast_vs_sheet_phase1_first", "Forecast vs phase-1-first sheet (not pre-registered)"]];
+
+function forecastSheetBlock(lint) {
+  const block = lint && lint.forecast_vs_sheet;
+  if (!block || !block.by_k) return "";
+  const part = (report, k) => {
+    const entry = report.by_k?.[k];
+    if (!entry) return [];
+    const rows = SHEET_ROWS.filter(([key]) => entry.lists[key]).map(([key, label]) => {
+      const list = entry.lists[key];
+      return [`${label}${key === "union" ? ` (up to ${2 * k} names)` : ""}`, list.hits, report.phase1_bans, list.recall, list.recall_ci95];
+    });
+    const gaps = SHEET_GAPS.filter(([key]) => entry.differences[key]).map(([key, label]) => {
+      const gap = entry.differences[key];
+      return gapLine(label, { points: gap.recall_points, ci95: gap.recall_ci95 }, gap.recall_ci95[0] > 0 || gap.recall_ci95[1] < 0);
+    });
+    const verdict = entry.forecast_wins
+      ? `At ${k} names the pre-registered rule holds: the forecast beats both sheets, with intervals above zero.`
+      : `At ${k} names the pre-registered rule does not hold: no win is claimed.`;
+    return [el("h4", { class: "form-sub", text: `Top ${k}` }),
+      rateTable(["List", "Phase-1 bans named", "Recall", "95% interval"], rows), ...gaps,
+      el("p", { class: "figure-line", text: verdict })];
+  };
+  const three = block.games_3_plus;
+  return el("section", { class: "ban-proof lint-proof proof-forecast-sheet", "aria-labelledby": "lint-forecast-sheet-title" },
+    el("h3", { class: "form-head", id: "lint-forecast-sheet-title", text: "The ban forecast against the coach's ban sheet" }),
+    el("p", { class: "form-sub", text: `Before each game, which champions will the opponent ban in phase 1? The forecast's top k (trained on 2025 only, using games before this one) against the champions the opponent banned earlier in the series, most often first: ${count(block.team_games)} team-games from ${block.series} 2026 LCS and LEC series (games 2+, both teams), ${count(block.phase1_bans)} phase-1 bans. Recall is the share of those bans each list named. Intervals resample whole series (1,000 resamples). The phase-1-first sheet was added after the first run, because the registered sheet breaks ties by name; it is not part of the win rule.` }),
+    ...KS_SHEET.flatMap((k) => part(block, k)),
+    three ? el("p", { class: "form-sub", text: `Games 3+: ${count(three.team_games)} team-games from ${three.series} series.` }) : "",
+    ...(three ? KS_SHEET.flatMap((k) => part(three, k)) : []));
 }
 
 function offPoolBlock(lint) {
