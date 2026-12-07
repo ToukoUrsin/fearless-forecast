@@ -1,6 +1,10 @@
 import json
 import os
 import re
+import shutil
+import socket
+import subprocess
+import time
 from copy import deepcopy
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -215,18 +219,18 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
             "LYON banned Vi in games 1 and 2. Your game 3 plan still has Vi.")
         assert page.locator(".lint-hero-fixes .lint-fix").count() == 2
         assert page.locator(".lint-measure").inner_text() == (
-            "Repeat-ban warnings came true 3 of 5; a meta ban list of the same size: 2. See Proof")
+            "Repeat-ban warnings came true 3 of 5; the best simple list of the same size (meta ban list): 2. See Proof")
         assert page.locator(".lint-measure a").get_attribute("href") == "#proof"
         assert page.locator(".lint-mark.is-warning").count() == 1
         assert page.locator("[data-screen=lint] .screen-meta").inner_text().startswith("Cloud9 Kia vs LYON")
         evidence = page.locator(".lint-evidence a").first
         assert evidence.inner_text() == "G1 ban 1"
         assert evidence.get_attribute("href") == "#replay?series=3000378&game=1&step=1"
-        current = page.locator(".lint-game.is-current")
-        source_head = page.locator(".lint-source-head")
-        game_four = page.locator(".lint-game").nth(3)
-        assert current.evaluate("node => node.getBoundingClientRect().bottom") < source_head.evaluate(
-            "node => node.getBoundingClientRect().top") < game_four.evaluate("node => node.getBoundingClientRect().top")
+        top = "node => node.getBoundingClientRect().top"
+        order = [page.locator("[data-screen=lint] .screen-meta").evaluate(top), page.locator(".lint-source-head").evaluate(top),
+                 page.locator(".lint-editor").evaluate(top), page.locator(".lint-diagnostic-section").evaluate(top),
+                 page.locator(".lint-game").first.evaluate(top), page.locator(".lint-game.is-current").evaluate(top)]
+        assert order == sorted(order) and order[3] < order[4], order  # series header, plan text, diagnostics, boards
         assert page.evaluate("document.documentElement.scrollWidth <= 390")
         page.screenshot(path=str(shots / "lint-390.png"), full_page=True)
 
@@ -444,8 +448,16 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
         page.evaluate("location.hash = '#proof'")
         repeat = numbers["lint"]["methods"]["repeat_ban"]
         assert page.locator("[data-screen=proof] .tally-n").first.inner_text() == f"{repeat['precision']:.1f}%"
-        meta = numbers["lint"]["methods"]["meta"]["precision"]
-        assert f"{meta:.1f}%" in page.locator("[data-screen=proof] .figures").first.inner_text()
+        simple = {key: numbers["lint"]["methods"][key]["precision"] for key in ("meta", "own_last10", "union")}
+        best = max(simple, key=simple.get)
+        figures = page.locator("[data-screen=proof] .figures").first.inner_text()
+        assert f"{simple[best]:.1f}%" in figures
+        gap = numbers["lint"]["differences"][f"repeat_ban_vs_{best}"]
+        assert f"+{gap['points']:.1f}" in page.locator("[data-screen=proof]").inner_text()
+        runway = numbers["lint"]["runway"]
+        table = page.locator(".proof-runway tbody tr")
+        assert table.count() == 4
+        assert table.first.locator("td").first.inner_text() == f"{runway['off_pool']:,} of {runway['warned']:,}"
         evidence = numbers["lint"].get("by_evidence") or []
         assert page.locator(".proof-evidence tbody tr").count() == len(evidence)
         assert f"{numbers['test']['bans']['model']['top5']:.1f}%" in page.locator(".lint-forecast-rate").inner_text()
@@ -460,3 +472,53 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
         assert "best-of-three" in page.locator(".strap-long").inner_text()
         assert "best-of-three" in page.locator(".strap-short").inner_text()
         browser.close()
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_default_load_has_no_failed_requests_and_earlier_work_strip():
+    """Against the real node server and the built web/data: the first load of / requests nothing that fails."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    node = shutil.which("node")
+    if not node or not (WEB / "data" / "lint" / "index.json").is_file():
+        pytest.skip("needs Node.js and the built web/data")
+    port = free_port()
+    server = subprocess.Popen([node, "deploy/server.mjs"], cwd=ROOT, env={**os.environ, "PORT": str(port)},
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        with sync_playwright() as playwright:
+            browser = launch(playwright)
+            for width, height in ((1440, 900), (390, 844)):
+                page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+                failed = []
+                page.on("response", lambda res: res.status >= 400 and failed.append(f"{res.status} {res.url}"))
+                page.on("requestfailed", lambda req: failed.append(f"failed {req.url}"))
+                page.on("console", lambda msg: msg.type == "error" and failed.append(f"console {msg.text}"))
+                page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
+                page.get_by_role("heading", name="Plan for game 3").wait_for()
+                page.wait_for_timeout(500)
+                assert failed == [], (width, failed)
+                strip = page.locator(".earlier-strip")
+                assert strip.is_hidden()
+                for screen in ("series", "replay", "plan"):
+                    page.evaluate(f"location.hash = '#{screen}'")
+                    strip.wait_for(state="visible")
+                    assert strip.inner_text() == "Earlier work: the forecast model behind 'likely bans'. Back to the Linter"
+                    assert strip.get_by_role("link", name="Back to the Linter").get_attribute("href") == "#lint"
+                page.evaluate("location.hash = '#proof'")
+                strip.wait_for(state="hidden")
+                page.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)

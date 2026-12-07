@@ -148,6 +148,38 @@ def test_readme_draft_linter_matches_numbers_json():
         assert f"| {label} | {difference['points']:+.1f} | {ci} |" in text
 
 
+def test_readme_number_is_the_gap_to_the_best_simple_list():
+    lint = numbers()["lint"]
+    simple = {"meta": "meta ban list", "own_last10": "opponent's last 10 games", "union": "meta + last-10 union"}
+    best = max(simple, key=lambda key: lint["methods"][key]["precision"])
+    gap = lint["differences"][f"repeat_ban_vs_{best}"]
+    assert (f"repeat-ban warnings come true {gap['points']:+.1f} points more often than the best simple list of the same "
+            f"size, the {simple[best]} (95% interval {points(gap['ci95'])})") in readme()
+
+
+def test_readme_pool_runway_matches_numbers_json():
+    runway = numbers()["lint"]["runway"]
+    text = readme()
+    assert f"on {runway['n_player_games']:,} player-games (both teams, {runway['n_series']} series, game 2+)" in text
+    rows = {"POOL_RUNWAY": (runway["warned"], runway["off_pool"], runway["precision"], runway["ci95"]),
+            "Smallest pool": tuple(runway["lists"]["smallest_pool"][key] for key in ("warned", "off_pool", "precision", "ci95")),
+            "Latest game": tuple(runway["lists"]["latest_game"][key] for key in ("warned", "off_pool", "precision", "ci95")),
+            "Not warned": tuple(runway["not_warned"][key] for key in ("n", "off_pool", "rate", "ci95"))}
+    for label, (n, hits, rate, ci) in rows.items():
+        assert f"| {label} | {n:,} | {hits:,} | {rate:.1f}% | {ci[0]:.1f}–{ci[1]:.1f}% |" in text, label
+    latest = runway["differences"]["runway_vs_latest_game"]
+    smallest = runway["differences"]["runway_vs_smallest_pool"]
+    lift = runway["lift"]
+    assert (f"POOL_RUNWAY minus latest game: {latest['points']:+.1f} points (95% interval {points(latest['ci95'])}); "
+            f"minus smallest pool: {smallest['points']:+.1f} points ({points(smallest['ci95'])}); "
+            f"warned minus not warned: {lift['points']:+.1f} points ({points(lift['ci95'])}).") in text
+    if runway["warned"] < runway["min_warnings"]:
+        assert "fewer than 30 warnings" in text
+    elif not runway["win_shown"]:
+        assert "A win over the simple lists is not shown" in text
+        assert "POOL_RUNWAY" not in text.split("## Try it")[0]  # "The number" claims only real wins
+
+
 def test_readme_states_lint_counts_in_one_place():
     repeat = numbers()["lint"]["methods"]["repeat_ban"]
     text = readme()

@@ -91,3 +91,18 @@ def test_export_adds_winners_format_score_and_cloud9_first(tmp_path):
     assert index["series"][0]["teams"][0] == "Cloud9 Kia"
     assert index["series"][0]["best_of"] == 5
     assert index["series"][0]["score"] == {"cloud9": 1, "opponent": 1}
+
+
+def test_role_meta_counts_only_the_series_year(tmp_path):
+    old = make_game("old", 1, "2025-06-01T12:00:00Z", ["Garen", "Ahri", "Vi", "Corki", "Lulu"],
+                    ["Renekton", "Orianna", "LeeSin", "Ashe", "Nami"], ["Xerath", "Viktor", "Zed", "Karma", "Nautilus"],
+                    ["Vi", "Syndra", "Sylas", "Braum", "Rakan"], event="LTA 2025 Split 2")
+    games = [old, *sample_games()]
+    export_lint(games, champion_list(games), tmp_path)
+    doc = json.loads((tmp_path / "3000378.json").read_text())
+    assert doc["role_meta"]["year"] == 2026
+    meta, roles = doc["role_meta"]["counts"], doc["champion_roles"]
+    assert "Corki" not in meta
+    assert all(n <= roles[champ][role] for champ, by_role in meta.items() for role, n in by_role.items())
+    total = lambda counts: sum(n for by_role in counts.values() for n in by_role.values())
+    assert 0 < total(meta) < total(roles)

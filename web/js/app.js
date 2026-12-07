@@ -10,6 +10,7 @@ const SCREENS = {
   plan: () => import("./plan.js"),
   proof: () => import("./proof.js"),
 };
+const EARLIER = new Set(["series", "replay", "plan"]);
 const TITLES = { lint: "Draft Linter", series: "Series", replay: "Replay", plan: "Plan", proof: "Proof" };
 
 let current = null;
@@ -31,6 +32,8 @@ async function show() {
   current = name;
   document.body.dataset.route = name;
   for (const section of document.querySelectorAll("[data-screen]")) section.hidden = section.dataset.screen !== name;
+  const strip = document.querySelector(".earlier-strip");
+  if (strip) strip.hidden = !EARLIER.has(name);
   for (const link of document.querySelectorAll("[data-nav]")) {
     if (link.dataset.nav === name) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");

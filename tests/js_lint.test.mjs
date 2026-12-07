@@ -6,7 +6,7 @@ import { heroState } from "../web/js/lint-hero.js";
 import { lintFromHash, lintHash, parseHash } from "../web/js/hash.js";
 import { cameTrue, planHeading, seriesFormat, seriesSummary } from "../web/js/lint-walk.js";
 import { restorePlayed, setPickText, withHeader } from "../web/js/lint-text.js";
-import { applyPoolLines, poolLabel, repeatRateText } from "../web/js/lint.js";
+import { applyPoolLines, bestSimpleList, poolLabel, repeatRateText, runwayRateText } from "../web/js/lint.js";
 
 const facts = JSON.parse(await readFile(new URL("./fixtures/lint_lyon.json", import.meta.url), "utf8"));
 
@@ -254,8 +254,10 @@ test("fix labels use singular for one game and payoff heroes include the cumulat
   const oneGamePool = structuredClone(facts);
   oneGamePool.teams.find((team) => team.name === "Cloud9 Kia").players.find((player) => player.role === "top")
     .pool = [{ champion: "Garen", games: 1 }];
-  assert.match(lint(`series ${facts.id} # played through 1\ngame 1\ntop: Gnar\ngame 2\ntop: Gnar`, oneGamePool)
-    .find((item) => item.code === "FEARLESS").fixes[0].label, /\(Cloud9's top, 1 stage game\)/);
+  const labels = lint(`series ${facts.id} # played through 1\ngame 1\ntop: Gnar\ngame 2\ntop: Gnar`, oneGamePool)
+    .find((item) => item.code === "FEARLESS").fixes.map((fix) => fix.label);
+  assert.ok(labels.includes("Swap to Garen (1 game for Thanatos; 4 top games in 2026)"), labels.join(" | "));
+  assert.ok(labels.includes("Swap to Renekton (0 games for Thanatos; 18 top games in 2026)"), labels.join(" | "));
   const payoff = heroState({ facts, plan: parsePlan(`series ${facts.id}\ngame 3\njungle: Vi`), diagnostics: [], target: 4,
     played: 3, warned: new Set(["Vi"]), walked: [{ game: 3, results: [{ champion: "Vi", hit: true }] }] });
   assert.equal(payoff.text, "Game 3: LYON banned Vi again. 1 of 1 repeat-ban warnings came true.");
@@ -379,18 +381,46 @@ test("pool lines add champions to the runway and swaps, and unknown names sugges
   assert.equal(bad[1].line, 3);
 });
 
-test("swaps rank pool champions first and single-game champions last", () => {
+test("swaps stay in role: the player's pool first, then the league's role meta, never a thin off-role pick", () => {
   const thin = structuredClone(facts);
-  thin.teams.find((team) => team.name === "Cloud9 Kia").players.find((player) => player.role === "top")
-    .pool = [{ champion: "Yone", games: 1 }, { champion: "Garen", games: 5 }, { champion: "K'Sante", games: 1 }, { champion: "Jax", games: 4 }];
+  thin.teams.find((team) => team.name === "Cloud9 Kia").players.find((player) => player.role === "bot").pool = [
+    { champion: "Jinx", games: 12 }, { champion: "Kai'Sa", games: 2 }, { champion: "Ashe", games: 1 },
+    { champion: "Corki", games: 1 }, { champion: "Cassiopeia", games: 1 }, { champion: "Viktor", games: 1 }];
   const swaps = (text) => lint(text, thin).find((item) => item.code === "FEARLESS").fixes.map((fix) => fix.label);
-  assert.deepEqual(swaps(`series ${facts.id} # played through 1\ngame 2\ntop: Gnar`), [
-    "Swap to Garen (Cloud9's top, 5 games)", "Swap to Jax (Cloud9's top, 4 games)",
-    "Swap to K'Sante (Cloud9's top, 1 stage game)", "Swap to Yone (Cloud9's top, 1 stage game)"].slice(0, swaps(`series ${facts.id} # played through 1\ngame 2\ntop: Gnar`).length));
-  const listed = swaps(`series ${facts.id} # played through 1\npool Thanatos: Yone\ngame 2\ntop: Gnar`);
-  assert.ok(listed.indexOf("Swap to Yone (Cloud9's top, 1 stage game, pool line)") < listed.indexOf("Swap to K'Sante (Cloud9's top, 1 stage game)")
-    || !listed.some((label) => label.startsWith("Swap to K'Sante")), listed.join(" | "));
-  assert.ok(listed.includes("Swap to Yone (Cloud9's top, 1 stage game, pool line)"), listed.join(" | "));
+  assert.deepEqual(swaps(`series ${facts.id} # played through 2\ngame 3\nbot: Jinx`), [
+    "Swap to Kai'Sa (Cloud9's bot, 2 games)", "Swap to Ezreal (0 games for Zven; 41 bot games in 2026)",
+    "Swap to Varus (0 games for Zven; 25 bot games in 2026)", "Swap to Ashe (1 game for Zven; 12 bot games in 2026)"]);
+  const listed = swaps(`series ${facts.id} # played through 2\npool Zven: Corki\ngame 3\nbot: Jinx`);
+  assert.equal(listed[1], "Swap to Corki (Cloud9's bot, 1 stage game, pool line)");
+  assert.equal(listed.some((label) => /Cassiopeia|Viktor/.test(label)), false);
+  const later = swaps(`series ${facts.id} # played through 2\ngame 3\nbot: Jinx\ngame 4\nbot: Ezreal`);
+  assert.equal(later.at(-1), "Swap to Ezreal (0 games for Zven; 41 bot games in 2026; also in your game 4 plan)");
+});
+
+test("POOL_RUNWAY quotes the measured off-pool rate only with 30+ warnings in the backtest", () => {
+  const text = "series 3000378 # played through 2\ngame 3\njungle: Viego\ngame 4\njungle: Sejuani\ntop: Skarner";
+  const runway = (rates) => lint(text, facts, { rates }).find((item) => item.code === "POOL_RUNWAY").message;
+  const measured = { runway: { warned: 1234, off_pool: 900, precision: 72.9, min_warnings: 30 } };
+  assert.match(runway(measured), /games 3 and 4\. In 2026 games where a player was down to 1 or 0, they played off-pool 73% of the time, n=1,234\.$/);
+  assert.equal(runwayRateText(measured), " In 2026 games where a player was down to 1 or 0, they played off-pool 73% of the time, n=1,234.");
+  assert.equal(runwayRateText({ runway: { ...measured.runway, warned: 29 } }), "");
+  assert.match(runway({ runway: { ...measured.runway, warned: 29 } }), /games 3 and 4\.$/);
+  assert.equal(runwayRateText(null), "");
+});
+
+test("a line that is not a plan line gives one diagnostic, not a second 'Add a series header' on the same spot", () => {
+  assert.deepEqual(parsePlan("hello world").diagnostics.map(({ code, line, col }) => ({ code, line, col })),
+    [{ code: "PLAN_SYNTAX", line: 1, col: 1 }]);
+  const diagnostics = lint("hello world", facts);
+  assert.deepEqual(diagnostics.map(({ code, line }) => [code, line]), [["PLAN_SYNTAX", 1]]);
+  assert.equal(diagnostics[0].message, "Expected a series header, game N, or role: Champion.");
+  assert.deepEqual(parsePlan("game 3\njungle: Vi").diagnostics.map(({ code, line }) => [code, line]), [["PLAN_SYNTAX", 1]]);
+});
+
+test("the best simple list is the comparison list that came true most often", () => {
+  assert.deepEqual(bestSimpleList({ meta: { precision: 31.8, came_true: 504 }, own_last10: { precision: 31.6 }, union: { precision: 33.4, came_true: 530 } }),
+    { key: "union", label: "meta + last-10 union", precision: 33.4, came_true: 530 });
+  assert.equal(bestSimpleList({}), null);
 });
 
 test("OFF_ROLE notes a champion with fewer than 2 games in the planned role", () => {

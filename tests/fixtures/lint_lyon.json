@@ -168,6 +168,70 @@
       "games": 4
     }
   ],
+  "role_meta": {
+    "year": 2026,
+    "counts": {
+      "Ashe": {
+        "bot": 12,
+        "support": 1
+      },
+      "Cassiopeia": {
+        "bot": 1,
+        "mid": 6
+      },
+      "Corki": {
+        "bot": 2,
+        "mid": 9
+      },
+      "Ezreal": {
+        "bot": 41
+      },
+      "Garen": {
+        "top": 4
+      },
+      "Gnar": {
+        "top": 20
+      },
+      "Jinx": {
+        "bot": 40
+      },
+      "K'Sante": {
+        "top": 15
+      },
+      "Kai'Sa": {
+        "bot": 30
+      },
+      "Lulu": {
+        "support": 15
+      },
+      "Nautilus": {
+        "support": 13
+      },
+      "Poppy": {
+        "jungle": 8,
+        "top": 2
+      },
+      "Renekton": {
+        "top": 18
+      },
+      "Sejuani": {
+        "jungle": 12
+      },
+      "Seraphine": {
+        "mid": 5,
+        "support": 4
+      },
+      "Varus": {
+        "bot": 25
+      },
+      "Vi": {
+        "jungle": 22
+      },
+      "Viktor": {
+        "mid": 14
+      }
+    }
+  },
   "games": [
     {
       "number": 1,

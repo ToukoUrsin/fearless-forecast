@@ -5,6 +5,7 @@
 
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
+import { bestSimpleList, runwayRateText } from "./lint.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
 import { GROUPS, prepRows, prepVerdict } from "./prep.js";
 import { KS, liveLine, reliabilityRows, reliabilityVerdict } from "./reliability.js";
@@ -78,18 +79,18 @@ function heading() {
 
 const EARLIER = "Earlier work: the series forecast";
 
-// The linter's headline: REPEAT_BAN's came-true rate against a same-size meta list, the gap, each with its interval.
+// The linter's headline: REPEAT_BAN's came-true rate against the best same-size simple list, the gap, each with its interval.
 function lintHeadline(lint) {
   const repeat = lint.methods.repeat_ban;
-  const meta = lint.methods.meta;
-  const diff = lint.differences?.repeat_ban_vs_meta;
+  const best = bestSimpleList(lint.methods);
+  const diff = best && lint.differences?.[`repeat_ban_vs_${best.key}`];
   return el("div", { class: "headline" },
     el("p", { class: "tally" },
       el("span", { class: "tally-figure" }, el("strong", { class: "tally-n", text: `${repeat.precision.toFixed(1)}%` })),
       el("span", { class: "tally-caption" },
         el("span", { class: "tally-line", text: "of repeat-ban warnings came true" }), ci(repeat.ci95))),
     el("dl", { class: "figures" },
-      figure("Same-size meta list", `${meta.precision.toFixed(1)}%`, meta.ci95),
+      best ? figure(`Best simple list (${best.label})`, `${best.precision.toFixed(1)}%`, best.ci95) : null,
       diff ? figure("Difference", `${signed(diff.points)} points`, diff.ci95, pointsRange) : null,
       figure("Warnings", repeat.warned.toLocaleString("en-GB"))));
 }
@@ -139,11 +140,12 @@ function render() {
   const lint = numbers.lint && numbers.lint.methods ? numbers.lint : null;
   if (lint) {
     head.classList.add("has-tally");
-    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `Share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against a meta list of the same size.` }));
+    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `Share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` }));
   }
   root.replaceChildren(head,
     lintBlock(lint),
     evidenceBlock(lint),
+    runwayBlock(lint),
     forecastBanLine(numbers.test && numbers.test.bans),
     el("section", { class: "earlier-work", "aria-labelledby": "earlier-title" },
       el("h3", { class: "earlier-head", id: "earlier-title", text: EARLIER }),
@@ -189,6 +191,42 @@ function evidenceBlock(lint) {
         el("td", { text: `${row.came_true} of ${row.warned}` }),
         el("td", { text: row.precision === null ? "—" : `${row.precision.toFixed(1)}%` }),
         el("td", { class: "ci", text: interval(row.ci95) })))))));
+}
+
+// POOL_RUNWAY's backtest: off-pool picks by players down to 1 or 0 pool champions, against same-size lists flagged by
+// smallest pool and by latest game, and the off-pool rate of everyone not warned. The quoted sentence is the warning's own.
+const RUNWAY_ROWS = [["smallest_pool", "Smallest pool"], ["latest_game", "Latest game"]];
+
+function runwayBlock(lint) {
+  const runway = lint && lint.runway;
+  if (!runway || runway.warned === undefined) return "";
+  const interval = (range) => range ? `${range[0].toFixed(1)}–${range[1].toFixed(1)}%` : "—";
+  const rate = (value) => value === null || value === undefined ? "—" : `${value.toFixed(1)}%`;
+  const row = (label, n, hits, value, range) => el("tr", {}, el("th", { scope: "row", text: label }),
+    el("td", { text: `${hits.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")}` }), el("td", { text: rate(value) }),
+    el("td", { class: "ci", text: interval(range) }));
+  const quoted = runwayRateText(lint).trim();
+  const lines = Object.entries(runway.differences || {}).filter(([, value]) => value.points !== null).map(([key, value]) =>
+    el("p", { class: "figure-line", text: `POOL_RUNWAY vs ${key.replace("runway_vs_", "").replace("_", " ")}: ${signed(value.points)} points; 95% interval ${value.ci95 ? pointsRange(value.ci95) : "—"}.` }));
+  if (runway.lift && runway.lift.points !== null) {
+    lines.push(el("p", { class: "figure-line", text: `Warned vs not warned: ${signed(runway.lift.points)} points; 95% interval ${runway.lift.ci95 ? pointsRange(runway.lift.ci95) : "—"}.` }));
+  }
+  const verdict = runway.warned < runway.min_warnings
+    ? `Only ${runway.warned} warnings, under ${runway.min_warnings}: no result is claimed and the warning quotes no rate.`
+    : runway.win_shown ? "Both differences are above zero with 95% confidence."
+      : "A win over the simple lists is not shown: at least one difference's 95% interval includes zero or is below it.";
+  return el("section", { class: "ban-proof lint-proof proof-runway", "aria-labelledby": "lint-runway-title" },
+    el("h3", { class: "form-head", id: "lint-runway-title", text: "Pool runway: off-pool picks" }),
+    el("p", { class: "form-sub", text: `Across ${runway.n_player_games.toLocaleString("en-GB")} player-games from ${runway.n_series} 2026 series (games 2+), a warning fires when a player has ${runway.max_left} or 0 pool champions left after Fearless burns and the opponent's repeat bans. A hit is an off-pool pick: a champion with fewer than 2 stage games for that player before the series. The simple lists flag the same number of player-games. Intervals resample whole series.` }),
+    el("div", { class: "rel-scroll" }, el("table", { class: "ban-table" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "List" }), el("th", { scope: "col", text: "Off-pool" }),
+        el("th", { scope: "col", text: "Rate" }), el("th", { scope: "col", text: "95% interval" }))),
+      el("tbody", {}, row("POOL_RUNWAY", runway.warned, runway.off_pool, runway.precision, runway.ci95),
+        ...RUNWAY_ROWS.map(([key, label]) => row(label, runway.lists[key].warned, runway.lists[key].off_pool, runway.lists[key].precision, runway.lists[key].ci95)),
+        row("Not warned", runway.not_warned.n, runway.not_warned.off_pool, runway.not_warned.rate, runway.not_warned.ci95)))),
+    ...lines,
+    el("p", { class: "figure-line", text: verdict }),
+    quoted ? el("p", { class: "form-sub runway-quote", text: `Each POOL_RUNWAY warning says: "${quoted}"` }) : "");
 }
 
 // FORECAST_BAN quotes the forecast's measured top-5 ban rate; show the same figure here.

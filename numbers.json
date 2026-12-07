@@ -1618,6 +1618,242 @@
       }
     ],
     "by_evidence_min": 30,
+    "runway": {
+      "n_series": 139,
+      "n_player_games": 2470,
+      "empty_pool_player_games": 113,
+      "warned": 84,
+      "off_pool": 66,
+      "precision": 78.6,
+      "ci95": [
+        70.5,
+        87.0
+      ],
+      "not_warned": {
+        "n": 2386,
+        "off_pool": 670,
+        "rate": 28.1,
+        "ci95": [
+          25.0,
+          31.6
+        ]
+      },
+      "lists": {
+        "smallest_pool": {
+          "warned": 84,
+          "off_pool": 84,
+          "precision": 100.0,
+          "ci95": [
+            100.0,
+            100.0
+          ]
+        },
+        "latest_game": {
+          "warned": 84,
+          "off_pool": 39,
+          "precision": 46.4,
+          "ci95": [
+            29.3,
+            65.3
+          ]
+        }
+      },
+      "differences": {
+        "runway_vs_smallest_pool": {
+          "points": -21.4,
+          "ci95": [
+            -29.5,
+            -13.0
+          ]
+        },
+        "runway_vs_latest_game": {
+          "points": 32.2,
+          "ci95": [
+            10.9,
+            50.9
+          ]
+        }
+      },
+      "lift": {
+        "points": 50.5,
+        "ci95": [
+          42.3,
+          59.7
+        ],
+        "ratio": 2.8,
+        "ratio_ci95": [
+          2.42,
+          3.28
+        ]
+      },
+      "by_left": [
+        {
+          "left": 0,
+          "warned": 26,
+          "off_pool": 24,
+          "precision": 92.3
+        },
+        {
+          "left": 1,
+          "warned": 58,
+          "off_pool": 42,
+          "precision": 72.4
+        }
+      ],
+      "min_warnings": 30,
+      "max_left": 1,
+      "win_shown": false,
+      "examples": [
+        {
+          "series_id": "3000372",
+          "date": "2026-09-19",
+          "team": "Cloud9 Kia",
+          "opponent": "LYON",
+          "player": "Tactical",
+          "game": 4,
+          "left": [
+            {
+              "champion": "Caitlyn",
+              "games": 2
+            }
+          ],
+          "picked": "Corki",
+          "picked_stage_games": 0,
+          "off_pool": true
+        },
+        {
+          "series_id": "2980509",
+          "date": "2026-09-12",
+          "team": "Cloud9 Kia",
+          "opponent": "Shopify Rebellion",
+          "player": "Tactical",
+          "game": 3,
+          "left": [
+            {
+              "champion": "Ziggs",
+              "games": 2
+            }
+          ],
+          "picked": "Yunara",
+          "picked_stage_games": 0,
+          "off_pool": true
+        },
+        {
+          "series_id": "2964609",
+          "date": "2026-08-29",
+          "team": "Cloud9 Kia",
+          "opponent": "LYON",
+          "player": "Tactical",
+          "game": 2,
+          "left": [],
+          "picked": "Caitlyn",
+          "picked_stage_games": 1,
+          "off_pool": true
+        },
+        {
+          "series_id": "2964606",
+          "date": "2026-08-16",
+          "team": "Cloud9 Kia",
+          "opponent": "FlyQuest",
+          "player": "Tactical",
+          "game": 2,
+          "left": [],
+          "picked": "Jhin",
+          "picked_stage_games": 0,
+          "off_pool": true
+        },
+        {
+          "series_id": "2964597",
+          "date": "2026-08-08",
+          "team": "Cloud9 Kia",
+          "opponent": "Disguised",
+          "player": "Tactical",
+          "game": 3,
+          "left": [],
+          "picked": "Caitlyn",
+          "picked_stage_games": 0,
+          "off_pool": true
+        }
+      ],
+      "sensitivity_nonempty_pool": {
+        "n_player_games": 2357,
+        "warned": 84,
+        "off_pool": 66,
+        "precision": 78.6,
+        "ci95": [
+          70.5,
+          87.0
+        ],
+        "not_warned": {
+          "n": 2273,
+          "off_pool": 557,
+          "rate": 24.5,
+          "ci95": [
+            22.4,
+            26.8
+          ]
+        },
+        "lists": {
+          "smallest_pool": {
+            "warned": 84,
+            "off_pool": 67,
+            "precision": 79.8,
+            "ci95": [
+              71.2,
+              86.6
+            ]
+          },
+          "latest_game": {
+            "warned": 84,
+            "off_pool": 33,
+            "precision": 39.3,
+            "ci95": [
+              28.4,
+              53.0
+            ]
+          }
+        },
+        "differences": {
+          "runway_vs_smallest_pool": {
+            "points": -1.2,
+            "ci95": [
+              -9.4,
+              7.8
+            ]
+          },
+          "runway_vs_latest_game": {
+            "points": 39.3,
+            "ci95": [
+              23.2,
+              52.4
+            ]
+          }
+        },
+        "lift": {
+          "points": 54.1,
+          "ci95": [
+            46.2,
+            62.9
+          ],
+          "ratio": 3.21,
+          "ratio_ci95": [
+            2.82,
+            3.7
+          ]
+        }
+      },
+      "protocol": {
+        "universe": "every player of both teams in 2026 LCS and LEC games 2 and later (the repeat-ban universe)",
+        "pool": "champions with 2+ stage games for the player in the data before the series start",
+        "left": "pool minus champions picked by either team in earlier games of the series minus the opponent's repeat-ban set for this game",
+        "warning": "left <= 1 and the player has a pool (lint.js: no POOL_RUNWAY for an empty pool)",
+        "outcome": "off-pool: the champion played had fewer than 2 stage games for the player before the series",
+        "comparators": "same number of flags on the same player-games: smallest pool (later game first on ties) and latest game (smallest pool first on ties)",
+        "intervals": "95% bootstrap percentile intervals over series, 1000 resamples, seed 2026",
+        "win": "claimed only with 30+ warnings and both difference intervals above zero",
+        "sensitivity_nonempty_pool": "not pre-registered: the same measures on player-games whose player has a pool"
+      }
+    },
     "protocol": {
       "warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
       "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",

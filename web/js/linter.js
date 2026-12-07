@@ -1,5 +1,5 @@
 import { CLOUD9, loadLintIndex, loadLintSeries, loadModel, loadNumbers, loadSnapshot, loadTeams } from "./data.js";
-import { applyPoolLines, burnedChampions, championKey, championNames, lint, parsePlan, poolLabel, poolRunway, remainingPools, sortDiagnostics,
+import { applyPoolLines, bestSimpleList, burnedChampions, championKey, championNames, lint, parsePlan, poolLabel, poolRunway, remainingPools, sortDiagnostics,
   summary } from "./lint.js";
 import { forecastForm, forecastRate, planForecasts } from "./lint-forecast.js";
 import { prepare } from "./model.js";
@@ -168,7 +168,9 @@ async function chooseSeries(id, target = null, plan = null, push = true, message
 async function loadForecast(series) {
   try {
     s.forecast ||= await Promise.all([loadModel(), loadTeams()]).then(([model, teams]) => ({ model: prepare(model), teams }));
-    if (!s.snapshots.has(series)) s.snapshots.set(series, await loadSnapshot(series).catch(() => null));
+    // Snapshots exist only for a team's latest series (teams.json latest_series); asking for any other is a 404.
+    const hasSnapshot = (s.forecast.teams?.teams || []).some((team) => team.latest_series?.series_id === series);
+    if (!s.snapshots.has(series)) s.snapshots.set(series, hasSnapshot ? await loadSnapshot(series).catch(() => null) : null);
   } catch {
     return;
   }
@@ -410,19 +412,10 @@ function renderBoard() {
       !played && number === s.target ? forecastPanel(number) : null,
       renderWalkResults(number),
       game && played ? el("p", { class: "lint-fact-note", text: `Real draft: ${game.actions.length} bans and picks` }) : null);
-    card.style.order = String(number * 10);
     cards.push(card);
   }
   view.board.replaceChildren(...cards);
-  view.sourceHead.style.order = String(s.target * 10 + 1);
-  view.editNote.style.order = String(s.target * 10 + 2);
-  view.sourceWrap.style.order = String(s.target * 10 + 3);
-  view.poolNote.style.order = "99";
   view.poolNote.textContent = poolNote(s.facts.pool_years);
-  view.poolSection.style.order = "100";
-  view.actual.style.order = "101";
-  view.walkSummary.style.order = "102";
-  view.diagnosticSection.style.order = "103";
 }
 
 // One muted line under the runway rows: where the pools come from (the real year range of the data) and how to widen them.
@@ -855,14 +848,14 @@ function playRealGame() {
 function renderMeasure() {
   const lintNumbers = s.numbers?.lint;
   const repeat = lintNumbers?.methods?.repeat_ban;
-  const meta = lintNumbers?.methods?.meta;
-  if (!repeat || !meta) {
+  const best = bestSimpleList(lintNumbers?.methods);
+  if (!repeat || !best) {
     view.footer.replaceChildren(el("span", { text: "The 2026 Plan checks are measured on held-out games. " }),
       el("a", { href: "#proof", text: "See Proof" }));
     return;
   }
   const format = (number) => Number(number).toLocaleString("en-GB");
-  view.footer.replaceChildren(el("span", { text: `Repeat-ban warnings came true ${format(repeat.came_true)} of ${format(repeat.warned)}; a meta ban list of the same size: ${format(meta.came_true)}. ` }),
+  view.footer.replaceChildren(el("span", { text: `Repeat-ban warnings came true ${format(repeat.came_true)} of ${format(repeat.warned)}; the best simple list of the same size (${best.label}): ${format(best.came_true)}. ` }),
     el("a", { href: "#proof", text: "See Proof" }));
 }
 

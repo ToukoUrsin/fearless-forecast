@@ -162,13 +162,15 @@ def evidence_report(samples):
 
 
 def lint_report(games, champions):
+    from ff.runway_backtest import runway_report  # runway_backtest reuses this module's helpers
+
     rules = fearless_counts(games, series_games(games))
     samples = warning_samples(games, champions, rules)
     methods, differences = method_report(samples)
     return {"team_games": len(samples), "series": len({s["series_id"] for s in samples}),
             "fearless_rules": rules["rules"], "fearless_counts": rules["counts"],
             "methods": methods, "differences": differences, "by_evidence": evidence_report(samples),
-            "by_evidence_min": EVIDENCE_MIN,
+            "by_evidence_min": EVIDENCE_MIN, "runway": runway_report(games, rules),
             "protocol": {"warnings": "phase-1 opponent bans repeated in at least half of earlier series games, excluding Fearless-burned champions",
                          "comparators": "same number of flags from the preceding 21-day meta, opponent bans in its last 10 games, and their union",
                          "outcome": "opponent banned the champion in phase 1 of the current game",

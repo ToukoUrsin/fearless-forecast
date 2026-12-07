@@ -8,6 +8,7 @@ const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
 const MAX_PLAN_LINES = 200;
 const MAX_PLAN_BYTES = 20 * 1024;
 const MIN_POOL_GAMES = 2;
+const META_ROLE_MIN = 3;
 const ROLE_NOUNS = { top: "top laner", jungle: "jungler", mid: "mid laner", bot: "bot laner", support: "support" };
 
 export function championKey(name) {
@@ -179,7 +180,15 @@ export function parsePlan(text, options = {}) {
     if (header) gameNumber = Number(header[1]);
     if (gameNumber > 0 && gameNumber <= plan.playedThrough && !/^\s*pool\s/i.test(raw)) playedLines.add(index + 1);
   }
-  plan.diagnostics = plan.diagnostics.filter((diagnostic) => !playedLines.has(diagnostic.line));
+  const syntaxLines = new Set();
+  // One PLAN_SYNTAX per line: "hello world" on line 1 is one error, not that plus "Add a series header".
+  plan.diagnostics = plan.diagnostics.filter((diagnostic) => {
+    if (playedLines.has(diagnostic.line)) return false;
+    if (diagnostic.code !== "PLAN_SYNTAX") return true;
+    if (syntaxLines.has(diagnostic.line)) return false;
+    syntaxLines.add(diagnostic.line);
+    return true;
+  });
   return plan;
 }
 
@@ -293,8 +302,18 @@ function blockedPrior(picks, teamId, rule) {
   return new Set(picks.filter((pick) => isBurned(pick, teamId, rule)).map((pick) => pick.champion));
 }
 
-// Swaps from the role player's pool, most games first. laterPlan: champion key -> another planned game that already
-// uses it; those are marked and ranked last so a swap never quietly breaks the coach's own later plan.
+// The league role meta: {year, counts: champion key -> {name, games in this role}} from facts.role_meta (stage games of
+// the series' year before the series, each pick in its player's role).
+function roleMeta(facts, role) {
+  const meta = facts.role_meta || {};
+  return { year: meta.year, champions: Object.entries(meta.counts || {}).map(([champion, roles]) => ({ champion, games: Number(roles[role]) || 0 }))
+    .filter((row) => row.games >= META_ROLE_MIN).sort(byGames) };
+}
+
+// Swaps for a slot, never off-role: (1) the role player's pool (2+ stage games or a pool line), most games first; then
+// (2) champions with 3+ games in that role league-wide this year, most games first, labelled with the player's own games.
+// A champion with fewer than 3 role games league-wide is offered only from the player's pool. laterPlan: champion key ->
+// another planned game that already uses it; those are marked and ranked last so a swap never breaks the coach's plan.
 function replacementFixes(facts, team, role, blocked, sameGame, laterPlan = new Map()) {
   if (!team) return [];
   const preferred = (team.players || []).filter((player) => player.role === role);
@@ -302,18 +321,28 @@ function replacementFixes(facts, team, role, blocked, sameGame, laterPlan = new 
   const unavailable = new Set([...blocked, ...sameGame].map(championKey));
   const owner = team.name === "Cloud9 Kia" ? "Cloud9's" : `${team.name}'s`;
   const ranked = [];
+  const offer = (champion, tier, games, detail) => {
+    const key = championKey(champion);
+    if (unavailable.has(key)) return;
+    unavailable.add(key);
+    const later = laterPlan.get(key);
+    ranked.push({ later: Boolean(later), tier, games, fix: {
+      label: `Swap to ${champion} (${detail}${later ? `; also in your game ${later} plan` : ""})`, replacement: `${role}: ${champion}` } });
+  };
   for (const player of players) {
-    for (const entry of (player.pool || []).slice().sort(byGames)) {
-      const key = championKey(entry.champion);
-      if (unavailable.has(key)) continue;
-      unavailable.add(key);
-      const later = laterPlan.get(key);
-      ranked.push({ later: Boolean(later), thin: !inPool(entry), games: entry.games, fix: {
-        label: `Swap to ${entry.champion} (${owner} ${role}, ${poolLabel(entry)}${later ? `; also in your game ${later} plan` : ""})`,
-        replacement: `${role}: ${entry.champion}` } });
+    for (const entry of (player.pool || []).filter(inPool).sort(byGames)) {
+      offer(entry.champion, 0, entry.games, `${owner} ${role}, ${poolLabel(entry)}`);
     }
   }
-  return ranked.sort((a, b) => Number(a.later) - Number(b.later) || Number(a.thin) - Number(b.thin))
+  const meta = roleMeta(facts, role);
+  const player = preferred[0];
+  const own = new Map((player?.pool || []).map((entry) => [championKey(entry.champion), entry.games]));
+  for (const row of meta.champions) {
+    const games = own.get(championKey(row.champion)) || 0;
+    const mine = player ? `${games} ${games === 1 ? "game" : "games"} for ${String(player.name || "").trim()}; ` : "";
+    offer(row.champion, 1, row.games, `${mine}${row.games} ${role} games in ${meta.year}`);
+  }
+  return ranked.sort((a, b) => Number(a.later) - Number(b.later) || a.tier - b.tier || b.games - a.games)
     .slice(0, 5).map((row) => row.fix);
 }
 
@@ -484,7 +513,7 @@ function runwayAnchor(plan, row) {
   return null;
 }
 
-function runwayDiagnostics(facts, plan) {
+function runwayDiagnostics(facts, plan, rates = null) {
   const own = planTeam(facts);
   const out = [];
   const warned = new Set();
@@ -501,7 +530,7 @@ function runwayDiagnostics(facts, plan) {
       const keepOpen = row.pool.map((entry) => entry.champion);
       const fixes = replacementFixes(facts, own, anchor.pick.role, new Set([...closed.burned.keys(), ...closed.banned.keys(), ...keepOpen]),
         sameGame, otherPlannedGames(facts, plan, anchor.game, playedThrough));
-      pushDiagnostic(out, anchor.pick, "warning", "POOL_RUNWAY", runwayMessage(row, game), "Pool runway", fixes);
+      pushDiagnostic(out, anchor.pick, "warning", "POOL_RUNWAY", runwayMessage(row, game) + runwayRateText(rates), "Pool runway", fixes);
     }
   }
   return out;
@@ -561,7 +590,8 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
     diagnostics.push({ line: 1, col: 1, len: plan.seriesId.length, severity: "error", code: "PLAN_SERIES",
       message: `Plan series ${plan.seriesId} does not match ${facts.id}.`, source: "Series", fixes: [] });
   }
-  if (!plan.hasPlayedThrough) diagnostics.push({ line: 1, col: 1, len: 1, severity: "warning", code: "NO_SERIES_STATE",
+  // No games in the plan (e.g. "hello world"): its PLAN_SYNTAX error is the one diagnostic on line 1.
+  if (!plan.hasPlayedThrough && (plan.games || []).length) diagnostics.push({ line: 1, col: 1, len: 1, severity: "warning", code: "NO_SERIES_STATE",
     message: `No 'played through' line: every game is read as planned, so real bans and Fearless picks are not checked. Add 'series ${facts.id} played through N'.`,
     source: "Series", fixes: [] });
   const roleCounts = championRoleCounts(facts);
@@ -645,7 +675,7 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
       }
     }
   }
-  diagnostics.push(...runwayDiagnostics(facts, plan));
+  diagnostics.push(...runwayDiagnostics(facts, plan, rates));
   return sortDiagnostics(diagnostics);
 }
 
@@ -667,6 +697,24 @@ export function repeatRateText(rates, repeatRate, k, n) {
   if (value === null) return ". Plan for it gone.";
   const warned = Number.isFinite(overall?.warned) ? `, n=${count(overall.warned)}` : "";
   return `; on 2026 data repeat-ban warnings came true ${Math.round(value)}% of the time${warned}.`;
+}
+
+// The best simple list: whichever same-size comparison list came true most often (numbers.json lint.methods).
+const SIMPLE_LISTS = { meta: "meta ban list", own_last10: "opponent's last 10 games", union: "meta + last-10 union" };
+
+export function bestSimpleList(methods) {
+  return Object.keys(SIMPLE_LISTS).filter((key) => Number.isFinite(methods?.[key]?.precision))
+    .map((key) => ({ key, label: SIMPLE_LISTS[key], ...methods[key] }))
+    .sort((a, b) => b.precision - a.precision)[0] || null;
+}
+
+// What a POOL_RUNWAY warning quotes: the measured off-pool rate of 2026 player-games down to 1 or 0 pool champions
+// (numbers.json lint.runway), once the backtest has at least min_warnings warnings; nothing otherwise.
+export function runwayRateText(rates) {
+  const runway = rates?.runway;
+  const minimum = Number(runway?.min_warnings);
+  if (!runway || !Number.isFinite(minimum) || !(runway.warned >= minimum) || !Number.isFinite(runway.precision)) return "";
+  return ` In 2026 games where a player was down to 1 or 0, they played off-pool ${Math.round(runway.precision)}% of the time, n=${count(runway.warned)}.`;
 }
 
 // champion key -> {role: games} from facts.champion_roles (stage games before the series, by the player's role).

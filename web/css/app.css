@@ -645,8 +645,8 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
   .lint-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: var(--s6); }
   .lint-pools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lint-source-col { position: sticky; top: var(--s3); max-height: calc(100vh - var(--s3) - var(--s3)); overflow-y: auto; overscroll-behavior: contain; }
-  /* Errors first: on desktop the diagnostics sit above the plan text (JS orders are for the phone flow). */
-  .lint-source-col > .lint-diagnostic-section { order: -1 !important; margin-top: 0; padding-top: 0; border-top: 0; }
+  /* Errors first: on desktop the diagnostics sit above the plan text. */
+  .lint-source-col > .lint-diagnostic-section { order: -1; margin-top: 0; padding-top: 0; border-top: 0; }
 }
 @media (min-width: 900px) and (max-height: 900px) {
   .lint-editor { height: 8rem; min-height: 8rem; }
@@ -654,6 +654,11 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 }
 @media (max-width: 899px) {
   .lint-source-col { position: static; }
+}
+/* Narrow screens: series header, plan text, diagnostics with their swaps, then the game boards. */
+@media (max-width: 700px) {
+  .lint-layout { display: flex; flex-direction: column; align-items: stretch; gap: var(--s5); }
+  .lint-source-col { order: -1; }
 }
 @media (max-width: 599px) {
   body[data-route="lint"] .masthead-in { padding-block: var(--s3) var(--s2); }
@@ -663,11 +668,7 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
   .lint-controls .field { flex: 1 1 8rem; }
   .lint-controls .lint-series-field { flex-basis: 100%; }
   .lint-controls .btn { flex: 1 1 100%; }
-  .lint-layout { display: flex; flex-direction: column; gap: var(--s5); }
-  .lint-layout { align-items: stretch; }
-  .lint-board-col, .lint-source-col { display: contents; }
   .lint-editor, .lint-games, .lint-pools, .lint-diagnostics { width: 100%; min-width: 0; }
-  .lint-games { display: contents; }
   .lint-game { gap: var(--s1); }
   .lint-role { grid-template-columns: 3.75rem minmax(0, 1fr) auto; gap: var(--s1); }
   .lint-role-name { font-size: 0.75rem; }
@@ -696,3 +697,8 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .proof-evidence .is-thin th, .proof-evidence .is-thin td { color: var(--ink-2); }
 .ban-table td.ci { display: table-cell; }
 .lint-forecast-rate { margin-top: var(--s4); }
+
+/* Task 24: the forecast screens say what they are and lead back to the Linter. */
+.earlier-strip { margin: 0 0 var(--s4); padding: var(--s2) var(--s3); border-left: 3px solid var(--ink-2); background: var(--paper-2); font: 500 0.9375rem/1.4 var(--data); color: var(--ink-2); }
+.earlier-strip a { color: var(--ink); font-weight: 600; }
+.earlier-strip[hidden] { display: none; }

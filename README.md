@@ -6,7 +6,7 @@ It flags each problem with one-click swaps ranked by that player's own games, on
 
 **Live:** https://hk-cloud9.fly.dev
 
-**The number:** on held-out 2026 LCS and LEC series, repeat-ban warnings come true clearly more often than a meta ban list of the same size; the counts, rates and intervals are in one place, the [Draft Linter](#draft-linter) tables below. About half the warnings are still wrong, so the board says what happened ("banned in G1 and G2"), not what will happen.
+**The number:** on held-out 2026 LCS and LEC series, repeat-ban warnings come true +13.4 points more often than the best simple list of the same size, the meta + last-10 union (95% interval +10.4 to +16.4); the counts and rates are in the [Draft Linter](#draft-linter) tables below. About half the warnings are still wrong, so the board says what happened ("banned in G1 and G2"), not what will happen.
 
 ## Try it
 
@@ -28,13 +28,13 @@ The default `#lint` screen checks a `.draft` plan for the rest of a best-of-thre
 
 - `FEARLESS` (error, a rule): the champion was already picked earlier in this series. A champion repeated only inside the plan reads "also in your game 3 plan" (`DUPLICATE_PICK`).
 - `REPEAT_BAN` (warning, measured below): the opponent banned it in phase 1 of at least half of this series' earlier games.
-- `POOL_RUNWAY` (warning, a count): if the plan holds, a Cloud9 Kia player is down to 1 or 0 of their own champions (2+ stage games before the series, plus any `pool Tactical: Jinx, Xayah, Kai'Sa` line in the plan for scrim pools) for a game still to come, after Fearless burns and the opponent's repeat bans. Each planned game shows the runway per player ("Blaber 3 left").
+- `POOL_RUNWAY` (warning, measured below): if the plan holds, a Cloud9 Kia player is down to 1 or 0 of their own champions (2+ stage games before the series, plus any `pool Tactical: Jinx, Xayah, Kai'Sa` line in the plan for scrim pools) for a game still to come, after Fearless burns and the opponent's repeat bans. Each planned game shows the runway per player ("Blaber 3 left").
 - `FORECAST_BAN` (info, from the forecast model): a planned pick is in the opponent's forecast top 5 bans for that game, as of the series state with the plan's earlier games burned; the rate quoted is the forecast's measured top-5 ban hit rate from `numbers.json` (`test.bans`). The board lists the opponent's five likely bans under the planned game.
 - `META_BAN` (info): on the 21-day meta ban list, information only.
 - `OFF_ROLE` (info): the champion has fewer than 2 stage games in the planned role for any player ("Kalista has 0 support games in the data").
 - `NO_SERIES_STATE` (warning): the plan has no `played through` line, so every game is read as planned and real bans and Fearless picks are not checked.
 
-Swaps list the player's pool first (2+ stage games or a pool line), by games; champions with one stage game come last and read "(1 stage game)". Swaps never hide a clash with the coach's own later games: a champion already in another planned game is marked "also in your game 4 plan" and ranked last.
+Swaps are role-correct: first the player's pool in that role (2+ stage games or a pool line), by games, then champions with 3+ stage games in that role league-wide that year, labelled like "(0 games for Tactical; N bot games in 2026)". A champion with fewer than 3 role games league-wide is never offered unless it is in the player's pool. Swaps never hide a clash with the coach's own later games: a champion already in another planned game is marked "also in your game 4 plan" and ranked last.
 
 The `numbers.json` `lint` block records the repeat-ban check and same-size comparisons against the 21-day meta ban list, the opponent's bans in its last 10 games, and their union. It includes warning and hit counts, precision, 95% bootstrap intervals over series, the came-true rate per k-of-n evidence bucket (`by_evidence`, which each warning quotes when its bucket has 30+ warnings) and Fearless rule counts. The Proof screen reads these same figures.
 
@@ -60,13 +60,24 @@ On 494 team-games across 139 series (game 2+), a repeat-ban warning is an oppone
 | Opponent's last 10 games | +15.2 | +12.3 to +18.1 |
 | Meta + last-10 union | +13.4 | +10.4 to +16.4 |
 
+POOL_RUNWAY was measured with a protocol fixed before the run (`ff/runway_backtest.py`, `numbers.json` `lint.runway`): on 2,470 player-games (both teams, 139 series, game 2+), a warning is a player with 1 or 0 pool champions left after Fearless burns and the opponent's repeat-ban set, and a hit is an off-pool pick (fewer than 2 stage games for that player before the series). Each list flags the same number of player-games.
+
+| List | Warnings | Off-pool | Rate | 95% interval |
+|---|---:|---:|---:|---:|
+| POOL_RUNWAY | 84 | 66 | 78.6% | 70.5–87.0% |
+| Smallest pool | 84 | 84 | 100.0% | 100.0–100.0% |
+| Latest game | 84 | 39 | 46.4% | 29.3–65.3% |
+| Not warned | 2,386 | 670 | 28.1% | 25.0–31.6% |
+
+POOL_RUNWAY minus latest game: +32.2 points (95% interval +10.9 to +50.9); minus smallest pool: -21.4 points (-29.5 to -13.0); warned minus not warned: +50.5 points (+42.3 to +59.7). A win over the simple lists is not shown: the smallest-pool list, which mostly flags players with no stage pool at all, is off-pool more often. Players down to 1 or 0 do go off-pool far more often than everyone else, and each warning quotes that rate.
+
 To rebuild the lint facts and measurements, run `make DATA_DIR=/path/to/stl-hackathon-2026-grid-starter lint`. With the generated `web/data/` files present, start the dependency-free Node 22 server with `node deploy/server.mjs` and open `http://localhost:8080/#lint`; the API contract is in [docs/lint-api.md](docs/lint-api.md), and the plan syntax is in [docs/draft-format.md](docs/draft-format.md).
 
 ## JetBrains tools
 
 - **Junie (JetBrains' AI coding agent)** wrote the pipeline (`ff/`, `tests/`), the web app (`web/`) and the browser model.
   - It ran headless through the Junie CLI, using Claude Opus 5.5 as its model.
-  - It worked from twenty-three task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
+  - It worked from twenty-four task briefs in [docs/junie-tasks.md](docs/junie-tasks.md); its project guidelines are in [.junie/AGENTS.md](.junie/AGENTS.md), and the session output of every task is in [docs/junie-logs/](docs/junie-logs/).
   - Junie found and fixed a data leak in the first prototype: the champion-similarity matrix had been built from future games.
 - **JetBrains Air**: from the Series screen (Task 13) on, Junie ran in JetBrains Air next to PyCharm.
 - **IntelliJ Platform plugin**: `plugin/` (Kotlin, IntelliJ Platform Gradle Plugin 2.x) brings the same checks into IntelliJ IDEA and PyCharm 2025.3+ through `POST /api/lint`, with quick fixes and a gutter popup per game ([docs/plugin.md](docs/plugin.md)).
