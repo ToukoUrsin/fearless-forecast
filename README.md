@@ -13,7 +13,7 @@ The first check still holds: on held-out 2026 LCS and LEC series, repeat-ban war
 ## Try it
 
 1. Open https://hk-cloud9.fly.dev. The Linter board opens on Cloud9 Kia vs LYON (3 Oct 2026), games 1 and 2 filled in from the real draft.
-2. The game 3 plan has Vi. The banner reads "LYON likely bans Vi in phase 1 of game 3 (rank 2 of 5), and banned it in phase 1 of games 1 and 2." Click "Swap to Sejuani" (Cloud9's jungle, 15 games).
+2. The game 3 plan has Vi. The banner reads "LYON will likely ban Vi in game 3: they banned it in games 1 and 2." (the diagnostic under it gives the rank, 2 of 5, and how often names at that rank were really banned on held-out games). Click "Swap to Sejuani" (Cloud9's jungle, 15 games).
 3. Press "Play the next real game". The real game 3 lands: LYON bans Vi again, and the warning gets a green check.
 4. Download the plugin from https://hk-cloud9.fly.dev/downloads/draft-linter.zip. In IntelliJ IDEA or PyCharm 2025.3+: Settings, Plugins, gear icon, Install Plugin from Disk.
 5. On the board press "Download week.draft" and open it in the IDE. Same warning; Alt+Enter offers the same swaps. Details: [docs/plugin.md](docs/plugin.md).

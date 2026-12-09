@@ -892,7 +892,7 @@ test("the hero leads with LIKELY_BAN and the measured headline reads numbers.jso
   const diagnostics = lint(plan, facts, { rates: rerankRates, likelyBans: likelyBansFor(tinyRerank, tinyTable) });
   const hero = heroState({ facts, plan, diagnostics, target: 3, played: null, warned: new Set() });
   assert.equal(hero.tone, "warning");
-  assert.equal(hero.text, "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2. Your game 3 plan still has Vi.");
+  assert.equal(hero.text, "LYON will likely ban Vi in game 3: they banned it in games 1 and 2. Your game 3 plan still has Vi.");
   assert.equal(hero.diagnostic.code, "LIKELY_BAN");
   const lists = { rerank: { recall: 65.2 }, sheet: { recall: 57.0 } };
   const numbers = { lint: { ban_rerank: { team_games: 494, series: 139, by_k: {

@@ -24,8 +24,8 @@ function headline(diagnostic, pick, facts, plan, target) {
 }
 
 // LIKELY_BAN on the target game, from its message (the board may get it from /api/lint, which keeps the documented
-// fields only): "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2.
-// Your game 3 plan still has Vi."
+// fields only), in plain words; the diagnostic keeps the rank, the phase and the held-out rate: "LYON will likely ban Vi
+// in game 3: they banned it in games 1 and 2. Your game 3 plan still has Vi."
 function likelyHeadline(diagnostic, pick, facts, target) {
   const message = String(diagnostic.message || "");
   const rank = message.match(/\(rank (\d+) of (\d+)\)/);
@@ -33,8 +33,8 @@ function likelyHeadline(diagnostic, pick, facts, target) {
   const repeat = message.match(/banned in phase 1 of ((?:G\d+(?:, )?)+)/);
   const games = repeat ? repeat[1].split(", ").map((name) => Number(name.slice(1))) : [];
   const opponent = opponentOf(facts)?.name || "The opponent";
-  return `${opponent} likely bans ${pick.champion} in phase 1 of game ${target} (rank ${rank[1]} of ${rank[2]})`
-    + `${games.length ? `, and banned it in phase 1 of ${gameNames(games)}` : ""}. Your game ${target} plan still has ${pick.champion}.`;
+  return `${opponent} will likely ban ${pick.champion} in game ${target}`
+    + `${games.length ? `: they banned it in ${gameNames(games)}` : ` (#${rank[1]} on their likely-ban list)`}. Your game ${target} plan still has ${pick.champion}.`;
 }
 
 function likelyOrder(diagnostic) {

@@ -1067,7 +1067,7 @@ def test_task29_likely_ban_from_the_ban_reranker_on_the_board():
         page.get_by_role("heading", name="Plan for game 3").wait_for()
         page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON likely bans')")
         assert page.locator(".lint-hero-text").inner_text() == (
-            "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2. "
+            "LYON will likely ban Vi in game 3: they banned it in games 1 and 2. "
             "Your game 3 plan still has Vi.")
         assert page.locator(".lint-hero").evaluate("node => node.getBoundingClientRect().bottom <= innerHeight")
         likely = page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]', has_text="likely bans Vi")
@@ -1086,7 +1086,7 @@ def test_task29_likely_ban_from_the_ban_reranker_on_the_board():
         page.screenshot(path=str(shots / "likely-ban-1440x900.png"), full_page=False)
 
         page.locator(".lint-hero-fixes").get_by_role("button", name="Swap to Viego (Cloud9's jungle, 8 games)").click()
-        page.wait_for_function("!document.querySelector('.lint-hero-text').textContent.includes('likely bans Vi')")
+        page.wait_for_function("!document.querySelector('.lint-hero-text').textContent.includes('likely ban Vi')")
         assert "jungle: Viego" in page.locator(".lint-text").input_value()
         assert page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]', has_text="likely bans Vi").count() == 0
 
