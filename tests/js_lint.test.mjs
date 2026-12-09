@@ -103,7 +103,7 @@ test("the hero explains a repeat ban, offers fixes, then settles on clean", () =
   const fixedPlan = parsePlan(fixedText);
   assert.deepEqual(heroState({ facts, plan: fixedPlan, diagnostics: lint(fixedPlan, facts), target: 3,
     played: null, warned: new Set() }), {
-    tone: "clean", text: "No repeat bans or Fearless conflicts in this plan.", diagnostic: null,
+    tone: "clean", text: "No likely bans, repeat bans or Fearless conflicts in this plan.", diagnostic: null,
   });
 });
 
@@ -771,7 +771,7 @@ test("a phase-2 repeat ban is a REPEAT_BAN_P2 note, not a REPEAT_BAN warning, an
     .map((item) => item.code), ["REPEAT_BAN"]);
   const clean = parsePlan("series 3000378 # played through 2\ngame 3\njungle: Sejuani");
   assert.equal(heroState({ facts: phased, plan: clean, diagnostics: lint(clean, phased), target: 3, played: null, warned: new Set() }).text,
-    "No repeat bans or Fearless conflicts in this plan.");
+    "No likely bans, repeat bans or Fearless conflicts in this plan.");
   // Phase 2 of 1 of 2 games is half, REPEAT_BAN's own threshold: still a note; of none: no note.
   const once = structuredClone(phased);
   once.games[1].teams.find((team) => team.name === "LYON").bans.pop();
@@ -831,7 +831,8 @@ test("LIKELY_BAN fires on planned picks in the reranker's top 5 and folds REPEAT
   const azir = diagnostics.filter((item) => item.line === 4 && item.code === "LIKELY_BAN");
   assert.equal(azir.length, 1);
   assert.equal(diagnostics.some((item) => item.line === 4 && /REPEAT_BAN|META_BAN/.test(item.code)), false);
-  assert.equal(azir[0].message, "LYON likely bans Azir in phase 1 of game 3 (rank 5 of 5). Held out: rank-5 names were banned 40% (n=494).");
+  assert.equal(azir[0].message, "LYON may ban Azir in phase 1 of game 3 (rank 5 of 5). Held out: rank-5 names were banned 40% (n=494).");
+  assert.equal(azir[0].severity, "info");
   // Without the reranker the same plan keeps its REPEAT_BAN.
   assert.ok(lint(text, facts).some((item) => item.code === "REPEAT_BAN" && item.line === 3));
   // A fix applied leaves the line clean of LIKELY_BAN.

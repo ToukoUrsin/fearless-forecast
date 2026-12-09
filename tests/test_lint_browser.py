@@ -199,7 +199,7 @@ def test_linter_keeps_state_across_tabs_hashes_and_keyboard():
         assert "Bo5" in page.locator("#lint-series option").first.inner_text()
 
         page.locator(".lint-hero-fixes .lint-fix").first.click()
-        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        page.locator(".lint-hero").get_by_text("No likely bans, repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
         swapped = page.locator(".lint-text").input_value()
         page.evaluate("location.hash = '#series'")
         page.get_by_role("heading", name="Before game 1: the rest of the series").wait_for()
@@ -351,7 +351,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.locator(".lint-text").fill(plan)
         assert "mid: Yone" in page.locator(".lint-text").input_value()
         page.locator(".lint-hero-fixes").get_by_role("button", name="Swap to Viego (Cloud9's jungle, 8 games)").click()
-        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        page.locator(".lint-hero").get_by_text("No likely bans, repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
         assert page.locator(".lint-status").inner_text() == "Plan builds: 0 errors, 0 warnings"
         assert page.locator(".lint-status").evaluate("node => node.classList.contains('is-clean')")
         assert page.locator(".lint-mark.is-warning").count() == 0
@@ -422,7 +422,7 @@ def test_linter_runway_forecast_history_and_one_product():
 
         default = page.locator(".lint-text").input_value()
         page.locator(".lint-hero-fixes .lint-fix").first.click()
-        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        page.locator(".lint-hero").get_by_text("No likely bans, repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
         page.go_back()
         page.locator(".lint-hero").get_by_text("LYON banned Vi in games 1 and 2.", exact=False).wait_for()
         assert page.locator(".lint-text").input_value() == default
@@ -1001,7 +1001,7 @@ def test_task28_phase_two_bans_real_picks_and_proof_units():
 
         # Akali at mid: a visible phase-2 note, the hero and the mid badge say so.
         page.locator(".lint-hero-fixes .lint-fix").first.click()
-        page.locator(".lint-hero").get_by_text("No repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
+        page.locator(".lint-hero").get_by_text("No likely bans, repeat bans or Fearless conflicts in this plan.", exact=True).wait_for()
         plan = page.locator(".lint-text").input_value()
         assert "mid: Azir" in plan
         type_plan(page, plan.replace("mid: Azir", "mid: Akali", 1))
@@ -1080,7 +1080,8 @@ def test_task29_likely_ban_from_the_ban_reranker_on_the_board():
         panel.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
         items = panel.locator("li")
         assert items.count() == 5
-        assert items.first.inner_text().startswith("Vi") and "73%" in items.first.inner_text()
+        assert items.first.inner_text().startswith("Vi") and "#1" in items.first.inner_text()
+        assert "73%" in panel.inner_text() and "a rate per rank, not per champion" in panel.inner_text()
         assert items.nth(1).inner_text().startswith("Ahri")
         page.screenshot(path=str(shots / "likely-ban-1440x900.png"), full_page=False)
 

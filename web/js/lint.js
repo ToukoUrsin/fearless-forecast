@@ -858,7 +858,10 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
         const phaseTwoGames = bannedIn ? [] : [...new Set(phaseTwo.get(champion) || [])];
         const swaps = replacementFixes(facts, own, pick.role,
           new Set([...burned, ...banned, ...likelyTop.map((entry) => entry.champion)]), sameGame, laterPlan);
-        const diagnostic = { line: pick.line, col: pick.col, len: pick.len, severity: "warning", code: "LIKELY_BAN",
+        // Ranks 1-3 (held out: 43-54% banned) are warnings; ranks 4-5 (20-28%) are notes, unless the opponent already
+        // banned the champion in phase 1 of this series, which REPEAT_BAN would warn on anyway.
+        const severity = likelyAt.rank <= LIKELY_WARN_RANK || repeatGames.length ? "warning" : "info";
+        const diagnostic = { line: pick.line, col: pick.col, len: pick.len, severity, code: "LIKELY_BAN",
           message: likelyBanMessage({ opponent: opponent?.name, champion, game: game.number, rank: likelyAt.rank, rates,
             repeatGames, phaseTwoGames }),
           source: "Ban reranker", fixes: swaps, game: game.number, champion, rank: likelyAt.rank, repeatGames };
@@ -1049,6 +1052,7 @@ function teamSide(facts, label) {
     if (!team || !key) return false;
     const name = teamKey(team.name);
     const short = initials(team.name);
+    if (TEAM_TAGS[key] === team.name) return true;
     return key === name || (key.length >= 3 && name.startsWith(key)) || (key.length >= 2 && short.length >= 2 && short.startsWith(key));
   };
   if (OWN_WORDS.has(key) || matches(planTeam(facts))) return "own";
@@ -1439,6 +1443,7 @@ function count(value) {
 // (n=494)." The rate is the held-out share of the reranker's rank-r names the opponent banned in phase 1
 // (numbers.json lint.ban_rerank.by_rank); repeatGames / phaseTwoGames fold in REPEAT_BAN's and REPEAT_BAN_P2's evidence.
 export const LIKELY_TOP = 5;
+export const LIKELY_WARN_RANK = 3;
 
 export function rankRate(rates, rank) {
   const row = (rates?.ban_rerank?.by_rank || []).find((entry) => entry.rank === rank);
@@ -1451,7 +1456,8 @@ export function likelyBanMessage({ opponent, champion, game, rank, rates, repeat
   if (phaseTwoGames.length) parts.push(`banned in phase 2 of ${phaseTwoGames.map((n) => `G${n}`).join(", ")}`);
   const row = rankRate(rates, rank);
   const held = row ? ` Held out: rank-${rank} names were banned ${Math.round(row.rate)}% (n=${count(row.n)}).` : "";
-  return `${opponent || "The opponent"} likely bans ${champion} in phase 1 of game ${game} (rank ${rank} of ${LIKELY_TOP})`
+  const verb = rank <= LIKELY_WARN_RANK || repeatGames.length ? "likely bans" : "may ban";
+  return `${opponent || "The opponent"} ${verb} ${champion} in phase 1 of game ${game} (rank ${rank} of ${LIKELY_TOP})`
     + `${parts.length ? `; ${parts.join("; ")}` : ""}.${held}`;
 }
 

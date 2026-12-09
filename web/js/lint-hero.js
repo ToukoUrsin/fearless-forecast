@@ -76,7 +76,7 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
   const fearless = forTarget("FEARLESS");
   const repeat = forTarget("REPEAT_BAN");
   // The likely ban to lead with: one the opponent already banned in this series first, then the highest rank.
-  const likely = (diagnostics || []).filter((diagnostic) => diagnostic.code === "LIKELY_BAN"
+  const likely = (diagnostics || []).filter((diagnostic) => diagnostic.code === "LIKELY_BAN" && diagnostic.severity !== "info"
     && picks.some((pick) => pick.line === diagnostic.line)).sort((a, b) => likelyOrder(a) - likelyOrder(b))[0];
 
   if (fearless) {
@@ -121,5 +121,12 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
     return { tone: "clean", text: `No phase-1 repeat bans or Fearless conflicts; ${phaseTwo.length} ${phaseTwo.length === 1 ? "note" : "notes"}: ${first}.`,
       diagnostic: null };
   }
-  return { tone: "clean", text: "No repeat bans or Fearless conflicts in this plan.", diagnostic: null };
+  // A rank 4-5 likely ban is a note: the clean line names it.
+  const maybe = (diagnostics || []).filter((diagnostic) => diagnostic.code === "LIKELY_BAN" && diagnostic.severity === "info");
+  if (maybe.length) {
+    const first = String(maybe[0].message).split(/\)[.;]/)[0] + ")";
+    return { tone: "clean", text: `No top-3 likely bans, repeat bans or Fearless conflicts; ${maybe.length} ${maybe.length === 1 ? "note" : "notes"}: ${first}.`,
+      diagnostic: null };
+  }
+  return { tone: "clean", text: "No likely bans, repeat bans or Fearless conflicts in this plan.", diagnostic: null };
 }

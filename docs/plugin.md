@@ -28,7 +28,7 @@ makes no request.
 
 ## Version 1.0.4
 
-Info diagnostics (`META_BAN`, `OFF_ROLE`, `PRESSURE_BAN`, `PLAYED_EDIT`) are now `HighlightSeverity.INFORMATION` with no text attributes, so they draw no squiggle: a note on a planned pick no longer looks like a problem. (`FORECAST_BAN` was one of them until Task 29; its successor `LIKELY_BAN` is a warning and arrives like any other, plugin unchanged.) Their message still shows on hover and their fixes stay on Alt+Enter. Errors and warnings are unchanged, and the new `RECORD_INCOMPLETE` warning (an empty `LYON bans:` or `LYON picks:` line in a game recorded by hand) arrives like any other. The quick fixes are the API's, so the IDE and the web board offer the same swaps for `plugin/demo/week.draft`, in the same order.
+Info diagnostics (`META_BAN`, `OFF_ROLE`, `PRESSURE_BAN`, `PLAYED_EDIT`) are now `HighlightSeverity.INFORMATION` with no text attributes, so they draw no squiggle: a note on a planned pick no longer looks like a problem. (`FORECAST_BAN` was one of them until Task 29; its successor `LIKELY_BAN` is a warning for ranks 1-3 and arrives like any other, and an info note for ranks 4-5, so those draw no squiggle; plugin unchanged.) Their message still shows on hover and their fixes stay on Alt+Enter. Errors and warnings are unchanged, and the new `RECORD_INCOMPLETE` warning (an empty `LYON bans:` or `LYON picks:` line in a game recorded by hand) arrives like any other. The quick fixes are the API's, so the IDE and the web board offer the same swaps for `plugin/demo/week.draft`, in the same order.
 
 ## Version 1.0.3
 

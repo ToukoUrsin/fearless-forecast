@@ -609,9 +609,9 @@ function forecastPanel(game) {
     el("ol", { class: "lint-forecast-list" }, top.map((entry) => {
       const row = rates.find((item) => item.rank === entry.rank);
       return el("li", { title: row ? `Rank ${entry.rank}: on held-out 2026 games, ${row.rate.toFixed(1)}% of rank-${entry.rank} names were banned in phase 1 (n=${row.n})` : `Rank ${entry.rank}` },
-        tile(entry.champion), row ? el("span", { class: "games", text: `${Math.round(row.rate)}%` }) : null);
+        tile(entry.champion), el("span", { class: "games", text: `#${entry.rank}` }));
     })),
-    el("p", { class: "field-note", text: `Phase 1, from the ban reranker (trained on 2025 games only): this series' bans so far, ${opponent}'s bans before the series, the 21-day meta and Cloud9 Kia's pools, with this plan's earlier games burned. % = how often a name at that rank was really banned in phase 1 on held-out 2026 games.` }),
+    el("p", { class: "field-note", text: `Phase 1, from the ban reranker (trained on 2025 games only): this series' bans so far, ${opponent}'s bans before the series, the 21-day meta and Cloud9 Kia's pools, with this plan's earlier games burned.${rates.length ? ` Held out, names at ranks ${rates.map((row) => row.rank).join("-").replace(/-(\d+-)+/, "-")} were really banned in phase 1 ${rates.map((row) => `${Math.round(row.rate)}%`).join(", ")} of the time: a rate per rank, not per champion.` : ""}` }),
     measured ? el("p", { class: "field-note lint-forecast-measured", text: measured }) : null);
 }
 
