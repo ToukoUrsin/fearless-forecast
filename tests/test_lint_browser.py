@@ -695,7 +695,7 @@ def test_default_load_has_no_failed_requests_and_earlier_work_strip():
                 page.wait_for_timeout(500)
                 assert failed == [], (width, failed)
                 # Task 29: the demo opens on LIKELY_BAN for Vi, from the ban reranker via /api/lint.
-                page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON likely bans Vi')")
+                page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON will likely ban Vi')")
                 if width == 1440:
                     assert page.locator(".lint-hero").evaluate("node => node.getBoundingClientRect().bottom <= innerHeight")
                     page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]').first.wait_for()
@@ -1065,7 +1065,7 @@ def test_task29_likely_ban_from_the_ban_reranker_on_the_board():
         page.route("**/*", make_handler(rerank=True))
         page.goto("http://fearless.test/", wait_until="networkidle")
         page.get_by_role("heading", name="Plan for game 3").wait_for()
-        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON likely bans')")
+        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON will likely ban')")
         assert page.locator(".lint-hero-text").inner_text() == (
             "LYON will likely ban Vi in game 3: they banned it in games 1 and 2. "
             "Your game 3 plan still has Vi.")
