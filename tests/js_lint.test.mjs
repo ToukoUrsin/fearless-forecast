@@ -640,7 +640,28 @@ test("did-you-mean ranks Vi first for Vii, and common short names resolve", () =
 test("a bad role is flagged even in a game outside the series", () => {
   const diagnostics = lint("series 3000378 # played through 2\ngame 7\nflank: Vi", facts);
   assert.deepEqual(diagnostics.map((item) => [item.code, item.line]), [["GAME_RANGE", 2], ["PLAN_SYNTAX", 3]]);
-  assert.equal(diagnostics[1].message, "Unknown role flank.");
+  assert.equal(diagnostics[1].message, "Unknown role flank. Roles: top, jungle, mid, bot, support.");
+});
+
+test("role short names read as roles, and an empty role line says what is missing", () => {
+  const plan = parsePlan("series 3000378 # played through 2\ngame 3\njg: Vi\nadc: Ezreal\nsupp: Nautilus\nmiddle: Azir");
+  assert.deepEqual(plan.games.find((row) => row.number === 3).picks.map((pick) => pick.role), ["jungle", "bot", "support", "mid"]);
+  assert.deepEqual(plan.diagnostics, []);
+  const empty = lint("series 3000378 # played through 2\ngame 3\ntop:\njungle: Vi", facts).find((item) => item.code === "PLAN_SYNTAX");
+  assert.equal(empty.message, "No champion after top:. Write top: Champion, or delete the line.");
+  assert.equal(empty.line, 3);
+});
+
+test("team tags open the right team, and a far-off name gets no did-you-mean", () => {
+  const doc = nextDoc();
+  doc.teams.push({ id: "g2", name: "G2 Esports", players: [] }, { id: "fnc", name: "Fnatic", players: [] }, { id: "fuego", name: "Fuego", players: [] });
+  assert.equal(nextSeriesFacts(doc, "G2").facts.teams[1].name, "G2 Esports");
+  assert.equal(nextSeriesFacts(doc, "fnc").facts.teams[1].name, "Fnatic");
+  assert.equal(nextSeriesFacts(doc, "TL").facts.teams[1].name, "Team Liquid Alienware");
+  const far = nextSeriesFacts(doc, "T1");
+  assert.equal(far.error.message, "No 2026 team called T1.");
+  assert.equal(far.error.suggestion, "");
+  assert.equal(nextSeriesFacts(doc, "LYNO").error.message, "No 2026 team called LYNO; did you mean LYON?");
 });
 
 test("a plan without a series header gets one header error, not a second NO_SERIES_STATE", () => {

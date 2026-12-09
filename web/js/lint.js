@@ -3,6 +3,14 @@
 import { CHAMPIONS } from "./champions.js";
 
 const ROLES = new Set(["top", "jungle", "mid", "bot", "support"]);
+// The short names coaches write for roles.
+const ROLE_ALIASES = { jg: "jungle", jng: "jungle", jgl: "jungle", jungler: "jungle", middle: "mid", adc: "bot", ad: "bot", bottom: "bot",
+  marksman: "bot", sup: "support", supp: "support", supt: "support" };
+// Team tags as written on broadcasts and ban sheets, matched before prefixes and spelling.
+const TEAM_TAGS = { c9: "Cloud9 Kia", fly: "FlyQuest", fq: "FlyQuest", tl: "Team Liquid Alienware", liquid: "Team Liquid Alienware",
+  sr: "Shopify Rebellion", sen: "Sentinels", dig: "Dignitas", dsg: "Disguised", fnc: "Fnatic", g2: "G2 Esports", gx: "GIANTX",
+  kc: "Karmine Corp", kcb: "Karmine Corp Blue", lr: "Los Ratones", mkoi: "Movistar KOI", koi: "Movistar KOI", navi: "Natus Vincere",
+  sk: "SK Gaming", th: "Team Heretics", vit: "Team Vitality", vitality: "Team Vitality", heretics: "Team Heretics", shft: "Shifters" };
 const ROLE_ORDER = ["top", "jungle", "mid", "bot", "support"];
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 };
 const MAX_PLAN_LINES = 200;
@@ -286,6 +294,12 @@ export function parsePlan(text, options = {}) {
       continue;
     }
     const entry = body.match(/^\s*([a-z][a-z-]*)\s*:\s*(.*?)\s*$/i);
+    const entryRole = entry ? (ROLE_ALIASES[entry[1].toLowerCase()] || entry[1].toLowerCase()) : null;
+    if (entry && !entry[2] && ROLES.has(entryRole)) {
+      plan.diagnostics.push(parseError(line, raw.indexOf(entry[1]) + 1, entry[1].length,
+        `No champion after ${entry[1]}:. Write ${entryRole}: Champion, or delete the line.`));
+      continue;
+    }
     if (!entry || !entry[2]) {
       plan.diagnostics.push(parseError(line, raw.search(/\S|$/) + 1, value.length, "Expected a series header, game N, or role: Champion."));
       continue;
@@ -295,10 +309,10 @@ export function parsePlan(text, options = {}) {
         "Add a game N line before its picks."), orphan: true });
       continue;
     }
-    const role = entry[1].toLowerCase();
+    const role = entryRole;
     if (!ROLES.has(role)) {
       plan.diagnostics.push(parseError(line, raw.indexOf(entry[1]) + 1, entry[1].length,
-        `Unknown role ${entry[1]}.`));
+        `Unknown role ${entry[1]}. Roles: top, jungle, mid, bot, support.`));
       continue;
     }
     if (active.outOfRange) continue;
@@ -1383,11 +1397,15 @@ export function nextSeriesFacts(doc, teamName, bestOf = 5) {
   const own = teams.find((team) => team.id === doc.cloud9) || teams.find((team) => team.name === "Cloud9 Kia");
   const others = teams.filter((team) => team.id !== own?.id);
   const key = teamKey(teamName);
+  const tag = TEAM_TAGS[key];
   const opponent = others.find((team) => teamKey(team.name) === key || String(team.id) === String(teamName))
+    || (tag && others.find((team) => team.name === tag))
     || others.find((team) => key.length >= 3 && teamKey(team.name).startsWith(key));
   if (!own || !opponent) {
-    const best = others.map((team) => ({ name: team.name, distance: editDistance(key, teamKey(team.name)) }))
-      .sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name))[0]?.name || "";
+    // Suggest a name only when it is close: a far-off team ("T1") gets no did-you-mean.
+    const near = others.map((team) => ({ name: team.name, distance: editDistance(key, teamKey(team.name)) }))
+      .sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name))[0];
+    const best = near && near.distance <= Math.max(2, Math.floor(key.length / 2)) ? near.name : "";
     return { error: { message: `No 2026 team called ${teamName || "(none)"}${best ? `; did you mean ${best}?` : "."}`, suggestion: best } };
   }
   const strip = ({ habit, ...team }) => team;

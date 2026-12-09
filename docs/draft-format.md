@@ -1,6 +1,6 @@
 # Draft plan format
 
-A `.draft` file is plain UTF-8 text. It contains one `series` header, optional comments, optional `pool` lines, and `game N` blocks. Each pick is one line with a role followed by a champion name. The five role names are `top`, `jungle`, `mid`, `bot`, and `support`. A game block can also have one `bans:` line with Cloud9 Kia's bans for that game.
+A `.draft` file is plain UTF-8 text. It contains one `series` header, optional comments, optional `pool` lines, and `game N` blocks. Each pick is one line with a role followed by a champion name. The five role names are `top`, `jungle`, `mid`, `bot`, and `support`; the short names `jg`, `jng`, `middle`, `adc`, `ad`, `bottom`, `sup` and `supp` read as those roles. A role line with no champion (`top:`) is a `PLAN_SYNTAX` error that says which champion is missing. A game block can also have one `bans:` line with Cloud9 Kia's bans for that game.
 
 ```text
 series 3000378 # played through 2
@@ -42,7 +42,7 @@ The built-in pools are every stage game in the data before the series (2+ games 
 
 ## Upcoming series
 
-`series next vs <team>` plans a series that has not been played yet, against any LCS or LEC team with 2026 data (`series next vs LYON`, `series next vs Team Liquid Alienware bo3`; best-of-five unless `bo3` is written). Team names match regardless of case and punctuation, and a prefix of 3+ letters is enough; an unknown name is a `PLAN_SERIES` error with a did-you-mean fix ("No 2026 team called LYNO; did you mean LYON?"). No game is played, so there is no played-through header and no `NO_SERIES_STATE` warning. Both teams' pools are every stage game in the data, the opponent's lineup is the one from its latest 2026 game, and every check above runs on the plan, including `PRESSURE_BAN`. The board's "Next series vs" select writes this header.
+`series next vs <team>` plans a series that has not been played yet, against any LCS or LEC team with 2026 data (`series next vs LYON`, `series next vs Team Liquid Alienware bo3`; best-of-five unless `bo3` is written). Team names match regardless of case and punctuation, a prefix of 3+ letters is enough, and team tags work (`G2`, `FNC`, `TL`, `KC`, `MKOI`); an unknown name is a `PLAN_SERIES` error with a did-you-mean fix when a team name is close ("No 2026 team called LYNO; did you mean LYON?"), and without one when none is ("No 2026 team called T1."). No game is played, so there is no played-through header and no `NO_SERIES_STATE` warning. Both teams' pools are every stage game in the data, the opponent's lineup is the one from its latest 2026 game, and every check above runs on the plan, including `PRESSURE_BAN`. The board's "Next series vs" select writes this header.
 
 ## Matchday: games recorded by hand
 

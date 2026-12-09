@@ -384,3 +384,4 @@ Judge review of Task 28: the main check does what an analyst's ban sheet already
 5. Proof and the README headline: the 5-name list against the series' own ban sheet, in points with the interval, and the 3-name result; numbers from `numbers.json`, checked by the README test. Drop or re-word claims that changed (the old forecast-vs-sheet +6.5).
 6. The LYON demo (3 Oct 2026, game 3 with Vi) opens with LIKELY_BAN on the first screen; the demo series does not change.
 7. CI green through drun.
+8. Follow-up from 30 coach-style inputs run on the preview (2 fails, 7 weak refusals): role short names (`jg`, `adc`, `supp`) read as roles, an empty `top:` line says which champion is missing, team tags open the right team (`G2`, `FNC`, `TL`), and a far-off team name gets no did-you-mean.
