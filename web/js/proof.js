@@ -112,8 +112,7 @@ function rerankTally(numbers) {
     el("dl", { class: "figures" },
       figure("Ban reranker", `${five.lists.rerank.recall.toFixed(1)}%`, five.lists.rerank.recall_ci95),
       figure("Series' own ban sheet", `${five.lists.sheet.recall.toFixed(1)}%`, five.lists.sheet.recall_ci95),
-      figure("Held-out team-games", count(block.team_games))),
-    el("p", { class: "screen-meta rerank-sentence", text: rerankHeadline(numbers) }));
+      figure("Held-out team-games", count(block.team_games))));
 }
 
 function signed(x) {
@@ -161,12 +160,18 @@ function render() {
   const lint = numbers.lint && numbers.lint.methods ? numbers.lint : null;
   const rerank = rerankTally(numbers);
   if (rerank) head.classList.add("has-tally");
-  if (rerank) head.append(rerank);
-  if (lint) {
+  // One headline per screen head: the grid puts the figure on the right and the sentence on the left.
+  if (rerank) head.append(rerank, el("p", { class: "screen-meta rerank-sentence", text: rerankHeadline(numbers) }));
+  const lintMeta = (lint) => el("p", { class: "screen-meta", text: `${rerank ? "REPEAT_BAN: share" : "Share"} of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` });
+  let lintHead = "";
+  if (lint && rerank) {
+    lintHead = el("div", { class: "screen-head has-tally lint-tally" }, lintHeadline(lint), lintMeta(lint));
+  } else if (lint) {
     head.classList.add("has-tally");
-    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `${rerank ? "First figure: LIKELY_BAN's ban reranker against the series' own ban sheet, 5 names. Second figure: " : ""}the share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` }));
+    head.append(lintHeadline(lint), lintMeta(lint));
   }
   root.replaceChildren(head,
+    lintHead,
     rerankBlock(numbers.lint),
     lintBlock(lint),
     evidenceBlock(lint),
