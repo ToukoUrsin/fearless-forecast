@@ -26,7 +26,7 @@ const counted = (diagnostics) => diagnostics.filter((item) => item.severity === 
 
 // Auto-fill for game N: each empty role gets the player's most-played champion that adds no diagnostic of its own.
 // A champion is skipped when Fearless burned it, the opponent repeat-bans it, another planned game already uses it, it
-// is a meta ban, or putting it in the plan gives its line any diagnostic (REPEAT_BAN, META_BAN, FORECAST_BAN, OFF_ROLE,
+// is a meta ban, or putting it in the plan gives its line any diagnostic (REPEAT_BAN, LIKELY_BAN, META_BAN, OFF_ROLE,
 // POOL_RUNWAY...) or adds an error or warning anywhere. Roles with no such champion stay empty, never wrong.
 // check(text) returns the diagnostics the board shows for a plan text (default: lint against these facts).
 export function fillGame(text, facts, number, { check = (plan) => lint(parsePlan(plan), facts) } = {}) {

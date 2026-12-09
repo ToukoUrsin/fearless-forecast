@@ -373,3 +373,14 @@ Judge review of Task 27 on real data. Each item with a test:
 5. In the picker, a champion only planned for an earlier game reads "planned · G3", not "gone · G3".
 6. Proof page: intervals of point differences in points (no %); check every row.
 7. CI green through drun.
+
+## Task 29: LIKELY_BAN from a ban reranker measured against the series' own ban sheet (done by Claude Code, Junie credits ran out; scope: ff/, Makefile, web/, deploy/, tests/, docs/, README.md)
+
+Judge review of Task 28: the main check does what an analyst's ban sheet already does (+0.6 points over every earlier ban). They want a check a ban sheet cannot do, measured the same way, and LIKELY_BAN on the coach's own planned line with a one-click swap, on the board and in the .draft file. Each item with a test:
+1. `ff/ban_rerank.py` (in `make lint`): port the ban reranker from the research spike exactly (draft-only features, LightGBM, trained on 2025 only with early stopping and a refit). Universe: 2026 LCS and LEC games 2+, both teams, where the opponent has phase-1 bans. The SHEET baseline: the opponent's earlier bans in the series minus Fearless burns, by phase-1 count, then total, then the latest game, then name, padded from their last 10 games and then the 21-day meta. Write `numbers.json` `lint.ban_rerank`: top-3 and top-5 recall for the reranker, the sheet and the shipped forecast, paired series-bootstrap intervals (2,000 resamples, fixed seed), counts, and the held-out hit rate per rank 1-5. Whatever it measures ships.
+2. Run it in the browser and the API server: compact JSON trees, per-team aggregate tables in `web/data/`, and a JS module that computes the same features for past series (form strictly as of the game), the next series and games recorded by hand. Python and JS top-5 lists identical on at least 99% of the 2026 test team-games, with a committed parity fixture (ranks and ids only).
+3. Replace the "likely first bans" forecast with the reranker everywhere (board, `/api/lint`, Proof). Keep REPEAT_BAN, but never two diagnostics on one champion line: when both fire, LIKELY_BAN carries the repeat evidence.
+4. LIKELY_BAN (warning) on a planned Cloud9 Kia pick in the top 5 of the opponent's phase-1 bans for that game: "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5). Held out: rank-1 names were banned N% (n=494)." Same role-correct swaps and Alt+Enter fixes; none on planned bans.
+5. Proof and the README headline: the 5-name list against the series' own ban sheet, in points with the interval, and the 3-name result; numbers from `numbers.json`, checked by the README test. Drop or re-word claims that changed (the old forecast-vs-sheet +6.5).
+6. The LYON demo (3 Oct 2026, game 3 with Vi) opens with LIKELY_BAN on the first screen; the demo series does not change.
+7. CI green through drun.

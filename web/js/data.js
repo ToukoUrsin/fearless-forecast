@@ -26,9 +26,9 @@ export const loadForecast = (id) => fetchJSON(`data/forecast/${encodeURIComponen
 export const loadLintIndex = () => fetchJSON("data/lint/index.json");
 export const loadLintSeries = (id) => fetchJSON(`data/lint/${encodeURIComponent(id)}.json`);
 export const loadLintNext = () => fetchJSON("data/lint/next.json");
-// Per-game form for the Linter's forecast on past series (ff/form_export.py): the index, then one file per game.
-export const loadFormIndex = () => fetchJSON("data/lint/form/index.json");
-export const loadForm = (file) => fetchJSON(`data/lint/form/${encodeURIComponent(file)}`);
+// The Linter's ban reranker (ff/ban_rerank.py): the model, and one table per series ("next" for the upcoming series).
+export const loadRerankModel = () => fetchJSON("data/ban_rerank.json");
+export const loadRerankTable = (id) => fetchJSON(`data/lint/rerank/${encodeURIComponent(id)}.json`);
 
 export const CLOUD9 = "Cloud9 Kia";
 

@@ -3,9 +3,8 @@ import { createServer as httpServer } from "node:http";
 import { gzipSync } from "node:zlib";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { lint, lintNext, nextSeriesFacts, parsePlan, sortDiagnostics, summary } from "../web/js/lint.js";
-import { forecastForm, forecastRate, formFile, formGame, planForecasts } from "../web/js/lint-forecast.js";
-import { prepare } from "../web/js/model.js";
+import { lint, lintNext, parsePlan, sortDiagnostics, summary } from "../web/js/lint.js";
+import { likelyBansFor, prepareRerank } from "../web/js/ban-rerank.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const DEFAULT_WEB = resolve(HERE, "../web");
@@ -100,16 +99,15 @@ async function api(req, res, url, lintDir, assets) {
       // A 'played through' header in the plan wins; the JSON field only stands in when the header has none.
       const plan = parsePlan(body.plan, { playedThrough: through ?? null });
       const rates = await assets.lintRates();
+      // LIKELY_BAN from the same ban reranker and per-series table as the board; none when either is missing.
+      const likelyBans = await assets.likelyBans(upcoming ? "next" : series);
       if (upcoming) {
         const team = series.startsWith("next-") ? series.slice("next-".length) : "";
-        const diagnostics = lintNext(plan, facts, { rates, team });
-        const resolved = nextSeriesFacts(facts, plan.next?.team || team, plan.next?.bestOf);
-        if (resolved.facts) diagnostics.push(...await forecastNotes(plan, resolved.facts, series, assets));
+        const diagnostics = lintNext(plan, facts, { rates, team, likelyBans });
         sortDiagnostics(diagnostics);
         return sendJson(res, 200, { series, diagnostics: contract(diagnostics), summary: summary(diagnostics) });
       }
-      const diagnostics = lint(plan, facts, { rates });
-      diagnostics.push(...await forecastNotes(plan, facts, series, assets));
+      const diagnostics = lint(plan, facts, { rates, likelyBans });
       sortDiagnostics(diagnostics);
       return sendJson(res, 200, { series, diagnostics: contract(diagnostics), summary: summary(diagnostics) });
     } catch (error) {
@@ -138,23 +136,6 @@ async function api(req, res, url, lintDir, assets) {
   }
   if (url.pathname.startsWith("/api/")) return sendJson(res, 404, { error: "API route not found." });
   return false;
-}
-
-// FORECAST_BAN notes from the same model as the board; none when the model, teams or a team are missing. A past series
-// reads the form as of the plan's next game (lint/form/, ff/form_export.py) and gets no notes without it: the latest
-// form would use games played after the game planned. Only an upcoming series reads the latest form.
-async function forecastNotes(plan, facts, series, assets) {
-  const forecast = await assets.forecast();
-  if (!forecast) return [];
-  let snapshot = null;
-  if (!facts.next) {
-    snapshot = await readFile(resolve(assets.lintDir, "form", formFile(series, formGame(facts, plan))), "utf8")
-      .then(JSON.parse).catch(() => null);
-    if (!snapshot) return [];
-  }
-  const setup = forecastForm({ teamsDoc: forecast.teams, snapshot, facts });
-  if (!setup) return [];
-  return planForecasts({ facts, plan, model: forecast.model, setup, rate: forecastRate(forecast.numbers) }).diagnostics;
 }
 
 function readJsonFile(path) {
@@ -207,15 +188,20 @@ export function createServer({ webRoot = DEFAULT_WEB, lintDir = DEFAULT_LINT, nu
   const modelData = resolve(dataRoot || resolve(root, "data"));
   const numbers = resolve(numbersPath || resolve(modelData, "numbers.json"));
   let numbersPromise;
-  let forecastPromise;
+  let rerankPromise;
+  const tables = new Map();
   const numbersDoc = () => (numbersPromise ||= readJsonFile(numbers).catch(() => null));
   const assets = {
     dataRoot: modelData,
     lintDir: data,
     lintRates: async () => (await numbersDoc())?.lint || null,
-    forecast: () => (forecastPromise ||= Promise.all([readJsonFile(resolve(modelData, "model.json")),
-      readJsonFile(resolve(modelData, "teams.json")), numbersDoc()])
-      .then(([model, teams, doc]) => ({ model: prepare(model), teams, numbers: doc })).catch(() => null)),
+    // The ban reranker (data/ban_rerank.json) and a series' table (lint/rerank/{series}.json, next.json for an upcoming
+    // series), read once each; null when either is missing.
+    rerank: () => (rerankPromise ||= readJsonFile(resolve(modelData, "ban_rerank.json")).then(prepareRerank).catch(() => null)),
+    likelyBans: async (series) => {
+      if (!tables.has(series)) tables.set(series, readJsonFile(resolve(data, "rerank", `${series}.json`)).catch(() => null));
+      return likelyBansFor(await assets.rerank(), await tables.get(series));
+    },
   };
   return httpServer(async (req, res) => {
     let url;

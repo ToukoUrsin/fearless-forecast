@@ -1,11 +1,12 @@
-// Proof: the linter's own numbers first (REPEAT_BAN against a same-size meta list, the by-evidence buckets and the
-// forecast-ban rate), then, under "Earlier work: the series forecast", the measured top-5 hit rate of the forecast on
+// Proof: the linter's own numbers first (the ban reranker behind LIKELY_BAN against the series' own ban sheet, REPEAT_BAN
+// against a same-size meta list, the by-evidence buckets), then, under "Earlier work: the series forecast", the measured top-5 hit rate of the forecast on
 // held-out 2026 drafts with its 95% intervals, the series prep lists and the ban suggestion's backtest. The "Cloud9
 // Kia's opponents" toggle is in the URL. Every figure is read from numbers.json.
 
 import { chosenScorer, describeScorer, selectionNote } from "./bans.js";
 import { loadNumbers } from "./data.js";
 import { bestSimpleList, runwayRateText } from "./lint.js";
+import { rerankHeadline } from "./ban-rerank.js";
 import { C9_SLICE, parseHash, proofFromHash, proofHash } from "./hash.js";
 import { GROUPS, prepRows, prepVerdict } from "./prep.js";
 import { KS, liveLine, reliabilityRows, reliabilityVerdict } from "./reliability.js";
@@ -95,6 +96,26 @@ function lintHeadline(lint) {
       figure("Warnings", repeat.warned.toLocaleString("en-GB"))));
 }
 
+// Task 29's headline (numbers.json lint.ban_rerank): the reranker's 5-name list against the series' own ban sheet, in points.
+function rerankTally(numbers) {
+  const block = numbers.lint?.ban_rerank;
+  const five = block?.by_k?.["5"];
+  const diff = five?.differences?.rerank_vs_sheet;
+  if (!diff?.recall_ci95) return null;
+  return el("div", { class: "headline rerank-headline" },
+    el("p", { class: "tally" },
+      el("span", { class: "tally-figure" }, el("strong", { class: "tally-n rerank-n", text: signed(diff.recall_points) }),
+        el("span", { class: "tally-of", text: " points" })),
+      el("span", { class: "tally-caption" },
+        el("span", { class: "tally-line", text: "more of the opponent's phase-1 bans than their own ban sheet, 5 names" }),
+        ci(diff.recall_ci95, pointsRange))),
+    el("dl", { class: "figures" },
+      figure("Ban reranker", `${five.lists.rerank.recall.toFixed(1)}%`, five.lists.rerank.recall_ci95),
+      figure("Series' own ban sheet", `${five.lists.sheet.recall.toFixed(1)}%`, five.lists.sheet.recall_ci95),
+      figure("Held-out team-games", count(block.team_games))),
+    el("p", { class: "screen-meta rerank-sentence", text: rerankHeadline(numbers) }));
+}
+
 function signed(x) {
   return `${x < 0 ? "\u2212" : "+"}${Math.abs(x).toFixed(1)}`;
 }
@@ -138,11 +159,15 @@ function render() {
   const head = heading();
   const live = scope === "test" ? liveLine(numbers.live_assignment) : "";
   const lint = numbers.lint && numbers.lint.methods ? numbers.lint : null;
+  const rerank = rerankTally(numbers);
+  if (rerank) head.classList.add("has-tally");
+  if (rerank) head.append(rerank);
   if (lint) {
     head.classList.add("has-tally");
     head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `Share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` }));
   }
   root.replaceChildren(head,
+    rerankBlock(numbers.lint),
     lintBlock(lint),
     evidenceBlock(lint),
     runwayBlock(lint),
@@ -150,7 +175,6 @@ function render() {
     forecastSheetBlock(lint),
     offPoolBlock(lint),
     pressureBlock(lint),
-    forecastBanLine(numbers.test && numbers.test.bans),
     el("section", { class: "earlier-work", "aria-labelledby": "earlier-title" },
       el("h3", { class: "earlier-head", id: "earlier-title", text: EARLIER }),
       el("p", { class: "form-sub", text: "Before the linter, this project was a series forecast. Its measured numbers stay here." })),
@@ -285,11 +309,22 @@ function forecastSheetBlock(lint) {
   };
   const three = block.games_3_plus;
   return el("section", { class: "ban-proof lint-proof proof-forecast-sheet", "aria-labelledby": "lint-forecast-sheet-title" },
-    el("h3", { class: "form-head", id: "lint-forecast-sheet-title", text: "The ban forecast against the coach's ban sheet" }),
+    el("h3", { class: "form-head", id: "lint-forecast-sheet-title", text: "Earlier check (task 27): the old ban forecast against a count-first ban sheet" }),
+    replacedNote(lint),
     el("p", { class: "form-sub", text: `Before each game, which champions will the opponent ban in phase 1? The forecast's top k (trained on 2025 only, using games before this one) against the champions the opponent banned earlier in the series, most often first: ${count(block.team_games)} team-games from ${block.series} 2026 LCS and LEC series (games 2+, both teams), ${count(block.phase1_bans)} phase-1 bans. Recall is the share of those bans each list named. Intervals resample whole series (1,000 resamples). The phase-1-first sheet was added after the first run, because the registered sheet breaks ties by name; it is not part of the win rule.` }),
     ...KS_SHEET.flatMap((k) => part(block, k)),
     three ? el("p", { class: "form-sub", text: `Games 3+: ${count(three.team_games)} team-games from ${three.series} series.` }) : "",
     ...(three ? KS_SHEET.flatMap((k) => part(three, k)) : []));
+}
+
+// Task 29 replaced the forecast in the linter: against the fixed sheet (phase-1 count first, padded) its edge shrinks.
+function replacedNote(lint) {
+  const gap = lint?.ban_rerank?.by_k?.["5"]?.differences?.forecast_vs_sheet;
+  const three = lint?.ban_rerank?.by_k?.["3"]?.differences?.forecast_vs_sheet;
+  const text = gap?.recall_ci95
+    ? `The linter no longer shows this forecast. Against the fixed ban sheet above (phase-1 count first, padded to 5), its top 5 is ${signed(gap.recall_points)} points (95% interval ${pointsRange(gap.recall_ci95)})${three?.recall_ci95 ? ` and its top 3 ${signed(three.recall_points)} points (${pointsRange(three.recall_ci95)})` : ""}; the reranker replaced it.`
+    : "The linter no longer shows this forecast; the ban reranker replaced it.";
+  return el("p", { class: "form-sub proof-replaced", text });
 }
 
 function offPoolBlock(lint) {
@@ -367,10 +402,37 @@ function runwayBlock(lint) {
     quoted ? el("p", { class: "form-sub runway-quote", text: `Each POOL_RUNWAY warning says: "${quoted}"` }) : "");
 }
 
-// FORECAST_BAN quotes the forecast's measured top-5 ban rate; show the same figure here.
-function forecastBanLine(bans) {
-  if (!bans || !bans.model || !Number.isFinite(bans.model.top5)) return "";
-  return el("p", { class: "figure-line lint-forecast-rate", text: `FORECAST_BAN notes: on 2026 data the real ban was in the forecast's top 5 on ${bans.model.top5.toFixed(1)}% of ${bans.n.toLocaleString("en-GB")} ban turns.` });
+// Task 29 (numbers.json lint.ban_rerank, ff/ban_rerank.py): the ban reranker behind LIKELY_BAN against the series' own
+// ban sheet and the forecast it replaced, recall at 3 and 5 names, paired differences in points, and the held-out hit
+// rate per rank that LIKELY_BAN quotes.
+const RERANK_ROWS = [["rerank", "Ban reranker (LIKELY_BAN)"], ["sheet", "Series' own ban sheet"], ["forecast", "Old ban forecast (replaced)"]];
+const RERANK_GAPS = [["rerank_vs_sheet", "Reranker vs ban sheet"], ["rerank_vs_forecast", "Reranker vs old forecast"],
+  ["forecast_vs_sheet", "Old forecast vs ban sheet"]];
+
+function rerankBlock(lint) {
+  const block = lint && lint.ban_rerank;
+  if (!block || !block.by_k) return "";
+  const part = (k) => {
+    const entry = block.by_k[k];
+    if (!entry) return [];
+    const rows = RERANK_ROWS.filter(([key]) => entry.lists[key]).map(([key, label]) => {
+      const list = entry.lists[key];
+      return [label, list.hits, block.phase1_bans, list.recall, list.recall_ci95];
+    });
+    const gaps = RERANK_GAPS.filter(([key]) => entry.differences[key]).map(([key, label]) => {
+      const gap = entry.differences[key];
+      return gapLine(label, { points: gap.recall_points, ci95: gap.recall_ci95 }, gap.recall_ci95[0] > 0 || gap.recall_ci95[1] < 0);
+    });
+    return [el("h4", { class: "form-sub", text: `Top ${k}` }), rateTable(["List", "Phase-1 bans named", "Recall", "95% interval"], rows), ...gaps];
+  };
+  const ranks = (block.by_rank || []).map((row) => [`Rank ${row.rank}`, row.banned, row.n, row.rate, row.ci95]);
+  const train = block.train || {};
+  return el("section", { class: "ban-proof lint-proof proof-rerank", "aria-labelledby": "lint-rerank-title" },
+    el("h3", { class: "form-head", id: "lint-rerank-title", text: "LIKELY_BAN: the ban reranker against the series' own ban sheet" }),
+    el("p", { class: "form-sub", text: `Before each game 2+, which champions will the opponent ban in phase 1 (the first six bans)? The ban sheet is what an analyst keeps: the opponent's bans earlier in this series minus Fearless burns, phase-1 count first, padded with their bans from their last 10 games, then the 21-day meta. The reranker (LightGBM, draft data only) also reads who the planning team's players are and what they play; it was trained on ${count(train.team_games || 0)} team-games of 2025 only and never tuned on 2026. Held out: ${count(block.team_games)} team-games from ${block.series} 2026 LCS and LEC series, ${count(block.phase1_bans)} phase-1 bans. Recall is the share of those bans each list named. Intervals resample whole series (paired, 2,000 resamples).` }),
+    ...["5", "3"].flatMap(part),
+    ranks.length ? el("h4", { class: "form-sub", text: "Each rank on its own (what LIKELY_BAN quotes)" }) : "",
+    ranks.length ? rateTable(["Reranker rank", "Banned in phase 1", "Rate", "95% interval"], ranks) : "");
 }
 
 const LINT_METHODS = [

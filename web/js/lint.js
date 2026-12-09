@@ -729,7 +729,7 @@ function pushDiagnostic(out, pick, severity, code, message, source, fixes = []) 
 // Check parsed picks against the exported facts; playedThrough prevents a later real game from leaking into this plan.
 // rates: numbers.json "lint" (methods.repeat_ban and by_evidence); repeatRate: a bare overall rate when only that is known.
 // playedThrough: used when the text has no played-through header (the API's JSON field).
-export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, playedThrough: requested = null } = {}) {
+export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, playedThrough: requested = null, likelyBans = null } = {}) {
   const parsed = typeof planOrText === "string" ? parsePlan(planOrText, { playedThrough: requested }) : planOrText;
   const diagnostics = [...(parsed.diagnostics || [])];
   if (diagnostics.some((diagnostic) => diagnostic.code === "PLAN_SIZE")) return diagnostics;
@@ -765,6 +765,15 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
   const playedThrough = plan.hasPlayedThrough ? Math.min(5, Math.max(0, plan.playedThrough || 0)) : 0;
   const bestOf = seriesBestOf(facts);
   const rule = facts.fearless === "own" ? "own" : "both";
+  // LIKELY_BAN (task 29): the ban reranker's top 5 for each planned game (web/js/ban-rerank.js), when the caller has it.
+  let likely = new Map();
+  if (typeof likelyBans === "function") {
+    try {
+      likely = likelyBans(facts, plan) || new Map();
+    } catch {
+      likely = new Map();
+    }
+  }
   for (const game of plan.games || []) {
     if (game.outOfRange || game.number > 5) continue;
     if (game.number > bestOf) {
@@ -826,7 +835,22 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
       }
       occupied.add(key);
       const bannedIn = history.get(champion);
-      if (bannedIn) {
+      // One diagnostic per champion line: when the reranker has the pick in its top 5, LIKELY_BAN carries the
+      // repeat-ban evidence (and any phase-2 repeat) instead of a second REPEAT_BAN line.
+      const likelyTop = likely.get(game.number) || [];
+      const likelyAt = conflict ? null : likelyTop.find((entry) => championKey(entry.champion) === key);
+      if (likelyAt) {
+        const repeatGames = bannedIn ? [...new Set(bannedIn)] : [];
+        const phaseTwoGames = bannedIn ? [] : [...new Set(phaseTwo.get(champion) || [])];
+        const swaps = replacementFixes(facts, own, pick.role,
+          new Set([...burned, ...banned, ...likelyTop.map((entry) => entry.champion)]), sameGame, laterPlan);
+        const diagnostic = { line: pick.line, col: pick.col, len: pick.len, severity: "warning", code: "LIKELY_BAN",
+          message: likelyBanMessage({ opponent: opponent?.name, champion, game: game.number, rank: likelyAt.rank, rates,
+            repeatGames, phaseTwoGames }),
+          source: "Ban reranker", fixes: swaps, game: game.number, champion, rank: likelyAt.rank, repeatGames };
+        if (repeatGames.length) diagnostic.evidence = repeatEvidence(facts, opponentId, champion, bannedIn);
+        diagnostics.push(diagnostic);
+      } else if (bannedIn) {
         const k = new Set(bannedIn).size;
         const n = priorFacts(facts, game.number, playedThrough).length;
         const evidence = repeatEvidence(facts, opponentId, champion, bannedIn);
@@ -837,14 +861,14 @@ export function lint(planOrText, baseFacts, { repeatRate = null, rates = null, p
       }
       // A phase-2 repeat is not what REPEAT_BAN measures, but a clean plan must not hide it: an info note shown with the
       // warnings (task 28: LYON banned Akali in phase 2 of games 1 and 2).
-      const phaseTwoIn = !bannedIn && !conflict ? phaseTwo.get(champion) : null;
+      const phaseTwoIn = !bannedIn && !conflict && !likelyAt ? phaseTwo.get(champion) : null;
       if (phaseTwoIn) {
         const k = new Set(phaseTwoIn).size;
         pushDiagnostic(diagnostics, pick, "info", "REPEAT_BAN_P2",
           `${opponent ? opponent.name : "The opponent"} banned ${champion} in phase 2 of ${k} ${k === 1 ? "game" : "games"} (${gameNames([...new Set(phaseTwoIn)])}); the repeat-ban rule and its measured rate cover phase-1 bans only.`,
           "Series bans");
       }
-      if (!bannedIn && (facts.meta_bans || []).some((entry) => championKey(entry.champion) === key)) {
+      if (!bannedIn && !likelyAt && (facts.meta_bans || []).some((entry) => championKey(entry.champion) === key)) {
         pushDiagnostic(diagnostics, pick, "info", "META_BAN", `${champion} is on the meta ban list.`, "Meta ban list");
       }
     }
@@ -1391,6 +1415,26 @@ export function lintNext(planOrText, doc, options = {}) {
 
 function count(value) {
   return Number(value).toLocaleString("en-US");
+}
+
+// LIKELY_BAN (task 29): "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5). Held out: rank-1 names were banned 73%
+// (n=494)." The rate is the held-out share of the reranker's rank-r names the opponent banned in phase 1
+// (numbers.json lint.ban_rerank.by_rank); repeatGames / phaseTwoGames fold in REPEAT_BAN's and REPEAT_BAN_P2's evidence.
+export const LIKELY_TOP = 5;
+
+export function rankRate(rates, rank) {
+  const row = (rates?.ban_rerank?.by_rank || []).find((entry) => entry.rank === rank);
+  return Number.isFinite(row?.rate) && Number.isFinite(row?.n) ? row : null;
+}
+
+export function likelyBanMessage({ opponent, champion, game, rank, rates, repeatGames = [], phaseTwoGames = [] }) {
+  const parts = [];
+  if (repeatGames.length) parts.push(`banned in phase 1 of ${repeatGames.map((n) => `G${n}`).join(", ")}`);
+  if (phaseTwoGames.length) parts.push(`banned in phase 2 of ${phaseTwoGames.map((n) => `G${n}`).join(", ")}`);
+  const row = rankRate(rates, rank);
+  const held = row ? ` Held out: rank-${rank} names were banned ${Math.round(row.rate)}% (n=${count(row.n)}).` : "";
+  return `${opponent || "The opponent"} likely bans ${champion} in phase 1 of game ${game} (rank ${rank} of ${LIKELY_TOP})`
+    + `${parts.length ? `; ${parts.join("; ")}` : ""}.${held}`;
 }
 
 // The came-true rate a REPEAT_BAN quotes: its own k-of-n bucket when that bucket has enough warnings, else the overall

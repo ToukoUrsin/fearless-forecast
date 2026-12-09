@@ -2815,6 +2815,302 @@
         "claim": "the forecast wins at k only if both recall differences (forecast minus sheet, forecast minus sheet_padded) have 95% intervals above zero on 30+ team-games; otherwise no win is claimed",
         "sensitivity_sheet_phase1_first": "not pre-registered, added after the first run: the sheet with ties broken by phase-1 count before the latest game (the order of lint.in_series all_bans), since the registered tie-break by name puts phase-2 bans of the same game level with phase-1 ones; reported with its difference, not part of the win rule"
       }
+    },
+    "ban_rerank": {
+      "team_games": 494,
+      "series": 139,
+      "phase1_bans": 1482,
+      "by_k": {
+        "3": {
+          "lists": {
+            "rerank": {
+              "hits": 726,
+              "recall": 49.0,
+              "recall_ci95": [
+                46.0,
+                52.1
+              ]
+            },
+            "sheet": {
+              "hits": 703,
+              "recall": 47.4,
+              "recall_ci95": [
+                44.2,
+                50.9
+              ]
+            },
+            "forecast": {
+              "hits": 663,
+              "recall": 44.7,
+              "recall_ci95": [
+                42.4,
+                47.3
+              ]
+            }
+          },
+          "differences": {
+            "rerank_vs_sheet": {
+              "recall_points": 1.6,
+              "recall_ci95": [
+                -0.3,
+                3.4
+              ]
+            },
+            "rerank_vs_forecast": {
+              "recall_points": 4.3,
+              "recall_ci95": [
+                1.4,
+                7.0
+              ]
+            },
+            "forecast_vs_sheet": {
+              "recall_points": -2.7,
+              "recall_ci95": [
+                -5.5,
+                0.3
+              ]
+            }
+          }
+        },
+        "5": {
+          "lists": {
+            "rerank": {
+              "hits": 966,
+              "recall": 65.2,
+              "recall_ci95": [
+                62.6,
+                67.8
+              ]
+            },
+            "sheet": {
+              "hits": 845,
+              "recall": 57.0,
+              "recall_ci95": [
+                54.1,
+                60.0
+              ]
+            },
+            "forecast": {
+              "hits": 888,
+              "recall": 59.9,
+              "recall_ci95": [
+                57.4,
+                62.6
+              ]
+            }
+          },
+          "differences": {
+            "rerank_vs_sheet": {
+              "recall_points": 8.2,
+              "recall_ci95": [
+                6.3,
+                10.0
+              ]
+            },
+            "rerank_vs_forecast": {
+              "recall_points": 5.3,
+              "recall_ci95": [
+                3.3,
+                7.2
+              ]
+            },
+            "forecast_vs_sheet": {
+              "recall_points": 2.9,
+              "recall_ci95": [
+                0.3,
+                5.5
+              ]
+            }
+          }
+        }
+      },
+      "forecast_missing": 0,
+      "by_rank": [
+        {
+          "rank": 1,
+          "n": 494,
+          "banned": 266,
+          "rate": 53.8,
+          "ci95": [
+            48.8,
+            58.9
+          ]
+        },
+        {
+          "rank": 2,
+          "n": 494,
+          "banned": 246,
+          "rate": 49.8,
+          "ci95": [
+            45.1,
+            54.8
+          ]
+        },
+        {
+          "rank": 3,
+          "n": 494,
+          "banned": 214,
+          "rate": 43.3,
+          "ci95": [
+            39.2,
+            48.0
+          ]
+        },
+        {
+          "rank": 4,
+          "n": 494,
+          "banned": 139,
+          "rate": 28.1,
+          "ci95": [
+            23.8,
+            32.3
+          ]
+        },
+        {
+          "rank": 5,
+          "n": 494,
+          "banned": 101,
+          "rate": 20.4,
+          "ci95": [
+            16.5,
+            24.5
+          ]
+        }
+      ],
+      "games_3_plus": {
+        "team_games": 216,
+        "series": 83,
+        "phase1_bans": 648,
+        "by_k": {
+          "3": {
+            "lists": {
+              "rerank": {
+                "hits": 296,
+                "recall": 45.7,
+                "recall_ci95": [
+                  41.8,
+                  49.8
+                ]
+              },
+              "sheet": {
+                "hits": 283,
+                "recall": 43.7,
+                "recall_ci95": [
+                  38.7,
+                  48.5
+                ]
+              },
+              "forecast": {
+                "hits": 290,
+                "recall": 44.8,
+                "recall_ci95": [
+                  40.8,
+                  48.6
+                ]
+              }
+            },
+            "differences": {
+              "rerank_vs_sheet": {
+                "recall_points": 2.0,
+                "recall_ci95": [
+                  -1.5,
+                  5.6
+                ]
+              },
+              "rerank_vs_forecast": {
+                "recall_points": 0.9,
+                "recall_ci95": [
+                  -2.9,
+                  4.6
+                ]
+              },
+              "forecast_vs_sheet": {
+                "recall_points": 1.1,
+                "recall_ci95": [
+                  -3.3,
+                  5.4
+                ]
+              }
+            }
+          },
+          "5": {
+            "lists": {
+              "rerank": {
+                "hits": 407,
+                "recall": 62.8,
+                "recall_ci95": [
+                  59.1,
+                  66.5
+                ]
+              },
+              "sheet": {
+                "hits": 382,
+                "recall": 59.0,
+                "recall_ci95": [
+                  54.7,
+                  63.4
+                ]
+              },
+              "forecast": {
+                "hits": 380,
+                "recall": 58.6,
+                "recall_ci95": [
+                  54.4,
+                  62.9
+                ]
+              }
+            },
+            "differences": {
+              "rerank_vs_sheet": {
+                "recall_points": 3.9,
+                "recall_ci95": [
+                  1.6,
+                  6.0
+                ]
+              },
+              "rerank_vs_forecast": {
+                "recall_points": 4.2,
+                "recall_ci95": [
+                  1.0,
+                  7.2
+                ]
+              },
+              "forecast_vs_sheet": {
+                "recall_points": -0.3,
+                "recall_ci95": [
+                  -4.2,
+                  3.8
+                ]
+              }
+            }
+          }
+        }
+      },
+      "candidate_ceiling": 99.2,
+      "train": {
+        "team_games": 1482,
+        "rows": 84143,
+        "iterations": 185,
+        "early_stopping": {
+          "fit_team_games": 958,
+          "validation_team_games": 524,
+          "best_iteration": 185
+        }
+      },
+      "protocol": {
+        "question": "does a reranker name more of the opponent's next-game phase-1 bans than the series' own ban sheet?",
+        "universe": "2026 LCS and LEC games 2+ with an earlier game in the series, both team perspectives, where the opponent has phase-1 bans in the feed",
+        "sheet": "the opponent's bans (either phase) earlier in this series, minus Fearless burns, ordered by phase-1 count, then total count, then latest game, then name; padded with its bans in its last 10 games before the series (count, then name), then with the 21-day global ban count",
+        "reranker": "spike B model A: LightGBM binary on draft-only features (in-series ban counts and recency, sheet rank, the opponent's pre-series bans, 21-day meta, the planning team's player pools and recent picks); candidates are the sheet's first 40 names plus the planning team's pool champions, minus burns; trained on 2025 only (early stopping on 2025-08..12, then refit on all 2025), never tuned on 2026. Two changes from the spike: a game whose champion the feed left empty counts in a player's pool total but its empty name is never a candidate (the spike scored it as a champion: 150 extra rows), and score ties break by sheet rank, then name (the spike kept set order)",
+        "forecast": "the ban forecast shipped before task 29 (build/model.txt, lint.forecast_vs_sheet's forecast list)",
+        "metric": "top-3 and top-5 recall of the opponent's real phase-1 bans (the first six bans of the game), ratio of sums",
+        "intervals": "paired 95% percentile bootstrap over whole series, 2000 resamples, seed 7",
+        "by_rank": "held-out share of rank-r names (r = 1..5) the opponent really banned in phase 1, for LIKELY_BAN's text"
+      },
+      "measured_on": {
+        "commit": "ae0f354bc9cc890dc060e595be7ee80dde536543",
+        "clean": true
+      }
     }
   },
   "series": {

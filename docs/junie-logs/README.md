@@ -8,7 +8,7 @@ One file per task in [../junie-tasks.md](../junie-tasks.md).
   - One turn covered two tasks: the second Task 20 turn finished Task 20 and started Task 22 just before the credits ran out. It is in task-20.md; task-22.md says so.
   - **Task 21 was reverted and is not in the product**: the credits ran out before Junie reported, the patch was not committed, and the plugin stayed at 1.0.1 until Task 25.
   - Junie also began Task 23 at the end of `session-261206-195546-ffsv` (reading only, no file edits) when the credits ran out; that turn is not exported.
-- **Tasks 23-28** were done by Claude Code after the Junie credits ran out. There is no Junie log for them.
+- **Tasks 23-29** were done by Claude Code after the Junie credits ran out. There is no Junie log for them.
 
 How the files were cleaned: colour codes stripped, and local paths shortened (the repo to `<repo>`, Junie's temporary directory to `<workdir>`, the home directory to `~`). In the task 12-22 transcripts, in addition:
 

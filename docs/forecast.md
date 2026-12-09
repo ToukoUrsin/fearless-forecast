@@ -1,6 +1,6 @@
 # The series forecast (earlier work)
 
-Before the Draft Linter, this project was a series forecast: a LightGBM model that ranks the next ban or pick of a Fearless draft. Its screens (Series, Replay, Plan) are still in the app, reached from the last link on the Proof screen ("Earlier work: the series forecast") and by their old addresses (`#series`, `#replay`, `#plan`). The Linter's "likely bans next game" and its `FORECAST_BAN` notes use this model. Every figure below is in [numbers.json](../numbers.json).
+Before the Draft Linter, this project was a series forecast: a LightGBM model that ranks the next ban or pick of a Fearless draft. Its screens (Series, Replay, Plan) are still in the app, reached from the last link on the Proof screen ("Earlier work: the series forecast") and by their old addresses (`#series`, `#replay`, `#plan`). Until Task 29 the Linter's "likely bans next game" and its `FORECAST_BAN` notes used this model; `LIKELY_BAN` now comes from the ban reranker (`ff/ban_rerank.py`, see the README). Every figure below is in [numbers.json](../numbers.json).
 
 ## The number
 

@@ -55,7 +55,7 @@ export function seriesSummary(facts, results = []) {
   const { score } = format;
   if (results.length) {
     const hits = results.filter((result) => result.hit).length;
-    return `${hits} of ${results.length} repeat-ban warnings came true. ${endLabel(format)}.`;
+    return `${hits} of ${results.length} ban warnings came true. ${endLabel(format)}.`;
   }
   if (format.ended) return `Series ended ${score.cloud9}–${score.opponent}.`;
   return `No more real games are in the data (${format.endReason}).`;

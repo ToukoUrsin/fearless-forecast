@@ -96,46 +96,51 @@ test("invalid API requests fail with a client error", async () => {
     body: "not-json" });
   assert.equal(response.status, 400);
 });
-// A hand-made model with no trees: the shortlist order decides, and LYON's ban habit puts Vi first.
-async function writeTinyForecast(dir, champions) {
-  const zeros = () => champions.map(() => 0);
-  const habit = (banned) => ({ bans: champions.map((name) => (name === banned ? 5 : 0)), picks: zeros(), banned_against: zeros() });
-  const team = (id, name, banned) => ({ id, name, banned_30d: zeros(), history: habit(banned),
-    players: [{ id: `${id}-1`, name: `${name} One`, role: 0, counts: zeros(), recent: zeros(), days_since: champions.map(() => 999) }] });
-  await writeFile(join(dir, "model.json"), JSON.stringify({ feature_names: [], champions, shortlist: 8, trees: [],
-    similarity: champions.map((_, i) => champions.map((__, j) => (i === j ? 1 : 0))) }));
-  await writeFile(join(dir, "teams.json"), JSON.stringify({ as_of: "2026-10-01", champion_roles: [],
-    meta: { pick: zeros(), pres: zeros(), ban: zeros(), recent: zeros() },
-    teams: [team("c9", "Cloud9 Kia", ""), team("lyon", "LYON", "Vi")] }));
+
+// Task 29: a one-tree ban reranker (a champion the opponent banned in phase 1 earlier in the series scores 1) and a
+// rerank table for the LYON fixture, as ff/ban_rerank.py writes them.
+const RERANK_FEATURES = ["s_p1", "s_tot", "s_last", "s_gap", "n_earlier", "sheet_rank", "pre10", "pre10_p1", "meta", "own_pool",
+  "own_pool90", "own_role_hint", "t_pick10", "cand_owner_share"];
+
+async function writeTinyRerank(dir) {
+  await writeFile(join(dir, "ban_rerank.json"), JSON.stringify({ features: RERANK_FEATURES, top: 5, iterations: 1,
+    trees: [{ split_feature: 0, threshold: 0.5, decision_type: "<=", default_left: true, missing_type: "None",
+      left_child: { leaf_value: 0 }, right_child: { leaf_value: 1 } }] }));
+  await mkdir(join(dir, "rerank"), { recursive: true });
+  await writeFile(join(dir, "rerank", "3000378.json"), JSON.stringify({ series: "3000378",
+    teams: { c9: { pre: { bans: {}, p1: {} }, tpick: {} }, lyon: { pre: { bans: { Karma: 3 }, p1: { Karma: 2 } }, tpick: {} } },
+    games: {}, latest: { meta: { counts: { Rell: 4 }, games: 2 },
+      players: { c9: [{ id: "c-mid", role: 2, pool: { Azir: 6 }, pool90: { Azir: 2 } }] } } }));
 }
 
-test("POST /api/lint adds FORECAST_BAN from the same forecast model as the board", async () => {
-  const facts = JSON.parse(await readFile(join(dataDir, "3000378.json"), "utf8"));
-  await writeTinyForecast(dataDir, facts.champions);
-  // A past series reads the form as of the plan's next game (ff/form_export.py): game 3 here, and none for game 2.
-  const teams = JSON.parse(await readFile(join(dataDir, "teams.json"), "utf8"));
-  await mkdir(join(dataDir, "form"), { recursive: true });
-  await writeFile(join(dataDir, "form", "3000378-3.json"), JSON.stringify({ series_id: "3000378", game: 3,
-    as_of: "2026-10-03T22:00:00Z", meta: teams.meta, teams: teams.teams, champion_roles: [] }));
-  const forecastServer = createServer({ webRoot: join(root, "web"), lintDir: dataDir, numbersPath, dataRoot: dataDir });
-  await new Promise((resolveListen) => forecastServer.listen(0, "127.0.0.1", resolveListen));
+test("POST /api/lint adds LIKELY_BAN from the same ban reranker as the board, in place of REPEAT_BAN on that line", async () => {
+  // Its own data dir: the shared server keeps linting without a reranker (REPEAT_BAN) in the other tests.
+  const rerankDir = join(dataDir, "with-rerank");
+  await mkdir(rerankDir, { recursive: true });
+  await cp(join(root, "tests/fixtures/lint_lyon.json"), join(rerankDir, "3000378.json"));
+  await writeTinyRerank(rerankDir);
+  const rates = JSON.parse(await readFile(numbersPath, "utf8"));
+  const rerankNumbers = join(dataDir, "numbers-rerank.json");
+  rates.lint.ban_rerank = { by_rank: [{ rank: 1, n: 494, banned: 361, rate: 73.1 }] };
+  await writeFile(rerankNumbers, JSON.stringify(rates));
+  const rerankServer = createServer({ webRoot: join(root, "web"), lintDir: rerankDir, numbersPath: rerankNumbers, dataRoot: rerankDir });
+  await new Promise((resolveListen) => rerankServer.listen(0, "127.0.0.1", resolveListen));
+  const post = (plan) => fetch(`http://127.0.0.1:${rerankServer.address().port}/api/lint`, { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ series: "3000378", plan }) }).then((response) => response.json());
   try {
-    const response = await fetch(`http://127.0.0.1:${forecastServer.address().port}/api/lint`, { method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ series: "3000378", plan: "series 3000378 # played through 2\ngame 3\njungle: Vi" }) });
-    const body = await response.json();
-    const note = body.diagnostics.find((item) => item.code === "FORECAST_BAN");
-    assert.equal(note.severity, "info");
-    assert.equal(note.message, "LYON's forecast puts Vi in its top 5 bans for game 3 "
-      + "(on 2026 data the real ban was in the forecast's top 5 on 57.7% of ban turns).");
-    assert.deepEqual(body.diagnostics.map((item) => item.severity), ["warning", "info"]);
-    // No form as of game 2 of this past series: no forecast note, never one from the latest form (later games).
-    const early = await fetch(`http://127.0.0.1:${forecastServer.address().port}/api/lint`, { method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ series: "3000378", plan: "series 3000378 # played through 1\ngame 2\njungle: Vi" }) }).then((response) => response.json());
-    assert.equal(early.diagnostics.some((item) => item.code === "FORECAST_BAN"), false);
+    const body = await post("series 3000378 # played through 2\ngame 3\njungle: Vi");
+    assert.deepEqual(body.diagnostics.map((item) => item.code), ["LIKELY_BAN"]);
+    const [warning] = body.diagnostics;
+    assert.equal(warning.severity, "warning");
+    assert.equal(warning.message, "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5); banned in phase 1 of G1, G2. "
+      + "Held out: rank-1 names were banned 73% (n=494).");
+    assert.ok(warning.fixes.length > 0 && warning.fixes.every((fix) => fix.replacement.startsWith("jungle: ")));
+    assert.deepEqual(Object.keys(warning).sort(), ["code", "col", "evidence", "fixes", "len", "line", "message", "severity", "source"]);
+    // Before any game is played there is no list (the reranker needs an earlier game of the series).
+    const early = await post("series 3000378 # played through 0\ngame 1\njungle: Vi");
+    assert.equal(early.diagnostics.some((item) => item.code === "LIKELY_BAN"), false);
   } finally {
-    await new Promise((resolveClose) => forecastServer.close(resolveClose));
+    await new Promise((resolveClose) => rerankServer.close(resolveClose));
   }
 });
 

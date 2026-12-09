@@ -52,14 +52,29 @@ def next_doc(facts):
             "fearless": "both", "meta_bans": [], "teams": [own, lyon]}
 
 
-def form_doc(teams, series_id, game):
-    """A per-game form file (ff/form_export.py's shape) from the tiny forecast's teams."""
-    return {"series_id": series_id, "game": game, "as_of": "2026-10-01T00:00:00Z", "meta": teams["meta"],
-            "teams": teams["teams"], "champion_roles": []}
+RERANK_FEATURES = ["s_p1", "s_tot", "s_last", "s_gap", "n_earlier", "sheet_rank", "pre10", "pre10_p1", "meta", "own_pool",
+                   "own_pool90", "own_role_hint", "t_pick10", "cand_owner_share"]
+# One tree: a champion the opponent banned in phase 1 earlier in the series scores 1, the rest 0 (ties: the ban sheet).
+TINY_RERANK = {"features": RERANK_FEATURES, "top": 5, "iterations": 1, "trees": [
+    {"split_feature": 0, "threshold": 0.5, "decision_type": "<=", "default_left": True, "missing_type": "None",
+     "left_child": {"leaf_value": 0}, "right_child": {"leaf_value": 1}}]}
 
 
-def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, forecast=True, ended=False, forms=True,
-                 phase2=False):
+def rerank_table(facts):
+    """A rerank table (ff/ban_rerank.py's shape) for a series from the fixture: LYON banned Karma before the series,
+    Rell is the meta ban and Cloud9 Kia's players own their fixture pools."""
+    roles = {"top": 0, "jungle": 1, "mid": 2, "bot": 3, "support": 4}
+    own = next(team for team in facts["teams"] if team["name"] == "Cloud9 Kia")
+    players = [{"id": p["id"], "role": roles[p["role"]], "pool": {e["champion"]: e["games"] for e in p.get("pool", [])},
+                "pool90": {}} for p in own["players"]]
+    return {"series": facts["id"], "teams": {own["id"]: {"pre": {"bans": {}, "p1": {}}, "tpick": {}},
+                                             "lyon": {"pre": {"bans": {"Karma": 3}, "p1": {"Karma": 2}}, "tpick": {}}},
+            "games": {}, "latest": {"meta": {"counts": {"Rell": 4}, "games": 2}, "players": {own["id"]: players}}}
+
+
+def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, ended=False, phase2=False, rerank=False):
+    """Without rerank the board has no ban reranker (it falls back to REPEAT_BAN and the ban habit); with it, the tiny
+    one-tree reranker above."""
     index = {"series": [
         {"id": "3000499", "date": "2026-10-12", "league": "LCS", "event": "LCS 2026 Split 3",
          "teams": ["LYON", "Cloud9 Kia"], "games": 4, "best_of": 5},
@@ -96,6 +111,9 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
         "repeat_ban": {"warned": 5, "came_true": 3, "precision": 60.0},
         "meta": {"warned": 5, "came_true": 2, "precision": 40.0}}},
         "test": {"bans": {"model": {"top5": 57.7}}}}
+    if rerank:
+        numbers["lint"]["ban_rerank"] = {"by_rank": [{"rank": r, "n": 494, "banned": b, "rate": round(100 * b / 494, 1)}
+                                                     for r, b in ((1, 361), (2, 280), (3, 230), (4, 190), (5, 160))]}
     if real_numbers:
         numbers = json.loads((ROOT / "numbers.json").read_text())
         facts["pool_years"] = {"from": 2025, "to": 2026}
@@ -110,7 +128,7 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
     if upcoming:
         index["next"] = [{"id": "lyon", "name": "LYON", "league": "LCS", "series": 2}]
     model, teams = tiny_forecast(facts["champions"])
-    form_index = {series_id: [1, 2, 3, 4, 5] for series_id in ("3000378", "3000499", "3000300")} if forms else {}
+    tables = {doc["id"]: rerank_table(doc) for doc in (facts, second_facts, third_facts)}
 
     def handle(route):
         request = route.request
@@ -125,7 +143,12 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
             return route.fulfill(content_type="application/json", body=json.dumps(third_facts))
         if path == "/data/lint/next.json" and upcoming:
             return route.fulfill(content_type="application/json", body=json.dumps(upcoming_doc))
-        if path == "/data/model.json" and not forecast:
+        if path == "/data/ban_rerank.json" or path.startswith("/data/lint/rerank/"):
+            table = re.fullmatch(r"/data/lint/rerank/(\w+)\.json", path)
+            if rerank and path == "/data/ban_rerank.json":
+                return route.fulfill(content_type="application/json", body=json.dumps(TINY_RERANK))
+            if rerank and table and table.group(1) in tables:
+                return route.fulfill(content_type="application/json", body=json.dumps(tables[table.group(1)]))
             return route.fulfill(status=404, body="not found")
         if path == "/data/lint/3000499.json":
             return route.fulfill(content_type="application/json", body=json.dumps(second_facts))
@@ -143,12 +166,6 @@ def make_handler(real_numbers=False, bo3=False, upcoming=False, habit=False, for
             return route.fulfill(content_type="application/json", body=json.dumps(teams))
         if path.startswith("/data/snapshots/"):
             return route.fulfill(status=404, body="not found")
-        if path == "/data/lint/form/index.json":
-            return route.fulfill(content_type="application/json", body=json.dumps(form_index))
-        form = re.fullmatch(r"/data/lint/form/(\d+)-(\d)\.json", path)
-        if form and int(form.group(2)) in form_index.get(form.group(1), []):
-            return route.fulfill(content_type="application/json",
-                                 body=json.dumps(form_doc(teams, form.group(1), int(form.group(2)))))
         name = unquote(path.lstrip("/")) or "index.html"
         file = (WEB / name).resolve()
         if not file.is_relative_to(WEB) or not file.is_file():
@@ -345,7 +362,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         page.locator('.lint-game[data-game="3"] .lint-game-results').get_by_text(
             "Vi re-banned by LYON, you swapped it out.", exact=True).wait_for()
         assert page.locator(".lint-hero-text").inner_text() == (
-            "Game 3: LYON banned Vi again, you swapped it out. 1 of 1 repeat-ban warnings came true.")
+            "Game 3: LYON banned Vi again, you swapped it out. 1 of 1 ban warnings came true.")
         page.get_by_role("heading", name="Plan for game 4").wait_for()
         page.get_by_role("button", name="Play the next real game").click()
         page.get_by_role("heading", name="No more real games: Cloud9 Kia 1–1 LYON").wait_for()
@@ -354,7 +371,7 @@ def test_linter_at_phone_and_desktop_and_capture_screenshots():
         assert ended.is_disabled()
         colours = ended.evaluate("node => [getComputedStyle(node).color, getComputedStyle(node).backgroundColor]")
         assert colours[0] != colours[1] and colours[1] != "rgb(22, 21, 15)", colours
-        page.get_by_text("1 of 1 repeat-ban warnings came true. No more games.", exact=True).wait_for()
+        page.get_by_text("1 of 1 ban warnings came true. No more games.", exact=True).wait_for()
         page.screenshot(path=str(shots / "lint-played.png"), full_page=True)
 
         plan_before_reload = page.locator(".lint-text").input_value()
@@ -396,16 +413,9 @@ def test_linter_runway_forecast_history_and_one_product():
         assert page.locator(".skip").inner_text() == "Skip to the board"
         assert page.locator(".nav a").all_text_contents() == ["Linter", "Proof"]
 
-        forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
-        forecast.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
-        for game in (4, 5):
-            page.locator(f'.lint-game[data-game="{game}"] .lint-forecast h5').get_by_text(
-                f"LYON's likely first bans, game {game}", exact=True).wait_for()
-        assert forecast.locator("li").count() == 5
-        assert forecast.locator("li").first.inner_text().startswith("Vi")
-        page.locator(".lint-notes summary").click()
-        page.get_by_text("LYON's forecast puts Vi in its top 5 bans for game 3 (on 2026 data the real ban was in the "
-                         "forecast's top 5 on 57.7% of ban turns).", exact=True).wait_for()
+        # Without the ban reranker the board still works: no likely-ban list, REPEAT_BAN leads.
+        assert page.locator(".lint-forecast:not(.lint-habit)").count() == 0
+        assert page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]').count() == 0
         runway = page.locator('.lint-game[data-game="3"] .lint-runway')
         assert "Blaber 3 left" in runway.inner_text()
         page.screenshot(path=str(shots / "lint-default-1440x830.png"), full_page=False)
@@ -496,11 +506,11 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
 
         page.evaluate("location.hash = '#proof'")
         repeat = numbers["lint"]["methods"]["repeat_ban"]
-        assert page.locator("[data-screen=proof] .tally-n").first.inner_text() == f"{repeat['precision']:.1f}%"
+        assert page.locator("[data-screen=proof] .tally-n:not(.rerank-n)").first.inner_text() == f"{repeat['precision']:.1f}%"
         simple = {key: numbers["lint"]["methods"][key]["precision"] for key in ("meta", "own_last10", "union")}
         best = max(simple, key=simple.get)
-        figures = page.locator("[data-screen=proof] .figures").first.inner_text()
-        assert f"{simple[best]:.1f}%" in figures
+        figures = page.locator("[data-screen=proof] .figures").all_inner_texts()
+        assert any(f"{simple[best]:.1f}%" in block for block in figures), figures
         gap = numbers["lint"]["differences"][f"repeat_ban_vs_{best}"]
         assert f"+{gap['points']:.1f}" in page.locator("[data-screen=proof]").inner_text()
         runway = numbers["lint"]["runway"]
@@ -509,7 +519,13 @@ def test_one_product_fits_390_and_keeps_the_typed_text():
         assert table.first.locator("td").first.inner_text() == f"{runway['off_pool']:,} of {runway['warned']:,}"
         evidence = numbers["lint"].get("by_evidence") or []
         assert page.locator(".proof-evidence tbody tr").count() == len(evidence)
-        assert f"{numbers['test']['bans']['model']['top5']:.1f}%" in page.locator(".lint-forecast-rate").inner_text()
+        rerank = numbers["lint"].get("ban_rerank")
+        if rerank:
+            five = rerank["by_k"]["5"]
+            assert page.locator("[data-screen=proof] .tally-n").first.inner_text() == signed(
+                five["differences"]["rerank_vs_sheet"]["recall_points"])
+            block = page.locator(".proof-rerank").inner_text()
+            assert f"{five['lists']['rerank']['recall']:.1f}%" in block and f"{five['lists']['sheet']['recall']:.1f}%" in block
         page.get_by_role("heading", name="Earlier work: the series forecast").wait_for()
         link = page.locator(".quiet-link a", has_text="Earlier work: the series forecast")
         assert link.get_attribute("href") == "#series"
@@ -573,15 +589,16 @@ def test_task25_board_markers_role_order_replan_defaults_and_bans():
         restarted = page.locator(".lint-text").input_value()
         assert restarted.startswith("series 3000378 # played through 0"), restarted
         assert "# played · real draft" not in restarted
-        # Auto-fill adds no diagnostic of its own: Gnar, Jinx and Vi are LYON's forecast first bans and Yone is a meta ban.
-        assert "game 1\ntop: Renekton\njungle: Viego\nmid: Seraphine\nbot: Kai'Sa\nsupport: Lulu" in restarted, restarted
+        # Auto-fill adds no diagnostic of its own: Yone is a meta ban. Before game 1 there is no likely-ban list (the ban
+        # reranker needs an earlier game of the series), so the most-played champions stay in.
+        assert "game 1\ntop: Gnar\njungle: Vi\nmid: Seraphine\nbot: Jinx\nsupport: Lulu" in restarted, restarted
 
         # Any other series opens with each Cloud9 Kia player's most-played champion still open.
         page.locator("#lint-series").select_option("3000499")
         page.get_by_role("heading", name="Plan for game 3").wait_for()
         default = page.locator(".lint-text").input_value()
-        # Kai'Sa would leave Zven one bot champion (POOL_RUNWAY) and Lulu is a forecast first ban: the fill moves on.
-        assert "game 3\ntop: Renekton\njungle: Viego\nmid: Seraphine\nbot: Varus\nsupport: Rakan" in default, default
+        # Kai'Sa would leave Zven one bot champion (POOL_RUNWAY): the fill moves on.
+        assert "game 3\ntop: Renekton\njungle: Viego\nmid: Seraphine\nbot: Varus\nsupport: Lulu" in default, default
         assert page.locator(".lint-status").inner_text() == "Plan builds: 0 errors, 0 warnings"
         browser.close()
 
@@ -591,7 +608,7 @@ def test_task25_ban_habit_stands_in_without_the_forecast_model():
     with sync_playwright() as playwright:
         browser = launch(playwright)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
-        page.route("**/*", make_handler(habit=True, forecast=False))
+        page.route("**/*", make_handler(habit=True))
         page.goto("http://fearless.test/#lint?series=3000499", wait_until="networkidle")
         page.get_by_role("heading", name="Plan for game 3").wait_for()
         for game in (3, 4, 5):
@@ -677,12 +694,17 @@ def test_default_load_has_no_failed_requests_and_earlier_work_strip():
                 page.get_by_role("heading", name="Plan for game 3").wait_for()
                 page.wait_for_timeout(500)
                 assert failed == [], (width, failed)
+                # Task 29: the demo opens on LIKELY_BAN for Vi, from the ban reranker via /api/lint.
+                page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON likely bans Vi')")
+                if width == 1440:
+                    assert page.locator(".lint-hero").evaluate("node => node.getBoundingClientRect().bottom <= innerHeight")
+                    page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]').first.wait_for()
                 strip = page.locator(".earlier-strip")
                 assert strip.is_hidden()
                 for screen in ("series", "replay", "plan"):
                     page.evaluate(f"location.hash = '#{screen}'")
                     strip.wait_for(state="visible")
-                    assert strip.inner_text() == "Earlier work: the forecast model behind 'likely bans'. Back to the Linter"
+                    assert strip.inner_text() == "Earlier work: the series forecast model, before the ban reranker. Back to the Linter"
                     assert strip.get_by_role("link", name="Back to the Linter").get_attribute("href") == "#lint"
                 page.evaluate("location.hash = '#proof'")
                 strip.wait_for(state="hidden")
@@ -850,7 +872,9 @@ def test_task26_board_swaps_match_the_api_and_the_empty_status_stays_in_view():
             expected = [{"code": item["code"], "line": item["line"], "fixes": [fix["label"] for fix in item["fixes"]]}
                         for item in api["diagnostics"] if item["severity"] != "info" or item["code"] in ("PRESSURE_BAN", "REPEAT_BAN_P2")]
             assert board == expected, (board, expected)
-            assert any(item["code"] == "REPEAT_BAN" and item["fixes"] for item in board), board
+            # Vi is LYON's repeat ban and a likely ban: one LIKELY_BAN with the swaps, no second REPEAT_BAN on the line.
+            assert any(item["code"] == "LIKELY_BAN" and item["fixes"] for item in board), board
+            assert not any(item["code"] == "REPEAT_BAN" for item in board), board
 
             # Empty the plan with the keyboard, as a coach would: the status next to the text stays in view.
             page.locator(".lint-text").focus()
@@ -955,9 +979,8 @@ def signed(x):
     return ("\u2212" if x < 0 else "+") + f"{abs(x):.1f}"
 
 
-def test_task28_phase_two_bans_form_as_of_the_game_real_picks_and_proof_units():
-    """Phase-1 and phase-2 bans are listed apart and a phase-2 repeat is a visible REPEAT_BAN_P2 note; a past series
-    forecasts from the form as of the game (or hides the forecast); the sheet sentence shows once; the picker says
+def test_task28_phase_two_bans_real_picks_and_proof_units():
+    """Phase-1 and phase-2 bans are listed apart and a phase-2 repeat is a visible REPEAT_BAN_P2 note; the picker says
     "planned" for a champion only planned earlier; a past series opens on the picks really played; Proof differences
     are in points."""
     sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
@@ -975,15 +998,6 @@ def test_task28_phase_two_bans_form_as_of_the_game_real_picks_and_proof_units():
         assert phase1.locator(".lint-state-chip.is-repeat").get_by_text("Vi ×2", exact=True).count() == 1
         assert phase2.locator(".lint-state-chip.is-repeat").get_by_text("Akali ×2", exact=True).count() == 1
         assert "Akali" not in phase1.text_content()
-
-        # The forecast reads the form as of game 3, never the latest form; the sheet sentence shows once.
-        forecast = page.locator('.lint-game[data-game="3"] .lint-forecast')
-        forecast.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
-        assert "Form as of game 3 of this series" in forecast.text_content()
-        assert "Latest form" not in page.locator(".lint-board-col").text_content()
-        if numbers.get("lint", {}).get("forecast_vs_sheet"):
-            assert page.locator(".lint-forecast-measured").count() == 1
-            assert page.locator('.lint-game[data-game="3"] .lint-forecast-measured').count() == 1
 
         # Akali at mid: a visible phase-2 note, the hero and the mid badge say so.
         page.locator(".lint-hero-fixes .lint-fix").first.click()
@@ -1021,17 +1035,6 @@ def test_task28_phase_two_bans_form_as_of_the_game_real_picks_and_proof_units():
             assert (f"REPEAT_BAN vs meta: {signed(meta['points'])} points; 95% interval {signed(lo)} to {signed(hi)}."
                     in lines), lines
 
-        # Without a form file for the game the forecast is hidden, never read from the latest form.
-        hidden = browser.new_page(viewport={"width": 1440, "height": 900})
-        hidden.route("**/*", make_handler(forms=False))
-        hidden.goto("http://fearless.test/", wait_until="networkidle")
-        hidden.get_by_role("heading", name="Plan for game 3").wait_for()
-        hidden.locator('.lint-game[data-game="3"] .lint-forecast-note').get_by_text(
-            "LYON's ban forecast is hidden: there is no form as of game 3 of this series, and the latest form would use "
-            "games played after it.", exact=True).wait_for()
-        assert hidden.locator(".lint-forecast:not(.lint-habit)").count() == 0
-        assert "Latest form" not in hidden.locator(".lint-board-col").text_content()
-
         # A past series other than the demo opens on the picks Cloud9 Kia really played in that game.
         real = browser.new_page(viewport={"width": 1440, "height": 900})
         real.route("**/*", make_handler())
@@ -1045,4 +1048,53 @@ def test_task28_phase_two_bans_form_as_of_the_game_real_picks_and_proof_units():
         real.get_by_role("button", name="Play the next real game").click()
         real.get_by_role("heading", name="Plan for game 3").wait_for()
         assert "game 2 # played · real draft" in real.locator(".lint-text").input_value()
+        browser.close()
+
+
+def test_task29_likely_ban_from_the_ban_reranker_on_the_board():
+    """With the ban reranker in, the demo opens on LIKELY_BAN for Vi (rank 1, with the repeat evidence folded in) on
+    the first screen, REPEAT_BAN does not fire on that line too, the game panels list five names with held-out rates,
+    and the hero's one-click swap clears it; with the measured numbers the sheet sentence shows once."""
+    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    numbers = json.loads((ROOT / "numbers.json").read_text())
+    shots = Path(os.environ.get("LINT_SCREENSHOTS_DIR", ROOT / "build")) / "t29"
+    shots.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = launch(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.route("**/*", make_handler(rerank=True))
+        page.goto("http://fearless.test/", wait_until="networkidle")
+        page.get_by_role("heading", name="Plan for game 3").wait_for()
+        page.wait_for_function("document.querySelector('.lint-hero-text').textContent.startsWith('LYON likely bans')")
+        assert page.locator(".lint-hero-text").inner_text() == (
+            "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2. "
+            "Your game 3 plan still has Vi.")
+        assert page.locator(".lint-hero").evaluate("node => node.getBoundingClientRect().bottom <= innerHeight")
+        likely = page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]', has_text="likely bans Vi")
+        likely.get_by_text("LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5); banned in phase 1 of G1, G2. "
+                           "Held out: rank-1 names were banned 73% (n=494).", exact=False).wait_for()
+        assert page.locator('.lint-diagnostic[data-code="REPEAT_BAN"]').count() == 0
+        assert page.locator('.lint-game[data-game="3"] .lint-role[data-role="jungle"] .lint-badge').inner_text() == "LIKELY_BAN"
+
+        panel = page.locator('.lint-game[data-game="3"] .lint-forecast')
+        panel.get_by_role("heading", name="LYON's likely first bans, game 3").wait_for()
+        items = panel.locator("li")
+        assert items.count() == 5
+        assert items.first.inner_text().startswith("Vi") and "73%" in items.first.inner_text()
+        assert items.nth(1).inner_text().startswith("Ahri")
+        page.screenshot(path=str(shots / "likely-ban-1440x900.png"), full_page=False)
+
+        page.locator(".lint-hero-fixes").get_by_role("button", name="Swap to Viego (Cloud9's jungle, 8 games)").click()
+        page.wait_for_function("!document.querySelector('.lint-hero-text').textContent.includes('likely bans Vi')")
+        assert "jungle: Viego" in page.locator(".lint-text").input_value()
+        assert page.locator('.lint-diagnostic[data-code="LIKELY_BAN"]', has_text="likely bans Vi").count() == 0
+
+        if numbers.get("lint", {}).get("ban_rerank", {}).get("by_k"):
+            measured = browser.new_page(viewport={"width": 1440, "height": 900})
+            measured.route("**/*", make_handler(rerank=True, real_numbers=True))
+            measured.goto("http://fearless.test/", wait_until="networkidle")
+            measured.locator('.lint-game[data-game="3"] .lint-forecast li').first.wait_for()
+            sentence = measured.locator(".lint-forecast-measured")
+            assert sentence.count() == 1
+            assert sentence.inner_text().startswith("5-name ban list: ")
         browser.close()

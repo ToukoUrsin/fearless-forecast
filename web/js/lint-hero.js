@@ -23,6 +23,26 @@ function headline(diagnostic, pick, facts, plan, target) {
   return "";
 }
 
+// LIKELY_BAN on the target game, from its message (the board may get it from /api/lint, which keeps the documented
+// fields only): "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2.
+// Your game 3 plan still has Vi."
+function likelyHeadline(diagnostic, pick, facts, target) {
+  const message = String(diagnostic.message || "");
+  const rank = message.match(/\(rank (\d+) of (\d+)\)/);
+  if (!rank) return "";
+  const repeat = message.match(/banned in phase 1 of ((?:G\d+(?:, )?)+)/);
+  const games = repeat ? repeat[1].split(", ").map((name) => Number(name.slice(1))) : [];
+  const opponent = opponentOf(facts)?.name || "The opponent";
+  return `${opponent} likely bans ${pick.champion} in phase 1 of game ${target} (rank ${rank[1]} of ${rank[2]})`
+    + `${games.length ? `, and banned it in phase 1 of ${gameNames(games)}` : ""}. Your game ${target} plan still has ${pick.champion}.`;
+}
+
+function likelyOrder(diagnostic) {
+  const message = String(diagnostic.message || "");
+  const rank = Number(message.match(/\(rank (\d+) of/)?.[1] || 9);
+  return (/banned in phase 1 of G/.test(message) ? 0 : 10) + rank;
+}
+
 function playedHeadline(facts, target, warned) {
   if (!warned.size) return null;
   const opponent = opponentOf(facts);
@@ -42,11 +62,11 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
       const results = (walked || []).flatMap((entry) => entry.results || []);
       const result = latest.results?.find((item) => item.hit) || latest.results?.[0];
       const opponent = result?.opponent || opponentOf(facts)?.name || "The opponent";
-      const payoff = !result ? `Game ${played} played: no repeat-ban warnings in that plan.`
+      const payoff = !result ? `Game ${played} played: no ban warnings in that plan.`
         : result.hit ? `Game ${played}: ${opponent} banned ${result.champion} again${result.swapped ? ", you swapped it out" : ""}.`
           : `Game ${played}: ${opponent} did not ban ${result.champion} this time.`;
       const tally = results.length
-        ? ` ${results.filter((item) => item.hit).length} of ${results.length} repeat-ban warnings came true.` : "";
+        ? ` ${results.filter((item) => item.hit).length} of ${results.length} ban warnings came true.` : "";
       return { tone: "played", text: `${payoff}${tally}`, diagnostic: null };
     }
   }
@@ -55,6 +75,9 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
     && picks.some((pick) => pick.line === diagnostic.line));
   const fearless = forTarget("FEARLESS");
   const repeat = forTarget("REPEAT_BAN");
+  // The likely ban to lead with: one the opponent already banned in this series first, then the highest rank.
+  const likely = (diagnostics || []).filter((diagnostic) => diagnostic.code === "LIKELY_BAN"
+    && picks.some((pick) => pick.line === diagnostic.line)).sort((a, b) => likelyOrder(a) - likelyOrder(b))[0];
 
   if (fearless) {
     const pick = targetPick(plan, target, fearless);
@@ -66,6 +89,13 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
   if (played === target) {
     const outcome = playedHeadline(facts, target, warned instanceof Set ? warned : new Set(warned || []));
     if (outcome) return { ...outcome, diagnostic: null };
+  }
+
+  if (likely) {
+    const pick = targetPick(plan, target, likely);
+    const text = pick && likelyHeadline(likely, pick, facts, target);
+    if (text) return { tone: "warning", text,
+      diagnostic: { ...likely, fixes: (likely.fixes || []).slice(0, 2) } };
   }
 
   if (repeat) {

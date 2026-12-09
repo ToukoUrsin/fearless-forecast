@@ -717,7 +717,6 @@ input::placeholder { color: var(--ink-2); opacity: 1; }
 .quiet-link a { color: var(--ink-2); }
 .proof-evidence .is-thin th, .proof-evidence .is-thin td { color: var(--ink-2); }
 .ban-table td.ci { display: table-cell; }
-.lint-forecast-rate { margin-top: var(--s4); }
 
 /* Task 24: the forecast screens say what they are and lead back to the Linter. */
 .earlier-strip { margin: 0 0 var(--s4); padding: var(--s2) var(--s3); border-left: 3px solid var(--ink-2); background: var(--paper-2); font: 500 0.9375rem/1.4 var(--data); color: var(--ink-2); }

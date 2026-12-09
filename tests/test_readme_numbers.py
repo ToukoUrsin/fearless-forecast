@@ -190,7 +190,7 @@ def test_readme_states_lint_counts_in_one_place():
 def test_readme_counts_the_task_briefs():
     briefs = len(re.findall(r"^## Task ", (ROOT / "docs" / "junie-tasks.md").read_text(), re.M))
     words = {22: "twenty-two", 23: "twenty-three", 24: "twenty-four", 25: "twenty-five", 26: "twenty-six", 27: "twenty-seven",
-             28: "twenty-eight"}
+             28: "twenty-eight", 29: "twenty-nine"}
     assert f"from {words[briefs]} task briefs" in readme()
 
 
@@ -203,21 +203,47 @@ def test_readme_links_point_at_the_live_app():
 
 
 
-def test_readme_forecast_vs_sheet_matches_numbers_json():
-    """Task 27: the forecast against the coach's ban sheet, as measured (lint.forecast_vs_sheet)."""
-    block = numbers()["lint"]["forecast_vs_sheet"]
+RERANK_ROWS = (("rerank", "Ban reranker (LIKELY_BAN)"), ("sheet", "Ban sheet (the series' own bans)"),
+               ("forecast", "Old ban forecast (Tasks 22-28)"))
+
+
+def rerank_headline(block):
+    """web/js/ban-rerank.js rerankHeadline(): the sentence the board, Proof and the README share."""
+    five, three = block["by_k"]["5"], block["by_k"]["3"]
+    d5, d3 = five["differences"]["rerank_vs_sheet"], three["differences"]["rerank_vs_sheet"]
+
+    def bracket(ci):
+        return f"[{ci[0]:.1f}, {ci[1]:.1f}]"
+
+    main = (f"5-name ban list: {five['lists']['rerank']['recall']:.1f}% of the opponent's real phase-1 bans vs "
+            f"{five['lists']['sheet']['recall']:.1f}% for the series' own ban sheet ({signed(d5['recall_points'])} points "
+            f"{bracket(d5['recall_ci95'])}, {block['team_games']:,} held-out 2026 team-games, {block['series']:,} series).")
+    at3 = f"{signed(d3['recall_points'])} {bracket(d3['recall_ci95'])}"
+    tie = d3["recall_ci95"][0] <= 0 <= d3["recall_ci95"][1]
+    return main + (f" At 3 names they tie ({at3})." if tie else f" At 3 names: {at3} points.")
+
+
+def test_readme_ban_rerank_matches_numbers_json():
+    """Task 29: the ban reranker behind LIKELY_BAN against the series' own ban sheet (lint.ban_rerank)."""
+    block = numbers()["lint"]["ban_rerank"]
     text = readme()
-    assert f"On {block['team_games']:,} team-games from {block['series']} series" in text
-    for key, label in (("forecast", "Ban forecast"), ("sheet", "Ban sheet (their earlier bans in the series)")):
+    assert rerank_headline(block) in text.split("## Try it")[0]
+    flat = text.replace("–", "-")
+    assert (f"On {block['team_games']:,} held-out team-games from {block['series']} series (2026 LCS and LEC games 2+, both "
+            f"teams; {block['phase1_bans']:,} phase-1 bans)") in text
+    for key, label in RERANK_ROWS:
         three, five = (block["by_k"][k]["lists"][key] for k in ("3", "5"))
         assert (f"| {label} | {three['recall']:.1f}% ({span(three['recall_ci95'])}%) | "
-                f"{five['recall']:.1f}% ({span(five['recall_ci95'])}%) |") in text.replace("–", "-")
-    three, five = (block["by_k"][k]["differences"]["forecast_vs_sheet"] for k in ("3", "5"))
-    assert (f"Forecast minus sheet: top 3 {three['recall_points']:+.1f} points (95% interval {points(three['recall_ci95'])}), "
-            f"top 5 {five['recall_points']:+.1f} points ({points(five['recall_ci95'])})") in text
-    wins = block["forecast_wins"]
-    assert ("The pre-registered rule (both intervals above zero on 30+ team-games) holds at top 3 and top 5" in text) == (wins["3"] and wins["5"])
-    assert "a check added after the first run, not part of the rule" in text
+                f"{five['recall']:.1f}% ({span(five['recall_ci95'])}%) |") in flat, label
+    diff = {k: block["by_k"][k]["differences"] for k in ("3", "5")}
+    for key, label in (("rerank_vs_sheet", "Reranker minus sheet"), ("rerank_vs_forecast", "Reranker minus old forecast"),
+                       ("forecast_vs_sheet", "Old forecast minus sheet")):
+        three, five = diff["3"][key], diff["5"][key]
+        assert (f"{label}: top 3 {three['recall_points']:+.1f} points (95% interval {points(three['recall_ci95'])}), "
+                f"top 5 {five['recall_points']:+.1f} points ({points(five['recall_ci95'])})") in text, label
+    ranks = ", ".join(f"rank {r['rank']} {r['rate']:.1f}% (n={r['n']:,})" for r in block["by_rank"])
+    assert f"Held-out share of names at each rank that were banned in phase 1: {ranks}." in text
+    assert "+6.5" not in text  # the task 27 forecast-vs-sheet margin is re-worded, not repeated
 
 
 def test_readme_in_series_off_pool_and_pressure_match_numbers_json():

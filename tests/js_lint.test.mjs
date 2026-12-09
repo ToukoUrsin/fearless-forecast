@@ -9,7 +9,8 @@ import { markPlayed, recordGameText, restorePlayed, setPickText, withHeader } fr
 import { fillGame } from "../web/js/lint-fill.js";
 import { access } from "node:fs/promises";
 import { seriesState } from "../web/js/lint.js";
-import { forecastVsSheetText } from "../web/js/lint-forecast.js";
+import { banSheet, likelyBansFor, planLikelyBans, prepareRerank, rerankHeadline, rerankRows } from "../web/js/ban-rerank.js";
+import { likelyBanMessage } from "../web/js/lint.js";
 import { applyPoolLines, bestSimpleList, poolLabel, repeatRateText, runwayRateText } from "../web/js/lint.js";
 import { clampPlayed, lintNext, nextSeriesFacts, opponentHabit, pressureBans, recordedScope, suggestChampions } from "../web/js/lint.js";
 
@@ -269,7 +270,7 @@ test("fix labels use singular for one game and payoff heroes include the cumulat
   assert.ok(labels.includes("Swap to Renekton (0 stage games for Thanatos; 18 top games league-wide in 2026)"), labels.join(" | "));
   const payoff = heroState({ facts, plan: parsePlan(`series ${facts.id}\ngame 3\njungle: Vi`), diagnostics: [], target: 4,
     played: 3, warned: new Set(["Vi"]), walked: [{ game: 3, results: [{ champion: "Vi", hit: true }] }] });
-  assert.equal(payoff.text, "Game 3: LYON banned Vi again. 1 of 1 repeat-ban warnings came true.");
+  assert.equal(payoff.text, "Game 3: LYON banned Vi again. 1 of 1 ban warnings came true.");
 });
 test("POOL_RUNWAY warns when the plan leaves a player one champion, on the line that used the second-to-last", () => {
   const text = "series 3000378 # played through 2\ngame 3\njungle: Viego\ngame 4\njungle: Sejuani\ntop: Skarner";
@@ -337,17 +338,6 @@ test("the hero leads with a runway warning when the planned game itself is clean
   assert.equal(hero.tone, "warning");
   assert.match(hero.text, /^If this plan holds, Blaber has 1 jungler left for game 5/);
   assert.equal(hero.diagnostic.code, "POOL_RUNWAY");
-});
-
-test("forecast notes name the planned pick and omit the rate when numbers.json has none", async () => {
-  const { forecastDiagnostics, forecastRate, opponentSide } = await import("../web/js/lint-forecast.js");
-  const plan = parsePlan("series 3000378 # played through 2\ngame 3\njungle: Vi\nmid: Azir");
-  const top = [{ champion: "Vi", p: 0.3 }, { champion: "Akali", p: 0.1 }];
-  assert.deepEqual(forecastDiagnostics(plan, 3, top, "LYON", forecastRate({})).map(({ code, line, message }) => ({ code, line, message })),
-    [{ code: "FORECAST_BAN", line: 3, message: "LYON's forecast puts Vi in its top 5 bans for game 3." }]);
-  assert.equal(forecastRate({ test: { bans: { model: { top5: 57.7 } } } }), 57.7);
-  assert.equal(opponentSide({ games: [{ number: 1, teams: [{ id: "lyon", side: "red" }] }] }, "lyon", 3), "red");
-  assert.equal(opponentSide({ games: [] }, "lyon", 1), "blue");
 });
 
 const evidenceRates = {
@@ -734,18 +724,6 @@ test("series state lists the opponent's bans with counts and what Fearless burne
   assert.ok(state.burned.every((team) => team.champions.length > 0));
 });
 
-test("the forecast-vs-sheet line states a win only when the pre-registered rule held", () => {
-  const entry = (wins) => ({ forecast_wins: wins, lists: { forecast: { recall: 59.9 }, sheet: { recall: 53.4 } },
-    differences: { forecast_vs_sheet: { recall_points: 6.5, recall_ci95: [3.8, 9.2] },
-      forecast_vs_sheet_phase1_first: { recall_points: -2.1, recall_ci95: [-4.7, 1.0] } } });
-  const numbers = (wins) => ({ lint: { forecast_vs_sheet: { team_games: 494, by_k: { 5: entry(wins) } } } });
-  const won = forecastVsSheetText(numbers(true));
-  assert.match(won, /\+6\.5 points for the forecast \(95% interval \+3\.8 to \+9\.2\), n=494 team-games\./);
-  assert.match(won, /phase-1 bans first .*: no difference is shown \(-2\.1 points/);
-  assert.match(forecastVsSheetText(numbers(false)), /a difference is not shown/);
-  assert.equal(forecastVsSheetText({}), "");
-});
-
 // Task 28: LYON banned Akali in phase 2 of games 1 and 2. REPEAT_BAN's measured rule stays phase 1; the phase-2 repeat
 // is a visible info note, the series state splits the phases, and the clean banner does not claim "no repeat bans".
 function phaseTwoFacts() {
@@ -803,12 +781,102 @@ test("a game the board opened on its real picks is marked played like any other"
   assert.equal(markPlayed(text, 3).includes("game 4 # real picks"), true);
 });
 
-test("a past series forecasts from the form as of the plan's next game", async () => {
-  const { formGame, formFile, hasForm } = await import("../web/js/lint-forecast.js");
-  assert.equal(formGame(facts, parsePlan("series 3000378 # played through 2\ngame 3\njungle: Vi")), 3);
-  assert.equal(formGame(facts, parsePlan("series 3000378 # played through 0\ngame 1\njungle: Vi")), 1);
-  assert.equal(formFile("3000372", 4), "3000372-4.json");
-  assert.equal(hasForm({ 3000372: [1, 2, 3, 4] }, "3000372", 4), true);
-  assert.equal(hasForm({ 3000372: [1, 2, 3, 4] }, "3000372", 5), false);
-  assert.equal(hasForm({}, "3000372", 1), false);
+// Task 29: LIKELY_BAN from the ban reranker. A one-tree model: a champion the opponent banned in phase 1 earlier in the
+// series scores 1, anything else 0, so the sheet order breaks the ties.
+const RERANK_FEATURES = ["s_p1", "s_tot", "s_last", "s_gap", "n_earlier", "sheet_rank", "pre10", "pre10_p1", "meta", "own_pool",
+  "own_pool90", "own_role_hint", "t_pick10", "cand_owner_share"];
+const tinyRerank = prepareRerank({ features: RERANK_FEATURES, top: 5, iterations: 1, trees: [{ split_feature: 0, threshold: 0.5,
+  decision_type: "<=", default_left: true, missing_type: "None", left_child: { leaf_value: 0 }, right_child: { leaf_value: 1 } }] });
+const tinyTable = {
+  teams: { c9: { pre: { bans: {}, p1: {} }, tpick: {} }, lyon: { pre: { bans: { Karma: 3 }, p1: { Karma: 2 } }, tpick: {} } },
+  games: {},
+  latest: { meta: { counts: { Rell: 4, Ahri: 2 }, games: 2 },
+    players: { c9: [{ id: "c-mid", role: 2, pool: { Azir: 6 }, pool90: { Azir: 2 } }] } },
+};
+const rerankRates = { ban_rerank: { by_rank: [73.1, 60.2, 55.0, 47.9, 40.4].map((rate, i) => ({ rank: i + 1, n: 494, banned: 0, rate })) } };
+
+test("LIKELY_BAN fires on planned picks in the reranker's top 5 and folds REPEAT_BAN into one line", () => {
+  const text = "series 3000378 # played through 2\ngame 3\njungle: Vi\nmid: Azir";
+  const likelyBans = likelyBansFor(tinyRerank, tinyTable);
+  const diagnostics = lint(text, facts, { rates: rerankRates, likelyBans });
+  const vi = diagnostics.filter((item) => item.line === 3);
+  assert.deepEqual(vi.map((item) => item.code), ["LIKELY_BAN"]);
+  assert.equal(vi[0].severity, "warning");
+  assert.equal(vi[0].message, "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5); banned in phase 1 of G1, G2. Held out: rank-1 names were banned 73% (n=494).");
+  // Role-correct one-click swaps that never offer another of the five likely bans.
+  assert.ok(vi[0].fixes.length > 0);
+  assert.ok(vi[0].fixes.every((fix) => /^jungle: /.test(fix.replacement)), JSON.stringify(vi[0].fixes));
+  assert.ok(!vi[0].fixes.some((fix) => /: (Vi|Ahri|Karma|Rell|Azir)$/.test(fix.replacement)));
+  const azir = diagnostics.filter((item) => item.line === 4 && item.code === "LIKELY_BAN");
+  assert.equal(azir.length, 1);
+  assert.equal(diagnostics.some((item) => item.line === 4 && /REPEAT_BAN|META_BAN/.test(item.code)), false);
+  assert.equal(azir[0].message, "LYON likely bans Azir in phase 1 of game 3 (rank 5 of 5). Held out: rank-5 names were banned 40% (n=494).");
+  // Without the reranker the same plan keeps its REPEAT_BAN.
+  assert.ok(lint(text, facts).some((item) => item.code === "REPEAT_BAN" && item.line === 3));
+  // A fix applied leaves the line clean of LIKELY_BAN.
+  const fixed = lint(text.replace("jungle: Vi", vi[0].fixes[0].replacement), facts, { rates: rerankRates, likelyBans });
+  assert.equal(fixed.some((item) => item.line === 3 && /LIKELY_BAN|REPEAT_BAN/.test(item.code)), false);
+});
+
+test("LIKELY_BAN: the top 5 per planned game, never for planned bans, never before a game is played", () => {
+  const plan = parsePlan("series 3000378 # played through 2\ngame 3\nbans: Ahri\njungle: Vi\ngame 4\nmid: Azir");
+  const lists = planLikelyBans({ facts, plan, model: tinyRerank, table: tinyTable });
+  assert.deepEqual([...lists.keys()], [3, 4]);
+  assert.deepEqual(lists.get(3).map((entry) => entry.champion), ["Vi", "Ahri", "Karma", "Rell", "Azir"]);
+  // Game 4: Vi is planned for game 3, so Fearless burns it for game 4.
+  assert.equal(lists.get(4).some((entry) => entry.champion === "Vi"), false);
+  const diagnostics = lint(plan, facts, { rates: rerankRates, likelyBans: likelyBansFor(tinyRerank, tinyTable) });
+  assert.equal(diagnostics.some((item) => item.code === "LIKELY_BAN" && item.line === 3), false);
+  const none = lint("series 3000378 # played through 0\ngame 1\njungle: Vi", facts, { likelyBans: likelyBansFor(tinyRerank, tinyTable) });
+  assert.equal(none.some((item) => item.code === "LIKELY_BAN"), false);
+  assert.equal(likelyBanMessage({ opponent: "LYON", champion: "Vi", game: 3, rank: 2, rates: null }), "LYON likely bans Vi in phase 1 of game 3 (rank 2 of 5).");
+});
+
+test("LIKELY_BAN in an upcoming series reads the games recorded by hand", () => {
+  const doc = nextDoc();
+  const { facts: upcoming } = nextSeriesFacts(doc, "LYON");
+  const [own, lyon] = [upcoming.teams.find((team) => team.name === "Cloud9 Kia"), upcoming.teams.find((team) => team.name === "LYON")];
+  const table = { teams: { [own.id]: tinyTable.teams.c9, [lyon.id]: tinyTable.teams.lyon }, games: {},
+    latest: { meta: tinyTable.latest.meta, players: { [own.id]: tinyTable.latest.players.c9 } } };
+  const text = "series next vs LYON played through 2\ngame 1 # played\nLYON bans: Vi, Seraphine, Rakan\nLYON picks: Orianna\n"
+    + "game 2 played\nLYON bans: Vi\nLYON picks: Syndra\ngame 3\njungle: Vi\nmid: Azir";
+  const diagnostics = lintNext(parsePlan(text), doc, { rates: rerankRates, likelyBans: likelyBansFor(tinyRerank, table) });
+  const vi = diagnostics.filter((item) => item.line === 9);
+  assert.deepEqual(vi.map((item) => item.code), ["LIKELY_BAN"]);
+  assert.match(vi[0].message, /^LYON likely bans Vi in phase 1 of game 3 \(rank 1 of 5\); banned in phase 1 of G1, G2\./);
+  // Before any game is recorded there is no list: the reranker needs an earlier game of the series.
+  const early = lintNext(parsePlan("series next vs LYON\ngame 1\njungle: Vi"), doc, { likelyBans: likelyBansFor(tinyRerank, table) });
+  assert.equal(early.some((item) => item.code === "LIKELY_BAN"), false);
+});
+
+test("the reranker's sheet and features in JS match ff/ban_rerank.py's definitions", () => {
+  const state = { game: 3,
+    earlier: [{ number: 1, bans: [["Vi", 1], ["Ahri", 1], ["Akali", 0]] }, { number: 2, bans: [["Vi", 1], ["Akali", 0], ["Karma", 0]] }],
+    burned: ["Gnar"], pre: { bans: { Rumble: 4, Gnar: 6, Vi: 1 }, p1: { Rumble: 3 } }, tpick: { Azir: 3 },
+    players: [{ id: "p-mid", role: 2, pool: { Azir: 6, Ahri: 2 }, pool90: { Azir: 2 } }, { id: "p-top", role: 0, pool: { Ahri: 2, Gnar: 9 }, pool90: {} }],
+    meta: { counts: { Rell: 8, Vi: 4, Gnar: 9 }, games: 4 } };
+  assert.deepEqual(banSheet(state).sheet, ["Vi", "Ahri", "Akali", "Karma", "Rumble", "Rell"]);
+  const rows = Object.fromEntries(rerankRows(state).map((row) => [row.champion, row.values]));
+  assert.deepEqual(Object.keys(rows), ["Ahri", "Akali", "Azir", "Karma", "Rell", "Rumble", "Vi"]);
+  assert.deepEqual(rows.Vi, { s_p1: 2, s_tot: 2, s_last: 1, s_gap: 1, n_earlier: 2, sheet_rank: 0, pre10: 1, pre10_p1: 0, meta: 1,
+    own_pool: 0, own_pool90: 0, own_role_hint: -1, t_pick10: 0, cand_owner_share: 0 });
+  assert.deepEqual([rows.Ahri.own_pool, rows.Ahri.own_role_hint, rows.Ahri.cand_owner_share], [2, 0, 2 / 11]);
+  assert.deepEqual([rows.Azir.s_gap, rows.Azir.sheet_rank, rows.Azir.own_pool90, rows.Azir.t_pick10, rows.Azir.cand_owner_share], [9, 99, 2, 3, 0.75]);
+});
+
+test("the hero leads with LIKELY_BAN and the measured headline reads numbers.json", () => {
+  const text = "series 3000378 # played through 2\ngame 3\njungle: Vi\nmid: Azir";
+  const plan = parsePlan(text);
+  const diagnostics = lint(plan, facts, { rates: rerankRates, likelyBans: likelyBansFor(tinyRerank, tinyTable) });
+  const hero = heroState({ facts, plan, diagnostics, target: 3, played: null, warned: new Set() });
+  assert.equal(hero.tone, "warning");
+  assert.equal(hero.text, "LYON likely bans Vi in phase 1 of game 3 (rank 1 of 5), and banned it in phase 1 of games 1 and 2. Your game 3 plan still has Vi.");
+  assert.equal(hero.diagnostic.code, "LIKELY_BAN");
+  const lists = { rerank: { recall: 65.2 }, sheet: { recall: 57.0 } };
+  const numbers = { lint: { ban_rerank: { team_games: 494, series: 139, by_k: {
+    5: { lists, differences: { rerank_vs_sheet: { recall_points: 8.2, recall_ci95: [6.4, 10.0] } } },
+    3: { lists, differences: { rerank_vs_sheet: { recall_points: 1.6, recall_ci95: [-0.3, 3.5] } } } } } } };
+  assert.equal(rerankHeadline(numbers), "5-name ban list: 65.2% of the opponent's real phase-1 bans vs 57.0% for the series' own ban sheet "
+    + "(+8.2 points [6.4, 10.0], 494 held-out 2026 team-games, 139 series). At 3 names they tie (+1.6 [-0.3, 3.5]).");
+  assert.equal(rerankHeadline({}), "");
 });

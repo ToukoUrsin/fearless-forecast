@@ -31,6 +31,8 @@ from ff.series_checks import opponent_bans
 from ff.train import MODEL_PATH, TEST_START
 
 KEY = "forecast_vs_sheet"
+# Each team-game's forecast top 5 (game_id|team -> names), for ff/ban_rerank.py's comparison with the shipped forecast.
+FORECAST_LISTS = BUILD / "forecast_lists.json"
 KS = (3, 5)
 LISTS = ("forecast", "sheet", "sheet_padded", "sheet_then_forecast", "union", "sheet_phase1_first")
 COMPARISONS = (("forecast", "sheet"), ("forecast", "sheet_padded"), ("sheet_then_forecast", "sheet"),
@@ -199,8 +201,8 @@ def report(rows):
     return out
 
 
-def forecast_vs_sheet(games, champions, model):
-    rows = collect(games, champions, model)
+def forecast_vs_sheet(games, champions, model, rows=None):
+    rows = collect(games, champions, model) if rows is None else rows
     result = {**report(rows), "games_3_plus": report([row for row in rows if row["game"] >= 3])}
     result["forecast_wins"] = {k: result["by_k"][str(k)]["forecast_wins"] for k in map(str, KS)} if rows else {}
     return result
@@ -232,8 +234,11 @@ def main():
         return
     games, champions = load_all()
     model = lgb.Booster(model_file=str(MODEL_PATH))
+    rows = collect(games, champions, model)
+    FORECAST_LISTS.parent.mkdir(parents=True, exist_ok=True)
+    FORECAST_LISTS.write_text(json.dumps({f"{row['game_id']}|{row['team']}": row["lists"][5]["forecast"] for row in rows}))
     numbers = read_numbers()
-    numbers.setdefault("lint", {})[KEY] = {**forecast_vs_sheet(games, champions, model), "protocol": PROTOCOL}
+    numbers.setdefault("lint", {})[KEY] = {**forecast_vs_sheet(games, champions, model, rows), "protocol": PROTOCOL}
     write_numbers(numbers)
 
 

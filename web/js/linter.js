@@ -1,9 +1,8 @@
-import { CLOUD9, loadForm, loadFormIndex, loadLintIndex, loadLintNext, loadLintSeries, loadModel, loadNumbers, loadTeams } from "./data.js";
+import { CLOUD9, loadLintIndex, loadLintNext, loadLintSeries, loadNumbers, loadRerankModel, loadRerankTable } from "./data.js";
 import { applyPoolLines, bestSimpleList, seriesState, burnedChampions, championKey, championNames, clampPlayed, lint, lintNext, nextSeriesFacts,
   opponentHabit, parsePlan, poolLabel, poolRunway, pressureBans, realGames, recordedScope, remainingPools, repeatBans, sortDiagnostics, summary } from "./lint.js";
 import { fillGame } from "./lint-fill.js";
-import { forecastForm, forecastRate, forecastVsSheetText, formFile, formGame, hasForm, planForecasts } from "./lint-forecast.js";
-import { prepare } from "./model.js";
+import { likelyBansFor, prepareRerank, rerankHeadline } from "./ban-rerank.js";
 import { heroState } from "./lint-hero.js";
 import { cameTrue, endLabel, planHeading, seriesFormat, seriesSummary } from "./lint-walk.js";
 import { lintFromHash, lintHash, parseHash, replayHash } from "./hash.js";
@@ -26,7 +25,7 @@ let view;
 const s = { index: null, facts: null, numbers: null, series: "", target: 3, text: "", parsed: null,
   diagnostics: [], fallback: false, message: "", opened: null, query: "", played: null, warned: new Set(), warnedRoles: new Map(), timer: null,
   animation: null, animationTimer: null, request: 0, walked: [], walkFinished: false,
-  forecast: null, forms: new Map(), formPending: new Set(), forecasts: new Map(), forecastLabel: "", forecastHidden: null,
+  rerank: null, rerankTables: new Map(), forecasts: new Map(),
   inputTimer: null, auto: null, replan: null };
 
 export async function mount(section) {
@@ -210,43 +209,21 @@ async function chooseSeries(id, target = null, plan = null, push = true, message
   }
 }
 
-// The forecast model, team form and the per-game form index load after the board; the board works without them.
-// An auto-filled plan nobody has touched yet is filled again once the forecast is in, so it avoids FORECAST_BAN too.
+// The ban reranker (data/ban_rerank.json) and this series' rerank table (data/lint/rerank/, ff/ban_rerank.py) load after
+// the board; the board works without them. An auto-filled plan nobody has touched yet is filled again once they are in,
+// so it avoids LIKELY_BAN too.
+function rerankKey(series) {
+  return isNext(series) ? "next" : String(series);
+}
+
 async function loadForecast(series) {
+  const key = rerankKey(series);
   try {
-    s.forecast ||= await Promise.all([loadModel(), loadTeams(), loadFormIndex().catch(() => ({}))])
-      .then(([model, teams, forms]) => ({ model: prepare(model), teams, forms: forms || {} }));
-    if (!isNext(series) && series === s.series) await loadGameForm(series, formGame(s.facts, current()));
+    s.rerank ||= prepareRerank(await loadRerankModel());
+    if (!s.rerankTables.has(key)) s.rerankTables.set(key, await loadRerankTable(key));
   } catch {
     return;
   }
-  forecastReady(series);
-}
-
-// A past series' forecast reads the form as of the plan's next game (ff/form_export.py). key -> doc, or null when the
-// export has no form for that game: the forecast is then hidden, never read from the latest form (later games).
-function formKey(series, game) {
-  return `${series}-${game}`;
-}
-
-async function loadGameForm(series, game) {
-  const key = formKey(series, game);
-  if (s.forms.has(key) || s.formPending.has(key)) return;
-  if (!hasForm(s.forecast?.forms, series, game)) {
-    s.forms.set(key, null);
-    return;
-  }
-  s.formPending.add(key);
-  const doc = await loadForm(formFile(series, game)).catch(() => null);
-  s.formPending.delete(key);
-  s.forms.set(key, doc);
-}
-
-// A form diagnose() asked for and did not have yet: load it, then redraw (and refill an untouched auto plan).
-async function requestForm(series, game) {
-  const key = formKey(series, game);
-  if (s.forms.has(key) || s.formPending.has(key)) return;
-  await loadGameForm(series, game);
   forecastReady(series);
 }
 
@@ -372,7 +349,7 @@ function ownTeam(facts) {
 
 // The plan a series opens with: played games from the real draft, and for the game to plan an auto-fill (lint-fill.js)
 // that never adds a diagnostic of its own: each Cloud9 Kia player's most-played champion that is not burned, repeat-banned,
-// used in another planned game, a meta ban or a forecast ban. LYON 3 Oct keeps its curated game 3 (the Vi demo).
+// used in another planned game, a meta ban or a likely ban (LIKELY_BAN). LYON 3 Oct keeps its curated game 3 (the Vi demo).
 // keep: game number -> the coach's own lines (kept as written); recorded: game number -> the header of a game recorded
 // by hand; pools: pool lines to carry over.
 // real: planned games whose kept lines carry the "# real picks" header. Past series other than the curated demo open on
@@ -594,34 +571,18 @@ function current() {
 function localDiagnostics(plan) {
   const result = diagnose(plan, s.facts);
   s.forecasts = result.byGame;
-  s.forecastHidden = result.hidden || null;
-  if (result.label) s.forecastLabel = result.label;
   return result.diagnostics;
 }
 
-// What the board shows for a plan, with no side effects: the engine's checks plus the forecast's FORECAST_BAN notes
-// once the model is in. Auto-fill calls it for every candidate pick.
+// What the board shows for a plan, with no side effects: the engine's checks, with LIKELY_BAN from the ban reranker once
+// it is in (the same lint() call /api/lint makes). Auto-fill calls it for every candidate pick.
 function diagnose(plan, facts = s.facts) {
-  const options = { rates: s.numbers?.lint || null };
+  let byGame = new Map();
+  const likelyBans = likelyBansFor(s.rerank, s.rerankTables.get(rerankKey(s.series)) || null, (lists) => { byGame = lists; });
+  const options = { rates: s.numbers?.lint || null, likelyBans };
   const diagnostics = facts.next && s.nextDoc
     ? lintNext(plan, s.nextDoc, { ...options, team: orderedTeams(facts.teams)[1]?.name }) : lint(plan, facts, options);
-  if (diagnostics.some((item) => item.code === "PLAN_SIZE") || !s.forecast) return { diagnostics, byGame: new Map(), label: "" };
-  // A past series reads the form as of the plan's next game; an upcoming series reads the latest form (teams.json).
-  let snapshot = null;
-  if (!facts.next) {
-    const game = formGame(facts, plan);
-    const key = formKey(s.series, game);
-    if (!s.forms.has(key)) {
-      requestForm(s.series, game);
-      return { diagnostics, byGame: new Map(), label: "" };
-    }
-    snapshot = s.forms.get(key);
-    if (!snapshot) return { diagnostics, byGame: new Map(), label: "", hidden: game };
-  }
-  const setup = forecastForm({ teamsDoc: s.forecast.teams, snapshot, facts });
-  if (!setup) return { diagnostics, byGame: new Map(), label: "" };
-  const result = planForecasts({ facts, plan, model: s.forecast.model, setup, rate: forecastRate(s.numbers) });
-  return { diagnostics: sortDiagnostics([...diagnostics, ...result.diagnostics]), byGame: result.byGame, label: setup.label };
+  return { diagnostics, byGame };
 }
 
 function runwayRow(row) {
@@ -633,27 +594,25 @@ function runwayRow(row) {
       text: `${player.player} ${player.left} left` })));
 }
 
-// Under every planned game: the opponent's likely first bans from the forecast model; until (or unless) the model is
-// there, their phase-1 bans in game N of their earlier 2026 series.
+// Under every planned game: the opponent's likely first bans from the ban reranker; until (or unless) it is there, or
+// before any game of the series is played, their phase-1 bans in game N of their earlier 2026 series.
 function forecastPanel(game) {
   const top = s.forecasts.get(game);
   const opponent = orderedTeams(s.facts.teams)[1]?.name || "The opponent";
-  if (!top?.length) {
-    const habit = habitPanel(game, opponent);
-    if (!s.forecastHidden) return habit;
-    // No form as of this point of the series: say so, rather than forecast a past game from later games.
-    return el("div", { class: "lint-forecast-hidden" }, habit,
-      el("p", { class: "field-note lint-forecast-note", text: `${opponent}'s ban forecast is hidden: there is no form as of game ${s.forecastHidden} of this series, and the latest form would use games played after it.` }));
-  }
+  if (!top?.length) return habitPanel(game, opponent);
   // The measured comparison with the ban sheet is the same for every game: it is shown once, under the first planned game.
   const first = Math.min(...s.forecasts.keys());
-  const sheetText = game === first ? forecastVsSheetText(s.numbers) : "";
+  const measured = game === first ? rerankHeadline(s.numbers) : "";
+  const rates = s.numbers?.lint?.ban_rerank?.by_rank || [];
   return el("section", { class: "lint-forecast", "aria-label": `${opponent}'s likely first bans in game ${game}` },
     el("h5", { text: `${opponent}'s likely first bans, game ${game}` }),
-    el("ol", { class: "lint-forecast-list" }, top.map((entry) => el("li", {}, tile(entry.champion),
-      el("span", { class: "games", text: `${Math.round(entry.p * 100)}%` })))),
-    el("p", { class: "field-note", text: `First ban turn, from the forecast model with this plan's earlier games burned. ${s.forecastLabel}.` }),
-    sheetText ? el("p", { class: "field-note lint-forecast-measured", text: sheetText }) : null);
+    el("ol", { class: "lint-forecast-list" }, top.map((entry) => {
+      const row = rates.find((item) => item.rank === entry.rank);
+      return el("li", { title: row ? `Rank ${entry.rank}: on held-out 2026 games, ${row.rate.toFixed(1)}% of rank-${entry.rank} names were banned in phase 1 (n=${row.n})` : `Rank ${entry.rank}` },
+        tile(entry.champion), row ? el("span", { class: "games", text: `${Math.round(row.rate)}%` }) : null);
+    })),
+    el("p", { class: "field-note", text: `Phase 1, from the ban reranker (trained on 2025 games only): this series' bans so far, ${opponent}'s bans before the series, the 21-day meta and Cloud9 Kia's pools, with this plan's earlier games burned. % = how often a name at that rank was really banned in phase 1 on held-out 2026 games.` }),
+    measured ? el("p", { class: "field-note lint-forecast-measured", text: measured }) : null);
 }
 
 function habitPanel(game, opponent) {
@@ -1120,7 +1079,7 @@ function renderHero() {
 function rememberWarnings(diagnostics) {
   const picks = (s.parsed?.games || []).find((game) => game.number === s.target)?.picks || [];
   for (const diagnostic of diagnostics) {
-    if (diagnostic.code !== "REPEAT_BAN") continue;
+    if (diagnostic.code !== "REPEAT_BAN" && diagnostic.code !== "LIKELY_BAN") continue;
     const pick = picks.find((item) => item.line === diagnostic.line);
     if (pick) {
       s.warned.add(pick.champion);
@@ -1295,7 +1254,7 @@ function renderWalkSummary() {
   const ending = endLabel(seriesFormat(s.facts));
   view.walkSummary.textContent = results.length
     ? seriesSummary(s.facts, results)
-    : `No repeat-ban warnings came true in ${s.walked.length} played games. ${ending}.`;
+    : `No ban warnings came true in ${s.walked.length} played games. ${ending}.`;
 }
 
 function playRealGame() {

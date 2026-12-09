@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it was built · Fearless Forecast</title>
-  <meta name="description" content="How Fearless Forecast was built: Junie, JetBrains' coding agent, did tasks 1-22 (the Junie CLI, then in JetBrains Air, alongside PyCharm) and Claude Code did tasks 23-28. Each brief, what Junie reported, the tests, and the session logs.">
+  <meta name="description" content="How Fearless Forecast was built: Junie, JetBrains' coding agent, did tasks 1-22 (the Junie CLI, then in JetBrains Air, alongside PyCharm) and Claude Code did tasks 23-29. Each brief, what Junie reported, the tests, and the session logs.">
   <meta name="theme-color" content="#F5F2EA">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23F5F2EA'/%3E%3Cpath d='M3 13 13 3' stroke='%23B3261E' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/Newsreader-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -349,7 +349,7 @@
         </li>
       </ol>
 
-      <p class="built-intro">Tasks 23-28 were done by Claude Code after the Junie credits ran out. Junie began reading for Task 23 but made no edits before the credits ended, so there is no Junie log for these.</p>
+      <p class="built-intro">Tasks 23-29 were done by Claude Code after the Junie credits ran out. Junie began reading for Task 23 but made no edits before the credits ended, so there is no Junie log for these.</p>
 
       <ol class="runs" start="23">
         <li class="run">
@@ -403,6 +403,15 @@
             <h2 class="run-title">Phase-2 repeat bans, form as of the game, the real picks</h2>
           </header>
           <p class="run-brief">Phase-1 and phase-2 bans listed apart, with a visible REPEAT_BAN_P2 note for a phase-2 repeat (the measured rule stays phase 1); a past series forecasts from the form as of that game, built per game by <code>make lint</code>, or hides the forecast; past series open on the picks Cloud9 Kia really played; Proof intervals of differences in points.</p>
+          <p class="run-tests"><span class="run-unit">done by Claude Code</span>
+            <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
+        </li>
+        <li class="run">
+          <header class="run-head">
+            <span class="col-head">Task 29</span>
+            <h2 class="run-title">LIKELY_BAN: a ban reranker against the series' own ban sheet</h2>
+          </header>
+          <p class="run-brief">A LightGBM ban reranker trained on 2025 drafts only, measured on held-out 2026 games against the ban sheet an analyst keeps during a series: its 5-name list named 65.2% of the opponent's real phase-1 bans, the sheet 57.0% (+8.2 points, 95% interval +6.3 to +10.0, 494 team-games); at 3 names they tie. It runs in the browser and the API server from the same trees (Python and JS give the same top 5), and LIKELY_BAN on a planned pick carries the repeat-ban evidence and the role-correct swaps, on the board and in the IDE.</p>
           <p class="run-tests"><span class="run-unit">done by Claude Code</span>
             <a class="run-log" href="https://github.com/ToukoUrsin/fearless-forecast/blob/main/docs/junie-tasks.md" rel="noopener">brief</a></p>
         </li>
