@@ -1,7 +1,7 @@
 {
-  "commit": "df26198f87f320e2f95a3701d1ce7942085022f1",
+  "commit": "88f25e7c7d510176303bd3f9f996993edef39516",
   "worktree_clean": true,
-  "generated_at": "2026-12-07T11:02:07+00:00",
+  "generated_at": "2026-12-09T12:29:58+00:00",
   "data": {
     "series": 745,
     "games": 1736,
@@ -3108,7 +3108,7 @@
         "by_rank": "held-out share of rank-r names (r = 1..5) the opponent really banned in phase 1, for LIKELY_BAN's text"
       },
       "measured_on": {
-        "commit": "1fd8e932d1a75a507cca5aedbcac7147d5084ea7",
+        "commit": "88f25e7c7d510176303bd3f9f996993edef39516",
         "clean": true
       }
     }
@@ -3942,8 +3942,8 @@
     "best_baseline": "the best baseline per slice and K, chosen after the fact",
     "intervals": "95% bootstrap percentile intervals, 1000 resamples of whole series, seed 2026",
     "run_seconds": {
-      "validation": 516,
-      "test": 165
+      "validation": 1980,
+      "test": 560
     }
   }
 }
