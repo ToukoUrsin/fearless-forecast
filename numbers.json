@@ -3108,7 +3108,7 @@
         "by_rank": "held-out share of rank-r names (r = 1..5) the opponent really banned in phase 1, for LIKELY_BAN's text"
       },
       "measured_on": {
-        "commit": "ae0f354bc9cc890dc060e595be7ee80dde536543",
+        "commit": "1fd8e932d1a75a507cca5aedbcac7147d5084ea7",
         "clean": true
       }
     }
