@@ -1492,7 +1492,7 @@ export function runwayRateText(rates) {
   const runway = rates?.runway;
   const minimum = Number(runway?.min_warnings);
   if (!runway || !Number.isFinite(minimum) || !(runway.warned >= minimum) || !Number.isFinite(runway.precision)) return "";
-  return ` In 2026 games where a player was down to 1 or 0, they played off-pool ${Math.round(runway.precision)}% of the time, n=${count(runway.warned)}.`;
+  return ` In 2026 games where a player was down to 1 or 0, they went off-pool (a champion they had under 2 stage games on) ${Math.round(runway.precision)}% of the time, n=${count(runway.warned)}.`;
 }
 
 // champion key -> {role: games} from facts.champion_roles (stage games before the series, by the player's role).

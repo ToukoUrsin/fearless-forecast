@@ -400,8 +400,8 @@ test("POOL_RUNWAY quotes the measured off-pool rate only with 30+ warnings in th
   const text = "series 3000378 # played through 2\ngame 3\njungle: Viego\ngame 4\njungle: Sejuani\ntop: Skarner";
   const runway = (rates) => lint(text, facts, { rates }).find((item) => item.code === "POOL_RUNWAY").message;
   const measured = { runway: { warned: 1234, off_pool: 900, precision: 72.9, min_warnings: 30 } };
-  assert.match(runway(measured), /games 3 and 4\. In 2026 games where a player was down to 1 or 0, they played off-pool 73% of the time, n=1,234\.$/);
-  assert.equal(runwayRateText(measured), " In 2026 games where a player was down to 1 or 0, they played off-pool 73% of the time, n=1,234.");
+  assert.match(runway(measured), /games 3 and 4\. In 2026 games where a player was down to 1 or 0, they went off-pool \(a champion they had under 2 stage games on\) 73% of the time, n=1,234\.$/);
+  assert.equal(runwayRateText(measured), " In 2026 games where a player was down to 1 or 0, they went off-pool (a champion they had under 2 stage games on) 73% of the time, n=1,234.");
   assert.equal(runwayRateText({ runway: { ...measured.runway, warned: 29 } }), "");
   assert.match(runway({ runway: { ...measured.runway, warned: 29 } }), /games 3 and 4\.$/);
   assert.equal(runwayRateText(null), "");
