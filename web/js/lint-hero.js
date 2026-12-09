@@ -91,17 +91,21 @@ export function heroState({ facts, plan, diagnostics, target, played, warned, wa
     if (outcome) return { ...outcome, diagnostic: null };
   }
 
+  // A warning that leads the banner still says when the plan has errors elsewhere.
+  const errorCount = (diagnostics || []).filter((diagnostic) => diagnostic.severity === "error").length;
+  const alsoErrors = errorCount ? ` The plan also has ${errorCount} ${errorCount === 1 ? "error" : "errors"} below.` : "";
+
   if (likely) {
     const pick = targetPick(plan, target, likely);
     const text = pick && likelyHeadline(likely, pick, facts, target);
-    if (text) return { tone: "warning", text,
+    if (text) return { tone: errorCount ? "error" : "warning", text: text + alsoErrors,
       diagnostic: { ...likely, fixes: (likely.fixes || []).slice(0, 2) } };
   }
 
   if (repeat) {
     const pick = targetPick(plan, target, repeat);
     const text = pick && headline(repeat, pick, facts, plan, target);
-    if (text) return { tone: "warning", text,
+    if (text) return { tone: errorCount ? "error" : "warning", text: text + alsoErrors,
       diagnostic: { ...repeat, fixes: (repeat.fixes || []).slice(0, 2) } };
   }
 

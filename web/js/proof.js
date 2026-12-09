@@ -164,7 +164,7 @@ function render() {
   if (rerank) head.append(rerank);
   if (lint) {
     head.classList.add("has-tally");
-    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `Share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` }));
+    head.append(lintHeadline(lint), el("p", { class: "screen-meta", text: `${rerank ? "First figure: LIKELY_BAN's ban reranker against the series' own ban sheet, 5 names. Second figure: " : ""}the share of the linter's repeat-ban warnings where the opponent really banned that champion in phase 1, on ${lint.team_games.toLocaleString("en-GB")} team-games of ${lint.series} 2026 series, against the best simple list of the same size.` }));
   }
   root.replaceChildren(head,
     rerankBlock(numbers.lint),
@@ -429,7 +429,7 @@ function rerankBlock(lint) {
   const train = block.train || {};
   return el("section", { class: "ban-proof lint-proof proof-rerank", "aria-labelledby": "lint-rerank-title" },
     el("h3", { class: "form-head", id: "lint-rerank-title", text: "LIKELY_BAN: the ban reranker against the series' own ban sheet" }),
-    el("p", { class: "form-sub", text: `Before each game 2+, which champions will the opponent ban in phase 1 (the first six bans)? The ban sheet is what an analyst keeps: the opponent's bans earlier in this series minus Fearless burns, phase-1 count first, padded with their bans from their last 10 games, then the 21-day meta. The reranker (LightGBM, draft data only) also reads who the planning team's players are and what they play; it was trained on ${count(train.team_games || 0)} team-games of 2025 only and never tuned on 2026. Held out: ${count(block.team_games)} team-games from ${block.series} 2026 LCS and LEC series, ${count(block.phase1_bans)} phase-1 bans. Recall is the share of those bans each list named. Intervals resample whole series (paired, 2,000 resamples).` }),
+    el("p", { class: "form-sub", text: `Before each game 2+, which champions will the opponent ban in phase 1 (the first six bans)? The ban sheet is what an analyst keeps: the opponent's bans earlier in this series minus Fearless burns, phase-1 count first, padded with their bans from their last 10 games, then the 21-day meta. The reranker (LightGBM, draft data only) also reads who the planning team's players are and what they play; it was trained on ${count(train.team_games || 0)} team-games of 2025 only${train.early_stopping ? ` (${count(train.early_stopping.fit_team_games)} to fit, ${count(train.early_stopping.validation_team_games)} to choose when to stop, then refit on all)` : ""} and never tuned on 2026. Held out: ${count(block.team_games)} team-games from ${block.series} 2026 LCS and LEC series, ${count(block.phase1_bans)} phase-1 bans. Recall is the share of those bans each list named. Intervals resample whole series (paired, 2,000 resamples).` }),
     ...["5", "3"].flatMap(part),
     ranks.length ? el("h4", { class: "form-sub", text: "Each rank on its own (what LIKELY_BAN quotes)" }) : "",
     ranks.length ? rateTable(["Reranker rank", "Banned in phase 1", "Rate", "95% interval"], ranks) : "");

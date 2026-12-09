@@ -525,6 +525,12 @@ test("WASTED_BAN offers the opponent's last pool champion first", () => {
   assert.equal(wasted.fixes[0].replacement, "bans: Ahri");
 });
 
+test("WASTED_BAN never suggests banning a champion the same game's plan picks", () => {
+  const wasted = lint("series 3000378 # played through 2\ngame 3\nbans: Orianna\nmid: Ahri", withLyonPools()).find((item) => item.code === "WASTED_BAN");
+  assert.ok(wasted.fixes.length > 0);
+  assert.ok(wasted.fixes.every((fix) => !/^Ban Ahri /.test(fix.label)), JSON.stringify(wasted.fixes));
+});
+
 function nextDoc() {
   const lyon = withLyonPools().teams.find((team) => team.name === "LYON");
   lyon.habit = { series: 3, by_game: [{ game: 1, games: 3, bans: [{ champion: "Vi", count: 3 }, { champion: "Ahri", count: 1 }] }] };

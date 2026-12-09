@@ -1258,7 +1258,7 @@ function banDiagnostics(facts, plan, game, playedThrough) {
         : `${burnTeam(facts, name, burn.game)} picked it in game ${burn.game}`;
       pushDiagnostic(out, at, "warning", "WASTED_BAN",
         `${name} is already out of this series for ${teamLabel(opponent)}: ${who}, and Fearless keeps it out. This ban takes nothing away.`,
-        "Fearless", targets.slice(0, 3).map((target) => ({ label: `Ban ${target.champion} instead (${target.why})`,
+        "Fearless", targets.filter((target) => !picks.has(championKey(target.champion))).slice(0, 3).map((target) => ({ label: `Ban ${target.champion} instead (${target.why})`,
           replacement: replaceAt(ban.raw, ban.col, ban.len, target.champion) })));
     }
   }
